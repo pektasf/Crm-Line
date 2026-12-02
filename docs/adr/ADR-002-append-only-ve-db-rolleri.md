@@ -34,15 +34,8 @@ Durum: Taslak (Faz 0, G0 öncesi; insan gözden geçirmesi gerekli)
 - **Satır düzeyi güvenlik (RLS).** Erişim hesabı `packages/access` içinde yapılıyor (AGENTS.md kural 4). RLS ayrı bir karar olarak değerlendirilebilir.
 
 ## Riskler ve açık konular
-- **[AÇIK] Yasal imha yöntemi (K7).** Seçenekler:
-  - (a) Alan düzeyinde şifreleme ve anahtar imhası (crypto-shredding).
-  - (b) Ayrı bir ayrıcalıklı imha rolü ve denetimli prosedür.
-  Hukuk teyidi gerekli.
-- **[AÇIK] `messages` üzerindeki teslim alanları.** Rapor `delivery_status`, `error_*` ve `retry_count` alanlarını `messages`'a koyuyor, ama tablo değişmez. 0001'de bu alanlar yalnızca ilk değeri tutuyor. Seçenekler:
-  - (a) Güncel durum `message_delivery_events`'ten türetilir; görünüm ya da önbellek kullanılabilir.
-  - (b) Bu alanlar ayrı bir değişebilir tabloya taşınır.
-  - (c) Yalnızca bu kolonlara kolon düzeyinde `UPDATE` yetkisi verilir.
-  Karar verilene kadar bu alanlara yazan kod yazılmaz.
+- **[VERİLDİ] Yasal imha yöntemi (K7).** Alan düzeyinde şifreleme ve anahtar imhası (crypto-shredding) seçildi (hukuk teyidi notu korunur).
+- **[VERİLDİ] `messages` üzerindeki teslim alanları.** Güncel durum `message_delivery_events` üzerinden türetilir (görünüm/önbellek kullanılabilir); `messages` tam append-only kalır. `messages.delivery_status` / `retry_count` yalnızca ilk insert anını tutar, güncellenmez.
 - **[AÇIK] `audit_logs` hash zinciri.** `row_hash` ve `prev_hash` değerlerini kim hesaplayacak?
   - Veritabanı tetikleyicisi: sıralama garantisi verir, ama eşzamanlı yazımda kilitleme gerekir.
   - Uygulama: daha basit, ama zincire uymayan yazım veritabanında engellenmez.
