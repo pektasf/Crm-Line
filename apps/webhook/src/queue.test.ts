@@ -16,7 +16,14 @@ describe("createWebhookQueue", () => {
     expect(name).toBe(META_EVENT_JOB);
     // Redis'e hasta verisi gitmez; kaynak PostgreSQL'deki satırdır.
     expect(data).toEqual({ webhookEventId: EVENT_ID });
-    expect(opts).toMatchObject({ jobId: EVENT_ID });
+    // Sözleşme: apps/worker/src/job.ts (süpürücü aynı seçeneklerle yeniden ekler).
+    expect(opts).toEqual({
+      jobId: EVENT_ID,
+      attempts: 5,
+      backoff: { type: "exponential", delay: 1000 },
+      removeOnComplete: true,
+      removeOnFail: 1000,
+    });
   });
 
   it("kuyruk adı sabittir", () => {
