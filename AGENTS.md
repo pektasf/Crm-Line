@@ -3,7 +3,7 @@
 Bu dosya tüm ajanların ve geliştiricilerin tek kural kaynağıdır. `CLAUDE.md` ve diğer araç kural dosyaları buraya işaret eder, kural kopyalamaz.
 
 ## Mevcut durum
-- **Faz: 0** (kararlar ve temel). Faz kapısı G0 geçilene kadar uygulama kodu (`apps/`) yazılmaz.
+- **Faz: 1** (G0 geçildi). Hedef ve kapı: `docs/yol-haritasi.md`. Faz kapısı G1 geçilene kadar Faz 2 kodu yazılmaz.
 - Kaynak belgeler: `docs/rapor/` (rapor v2.1), `docs/karar-kaydi.md`, `docs/yol-haritasi.md`, `docs/adr/`.
 
 ## Sert kurallar
