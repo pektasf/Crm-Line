@@ -1,6 +1,12 @@
 import { sql, type RawBuilder } from "kysely";
 
-import type { ChannelRef, FinalStatus, InboundMessageRow, LockedEvent } from "./process-event.js";
+import type {
+  ChannelRef,
+  FinalStatus,
+  InboundMessageRow,
+  LockedEvent,
+  MediaObjectRow,
+} from "./process-event.js";
 
 /*
  * Şema: packages/database/migrations/0001_core.sql. Tablo tip haritası henüz
@@ -50,15 +56,201 @@ export function upsertChatQuery(input: {
   `;
 }
 
-/** Tekrar gelen wa_message_id satır döndürmez (DO NOTHING). */
+/**
+ * Tekrar gelen wa_message_id satır döndürmez (DO NOTHING). media_object_id
+ * yalnızca burada yazılabilir (append-only, ADR-005).
+ */
 export function insertInboundMessageQuery(input: InboundMessageRow): RawBuilder<{ id: string }> {
-  const sourceRef = JSON.stringify({ webhook_event_id: input.webhookEventId });
+  const sourceRef = JSON.stringify({
+    webhook_event_id: input.webhookEventId,
+    ...(input.mediaId !== null ? { media_id: input.mediaId } : {}),
+    ...(input.mediaUnavailable ? { media_unavailable: true } : {}),
+  });
   return sql<{ id: string }>`
-    INSERT INTO messages (organization_id, chat_id, wa_message_id, direction, message_type, source_ref, sent_at)
+    INSERT INTO messages (organization_id, chat_id, wa_message_id, direction, message_type, media_object_id, source_ref, sent_at)
     VALUES (${input.organizationId}, ${input.chatId}, ${input.waMessageId}, 'in',
-            ${input.messageType}, ${sourceRef}::jsonb, ${input.sentAt.toISOString()}::timestamptz)
+            ${input.messageType}, ${input.mediaObjectId}::uuid, ${sourceRef}::jsonb,
+            ${input.sentAt.toISOString()}::timestamptz)
     ON CONFLICT (wa_message_id) DO NOTHING
     RETURNING id
+  `;
+}
+
+/** Medya hazırlığı için kilitsiz okuma; karar kilitli transaction'da verilir. */
+export function readEventQuery(id: string): RawBuilder<{ status: string; payload: unknown }> {
+  return sql<{
+    status: string;
+    payload: unknown;
+  }>`SELECT status, payload FROM webhook_events WHERE id = ${id}`;
+}
+
+export function messageExistsQuery(waMessageId: string): RawBuilder<{ found: number }> {
+  return sql<{
+    found: number;
+  }>`SELECT 1 AS found FROM messages WHERE wa_message_id = ${waMessageId}`;
+}
+
+export function findExistingWaMessageIdsQuery(
+  waMessageIds: string[],
+): RawBuilder<{ waMessageId: string }> {
+  return sql<{ waMessageId: string }>`
+    SELECT wa_message_id AS "waMessageId" FROM messages
+    WHERE wa_message_id = ANY(${waMessageIds}::text[])
+  `;
+}
+
+/**
+ * storage_key için şemada tekillik yok (yeni migration gerektirir, ADR-005);
+ * yeniden denemede çift satırı önlemek için önce aranır.
+ */
+export function findOrInsertMediaObjectQuery(input: MediaObjectRow): RawBuilder<{ id: string }> {
+  return sql<{ id: string }>`
+    WITH existing AS (
+      SELECT id FROM media_objects
+      WHERE organization_id = ${input.organizationId} AND storage_key = ${input.storageKey}
+      LIMIT 1
+    ), inserted AS (
+      INSERT INTO media_objects (organization_id, storage_key, mime_type, size_bytes, sha256, encrypted)
+      SELECT ${input.organizationId}::uuid, ${input.storageKey}::text, ${input.mimeType}::text,
+             ${input.sizeBytes}::bigint, ${input.sha256}::text, ${input.encrypted}::boolean
+      WHERE NOT EXISTS (SELECT 1 FROM existing)
+      RETURNING id
+    )
+    SELECT id FROM existing UNION ALL SELECT id FROM inserted
+  `;
+}
+
+// ---------------------------------------------------------------------
+// Zoho 30 dk özet not işleri (K5, ADR-005). Pencere: [created_at, +30 dk).
+// ---------------------------------------------------------------------
+
+/** Sohbetin satırı bu transaction'da kilitli olduğundan eşzamanlı çift iş açılmaz. */
+export function ensureNoteJobQuery(input: {
+  organizationId: string;
+  chatId: string;
+}): RawBuilder<{ id: string }> {
+  return sql<{ id: string }>`
+    INSERT INTO zoho_sync_jobs (organization_id, chat_id, job_type, status, next_attempt_at)
+    SELECT ${input.organizationId}::uuid, ${input.chatId}::uuid, 'upsert_note', 'pending',
+           now() + make_interval(mins => 30)
+    WHERE NOT EXISTS (
+      SELECT 1 FROM zoho_sync_jobs
+      WHERE chat_id = ${input.chatId} AND job_type = 'upsert_note'
+        AND created_at > now() - make_interval(mins => 30)
+    )
+    RETURNING id
+  `;
+}
+
+export interface ClaimedNoteJobRow {
+  id: string;
+  organizationId: string;
+  chatId: string;
+  attempts: number;
+  createdAt: Date;
+}
+
+export function claimDueNoteJobsQuery(input: {
+  limit: number;
+  leaseSeconds: number;
+}): RawBuilder<ClaimedNoteJobRow> {
+  return sql<ClaimedNoteJobRow>`
+    UPDATE zoho_sync_jobs SET status = 'running', updated_at = now()
+    WHERE id IN (
+      SELECT id FROM zoho_sync_jobs
+      WHERE job_type = 'upsert_note' AND (
+        (status = 'pending' AND COALESCE(next_attempt_at, created_at + make_interval(mins => 30)) <= now())
+        OR (status = 'running' AND updated_at < now() - make_interval(secs => ${input.leaseSeconds}))
+      )
+      ORDER BY COALESCE(next_attempt_at, created_at)
+      LIMIT ${input.limit}
+      FOR UPDATE SKIP LOCKED
+    )
+    RETURNING id, organization_id AS "organizationId", chat_id AS "chatId", attempts,
+              created_at AS "createdAt"
+  `;
+}
+
+/** chat_patient_links_one_current: sohbetin en fazla bir güncel bağlantısı vardır. */
+export function findNoteTargetQuery(input: {
+  organizationId: string;
+  chatId: string;
+}): RawBuilder<{ zohoModule: string; zohoId: string }> {
+  return sql<{ zohoModule: string; zohoId: string }>`
+    SELECT p.zoho_module AS "zohoModule", p.zoho_id AS "zohoId"
+    FROM chat_patient_links l
+    JOIN patients p ON p.organization_id = l.organization_id AND p.id = l.patient_id
+    WHERE l.organization_id = ${input.organizationId} AND l.chat_id = ${input.chatId}
+      AND l.valid_to IS NULL
+    LIMIT 1
+  `;
+}
+
+export interface WindowSummarySqlRow {
+  direction: "in" | "out";
+  messageType: string;
+  count: number;
+  mediaCount: number;
+  firstSentAt: Date;
+  lastSentAt: Date;
+}
+
+export function summarizeWindowQuery(input: {
+  organizationId: string;
+  chatId: string;
+  from: Date;
+  to: Date;
+}): RawBuilder<WindowSummarySqlRow> {
+  return sql<WindowSummarySqlRow>`
+    SELECT direction, message_type AS "messageType", count(*)::int AS count,
+           count(media_object_id)::int AS "mediaCount", min(sent_at) AS "firstSentAt",
+           max(sent_at) AS "lastSentAt"
+    FROM messages
+    WHERE organization_id = ${input.organizationId} AND chat_id = ${input.chatId}
+      AND created_at >= ${input.from.toISOString()}::timestamptz
+      AND created_at < ${input.to.toISOString()}::timestamptz
+    GROUP BY direction, message_type
+    ORDER BY direction, message_type
+  `;
+}
+
+export function completeNoteJobQuery(input: {
+  id: string;
+  zohoRef: string | null;
+}): RawBuilder<unknown> {
+  return sql`
+    UPDATE zoho_sync_jobs
+    SET status = 'done', zoho_ref = ${input.zohoRef}, last_error = NULL,
+        next_attempt_at = NULL, updated_at = now()
+    WHERE id = ${input.id} AND status = 'running'
+  `;
+}
+
+export function rescheduleNoteJobQuery(input: {
+  id: string;
+  attempts: number;
+  nextAttemptAt: Date;
+  lastError: string | null;
+}): RawBuilder<unknown> {
+  return sql`
+    UPDATE zoho_sync_jobs
+    SET status = 'pending', attempts = ${input.attempts},
+        next_attempt_at = ${input.nextAttemptAt.toISOString()}::timestamptz,
+        last_error = ${input.lastError}, updated_at = now()
+    WHERE id = ${input.id} AND status = 'running'
+  `;
+}
+
+export function killNoteJobQuery(input: {
+  id: string;
+  attempts: number;
+  lastError: string;
+}): RawBuilder<unknown> {
+  return sql`
+    UPDATE zoho_sync_jobs
+    SET status = 'dead', attempts = ${input.attempts}, next_attempt_at = NULL,
+        last_error = ${input.lastError}, updated_at = now()
+    WHERE id = ${input.id} AND status = 'running'
   `;
 }
 

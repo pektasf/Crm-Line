@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { readWorkerConfig } from "./config.js";
+import { readMediaConfig, readWorkerConfig, readZohoNoteConfig } from "./config.js";
 
 // Yalnızca sahte değerler.
 const BASE = {
@@ -56,6 +56,113 @@ describe("readWorkerConfig", () => {
   it("hata mesajına bağlantı dizesini yazmaz", () => {
     expect(() => readWorkerConfig({ ...BASE, REDIS_URL: "" })).toThrow(
       expect.objectContaining({ message: expect.not.stringContaining("test:test") }),
+    );
+  });
+});
+
+const MEDIA_ENV = {
+  META_GRAPH_API_BASE: "https://graph.example.test/vX",
+  META_ACCESS_TOKEN: "sahte-meta-token",
+  S3_ENDPOINT: "http://127.0.0.1:9000",
+  S3_ACCESS_KEY: "minio-local",
+  S3_SECRET_KEY: "sahte-gizli",
+  S3_BUCKET: "izgi-media",
+};
+
+describe("readMediaConfig", () => {
+  it("varsayılanlarla geçerli ayarı döner", () => {
+    expect(readMediaConfig(MEDIA_ENV)).toEqual({
+      metaApiBase: "https://graph.example.test/vX",
+      metaAccessToken: "sahte-meta-token",
+      maxBytes: 104_857_600,
+      s3: {
+        endpoint: "http://127.0.0.1:9000",
+        region: "us-east-1",
+        accessKeyId: "minio-local",
+        secretAccessKey: "sahte-gizli",
+        bucket: "izgi-media",
+        forcePathStyle: true,
+        serverSideEncryption: false,
+      },
+    });
+  });
+
+  it("isteğe bağlı ayarları okur", () => {
+    expect(
+      readMediaConfig({
+        ...MEDIA_ENV,
+        MEDIA_MAX_BYTES: "1024",
+        S3_REGION: "eu-central-1",
+        S3_FORCE_PATH_STYLE: "false",
+        S3_SSE: "true",
+      }),
+    ).toMatchObject({
+      maxBytes: 1024,
+      s3: { region: "eu-central-1", forcePathStyle: false, serverSideEncryption: true },
+    });
+  });
+
+  it.each(Object.keys(MEDIA_ENV))("%s yoksa hata verir", (key) => {
+    const without: Record<string, string> = { ...MEDIA_ENV };
+    delete without[key];
+    expect(() => readMediaConfig(without)).toThrow(key);
+  });
+
+  it("Meta API tabanı https değilse reddedilir (token düz metin gitmez)", () => {
+    expect(() =>
+      readMediaConfig({ ...MEDIA_ENV, META_GRAPH_API_BASE: "http://graph.example.test" }),
+    ).toThrow("META_GRAPH_API_BASE");
+  });
+
+  it("geçersiz boolean reddedilir", () => {
+    expect(() => readMediaConfig({ ...MEDIA_ENV, S3_SSE: "evet" })).toThrow("S3_SSE");
+  });
+
+  it("hata mesajına gizli değer yazmaz", () => {
+    expect(() => readMediaConfig({ ...MEDIA_ENV, S3_SSE: "sahte-gizli" })).toThrow(
+      expect.objectContaining({ message: expect.not.stringContaining("sahte-gizli") }),
+    );
+  });
+});
+
+const ZOHO_ENV = {
+  ZOHO_API_BASE: "https://zoho.example.test/crm/vX",
+  ZOHO_ACCESS_TOKEN: "sahte-zoho-token",
+};
+
+describe("readZohoNoteConfig", () => {
+  it("varsayılanlarla geçerli ayarı döner", () => {
+    expect(readZohoNoteConfig(ZOHO_ENV)).toEqual({
+      apiBase: "https://zoho.example.test/crm/vX",
+      accessToken: "sahte-zoho-token",
+      pollIntervalMs: 60_000,
+      batchSize: 20,
+      maxAttempts: 8,
+      backoffBaseMs: 60_000,
+      backoffMaxMs: 3_600_000,
+      leaseSeconds: 600,
+      noTargetRetryMs: 1_800_000,
+    });
+  });
+
+  it("sayısal ayarları okur ve doğrular", () => {
+    expect(readZohoNoteConfig({ ...ZOHO_ENV, ZOHO_MAX_ATTEMPTS: "3" })).toMatchObject({
+      maxAttempts: 3,
+    });
+    expect(() => readZohoNoteConfig({ ...ZOHO_ENV, ZOHO_BATCH_SIZE: "0" })).toThrow(
+      "ZOHO_BATCH_SIZE",
+    );
+  });
+
+  it.each(Object.keys(ZOHO_ENV))("%s yoksa hata verir", (key) => {
+    const without: Record<string, string> = { ...ZOHO_ENV };
+    delete without[key];
+    expect(() => readZohoNoteConfig(without)).toThrow(key);
+  });
+
+  it("Zoho API tabanı https değilse reddedilir", () => {
+    expect(() => readZohoNoteConfig({ ...ZOHO_ENV, ZOHO_API_BASE: "http://x.test" })).toThrow(
+      "ZOHO_API_BASE",
     );
   });
 });

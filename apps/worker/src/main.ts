@@ -2,16 +2,22 @@ import { Queue, Worker } from "bullmq";
 import { Kysely, PostgresDialect } from "kysely";
 import pg from "pg";
 
-import { readWorkerConfig } from "./config.js";
+import { readMediaConfig, readWorkerConfig, readZohoNoteConfig } from "./config.js";
 import {
   createEventQueue,
   handleMetaEventJob,
   WEBHOOK_QUEUE_NAME,
   type MetaEventJobData,
 } from "./job.js";
+import { prepareEventMedia, transferMedia } from "./media.js";
+import { createMetaMediaClient } from "./meta-media-client.js";
+import { startPeriodic } from "./periodic.js";
 import { processWebhookEvent } from "./process-event.js";
-import { createWorkerStore } from "./store.js";
+import { createS3Client, createS3Storage } from "./s3-storage.js";
+import { createNoteJobStore, createWorkerStore } from "./store.js";
 import { startSweeper } from "./sweeper.js";
+import { createZohoNotesApi } from "./zoho-client.js";
+import { runNoteJobs } from "./zoho-note.js";
 
 /**
  * Yalnızca kimlik, durum ve sayılar loglanır. Hata mesajı loglanmaz:
@@ -29,6 +35,8 @@ function errorFields(error: unknown): Record<string, unknown> {
 }
 
 const config = readWorkerConfig();
+const mediaConfig = readMediaConfig();
+const zohoConfig = readZohoNoteConfig();
 
 const db = new Kysely<unknown>({
   dialect: new PostgresDialect({
@@ -36,6 +44,24 @@ const db = new Kysely<unknown>({
   }),
 });
 const store = createWorkerStore(db);
+
+const meta = createMetaMediaClient({
+  apiBase: mediaConfig.metaApiBase,
+  accessToken: mediaConfig.metaAccessToken,
+  maxBytes: mediaConfig.maxBytes,
+});
+const s3 = createS3Client(mediaConfig.s3);
+const storage = createS3Storage({
+  client: s3,
+  bucket: mediaConfig.s3.bucket,
+  serverSideEncryption: mediaConfig.s3.serverSideEncryption,
+});
+
+/** Medya transaction'dan önce S3'e aktarılır, sonra olay tek transaction'da işlenir (ADR-005). */
+async function processWithMedia(id: string) {
+  const media = await prepareEventMedia(store, (ref) => transferMedia({ meta, storage }, ref), id);
+  return processWebhookEvent(store, id, media);
+}
 const connection = { url: config.redisUrl };
 
 const bullQueue = new Queue<MetaEventJobData>(WEBHOOK_QUEUE_NAME, { connection });
@@ -45,7 +71,7 @@ const worker = new Worker<MetaEventJobData>(
   WEBHOOK_QUEUE_NAME,
   (job) =>
     handleMetaEventJob(job, {
-      process: (id) => processWebhookEvent(store, id),
+      process: processWithMedia,
       markFailed: (id) => store.markFailed(id),
     }),
   { connection, concurrency: config.concurrency },
@@ -75,11 +101,38 @@ const sweeper = startSweeper({
   onError: (error) => log("error", "Süpürücü turu başarısız.", errorFields(error)),
 });
 
+const zoho = createZohoNotesApi({
+  apiBase: zohoConfig.apiBase,
+  getAccessToken: async () => zohoConfig.accessToken,
+});
+const noteJobs = startPeriodic(
+  () =>
+    runNoteJobs({
+      store: createNoteJobStore(db),
+      zoho,
+      now: () => new Date(),
+      batchSize: zohoConfig.batchSize,
+      leaseSeconds: zohoConfig.leaseSeconds,
+      maxAttempts: zohoConfig.maxAttempts,
+      backoff: { baseMs: zohoConfig.backoffBaseMs, maxMs: zohoConfig.backoffMaxMs },
+      noTargetRetryMs: zohoConfig.noTargetRetryMs,
+    }),
+  {
+    intervalMs: zohoConfig.pollIntervalMs,
+    onResult: (result) => {
+      if (result.claimed > 0) log("info", "Zoho not turu.", { ...result });
+    },
+    onError: (error) => log("error", "Zoho not turu başarısız.", errorFields(error)),
+  },
+);
+
 async function shutdown(): Promise<void> {
+  await noteJobs.stop();
   await sweeper.stop();
   await worker.close();
   await bullQueue.close();
   await db.destroy();
+  s3.destroy();
 }
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {

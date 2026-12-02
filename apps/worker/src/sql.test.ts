@@ -21,6 +21,16 @@ const CONTACT = "00000000-0000-4000-8000-0000000000d1";
 const CHAT = "00000000-0000-4000-8000-0000000000f1";
 const EVENT = "00000000-0000-4000-8000-0000000000e1";
 const SENT_AT = new Date("2023-11-14T22:13:20.000Z");
+const MEDIA = "00000000-0000-4000-8000-0000000000b1";
+const JOB = "00000000-0000-4000-8000-0000000000a1";
+const MSG = {
+  organizationId: ORG,
+  chatId: CHAT,
+  waMessageId: "w",
+  messageType: "image",
+  sentAt: SENT_AT,
+  webhookEventId: EVENT,
+};
 
 function compile(builder: RawBuilder<unknown>) {
   const compiled = builder.compile(db);
@@ -76,24 +86,191 @@ describe("worker SQL", () => {
         messageType: "text",
         sentAt: SENT_AT,
         webhookEventId: EVENT,
+        mediaId: null,
+        mediaObjectId: null,
+        mediaUnavailable: false,
       }),
     );
     expect(compiled).toEqual({
       sql:
         "INSERT INTO messages (organization_id, chat_id, wa_message_id, direction, " +
-        "message_type, source_ref, sent_at) " +
-        "VALUES ($1, $2, $3, 'in', $4, $5::jsonb, $6::timestamptz) " +
+        "message_type, media_object_id, source_ref, sent_at) " +
+        "VALUES ($1, $2, $3, 'in', $4, $5::uuid, $6::jsonb, $7::timestamptz) " +
         "ON CONFLICT (wa_message_id) DO NOTHING RETURNING id",
       parameters: [
         ORG,
         CHAT,
         "wamid.fake-1",
         "text",
+        null,
         JSON.stringify({ webhook_event_id: EVENT }),
         SENT_AT.toISOString(),
       ],
     });
     expect(compiled.sql).not.toContain("content");
+  });
+
+  it("medya mesajını media_object_id ile ekler; source_ref media_id ve durumu taşır", () => {
+    const stored = compile(
+      q.insertInboundMessageQuery({
+        ...MSG,
+        mediaId: "000000000000777",
+        mediaObjectId: MEDIA,
+        mediaUnavailable: false,
+      }),
+    );
+    expect(stored.parameters[4]).toBe(MEDIA);
+    expect(stored.parameters[5]).toBe(
+      JSON.stringify({ webhook_event_id: EVENT, media_id: "000000000000777" }),
+    );
+
+    const unavailable = compile(
+      q.insertInboundMessageQuery({
+        ...MSG,
+        mediaId: "000000000000777",
+        mediaObjectId: null,
+        mediaUnavailable: true,
+      }),
+    );
+    expect(unavailable.parameters[5]).toBe(
+      JSON.stringify({
+        webhook_event_id: EVENT,
+        media_id: "000000000000777",
+        media_unavailable: true,
+      }),
+    );
+  });
+
+  it("olayı kilitsiz okur (medya hazırlığı)", () => {
+    expect(compile(q.readEventQuery(EVENT))).toEqual({
+      sql: "SELECT status, payload FROM webhook_events WHERE id = $1",
+      parameters: [EVENT],
+    });
+  });
+
+  it("mesaj varlığını wa_message_id ile denetler", () => {
+    expect(compile(q.messageExistsQuery("w1"))).toEqual({
+      sql: "SELECT 1 AS found FROM messages WHERE wa_message_id = $1",
+      parameters: ["w1"],
+    });
+    expect(compile(q.findExistingWaMessageIdsQuery(["w1", "w2"]))).toEqual({
+      sql:
+        'SELECT wa_message_id AS "waMessageId" FROM messages ' +
+        "WHERE wa_message_id = ANY($1::text[])",
+      parameters: [["w1", "w2"]],
+    });
+  });
+
+  it("media_objects satırını (organization_id, storage_key) ile bulur, yoksa ekler", () => {
+    const compiled = compile(
+      q.findOrInsertMediaObjectQuery({
+        organizationId: ORG,
+        storageKey: "meta-media/abc",
+        mimeType: "image/jpeg",
+        sizeBytes: 4,
+        sha256: "sahte",
+        encrypted: true,
+      }),
+    );
+    expect(compiled).toEqual({
+      sql:
+        "WITH existing AS ( SELECT id FROM media_objects " +
+        "WHERE organization_id = $1 AND storage_key = $2 LIMIT 1 ), " +
+        "inserted AS ( INSERT INTO media_objects " +
+        "(organization_id, storage_key, mime_type, size_bytes, sha256, encrypted) " +
+        "SELECT $3::uuid, $4::text, $5::text, $6::bigint, $7::text, $8::boolean " +
+        "WHERE NOT EXISTS (SELECT 1 FROM existing) RETURNING id ) " +
+        "SELECT id FROM existing UNION ALL SELECT id FROM inserted",
+      parameters: [ORG, "meta-media/abc", ORG, "meta-media/abc", "image/jpeg", 4, "sahte", true],
+    });
+  });
+
+  it("sohbette 30 dk içinde açılmış upsert_note işi yoksa yeni iş açar (K5)", () => {
+    expect(compile(q.ensureNoteJobQuery({ organizationId: ORG, chatId: CHAT }))).toEqual({
+      sql:
+        "INSERT INTO zoho_sync_jobs (organization_id, chat_id, job_type, status, next_attempt_at) " +
+        "SELECT $1::uuid, $2::uuid, 'upsert_note', 'pending', now() + make_interval(mins => 30) " +
+        "WHERE NOT EXISTS ( SELECT 1 FROM zoho_sync_jobs WHERE chat_id = $3 " +
+        "AND job_type = 'upsert_note' AND created_at > now() - make_interval(mins => 30) ) " +
+        "RETURNING id",
+      parameters: [ORG, CHAT, CHAT],
+    });
+  });
+
+  it("vadesi gelen pending ve lease'i dolmuş running not işlerini SKIP LOCKED ile alır", () => {
+    expect(compile(q.claimDueNoteJobsQuery({ limit: 20, leaseSeconds: 600 }))).toEqual({
+      sql:
+        "UPDATE zoho_sync_jobs SET status = 'running', updated_at = now() WHERE id IN ( " +
+        "SELECT id FROM zoho_sync_jobs WHERE job_type = 'upsert_note' AND ( " +
+        "(status = 'pending' AND " +
+        "COALESCE(next_attempt_at, created_at + make_interval(mins => 30)) <= now()) " +
+        "OR (status = 'running' AND updated_at < now() - make_interval(secs => $1)) ) " +
+        "ORDER BY COALESCE(next_attempt_at, created_at) LIMIT $2 FOR UPDATE SKIP LOCKED ) " +
+        'RETURNING id, organization_id AS "organizationId", chat_id AS "chatId", attempts, ' +
+        'created_at AS "createdAt"',
+      parameters: [600, 20],
+    });
+  });
+
+  it("not hedefini sohbetin güncel hasta bağlantısından (Leads/Contacts) çözer", () => {
+    expect(compile(q.findNoteTargetQuery({ organizationId: ORG, chatId: CHAT }))).toEqual({
+      sql:
+        'SELECT p.zoho_module AS "zohoModule", p.zoho_id AS "zohoId" FROM chat_patient_links l ' +
+        "JOIN patients p ON p.organization_id = l.organization_id AND p.id = l.patient_id " +
+        "WHERE l.organization_id = $1 AND l.chat_id = $2 AND l.valid_to IS NULL LIMIT 1",
+      parameters: [ORG, CHAT],
+    });
+  });
+
+  it("pencere özetini yalnızca sayılardan üretir; content okunmaz", () => {
+    const from = new Date("2026-12-03T07:00:00.000Z");
+    const to = new Date("2026-12-03T07:30:00.000Z");
+    const compiled = compile(
+      q.summarizeWindowQuery({ organizationId: ORG, chatId: CHAT, from, to }),
+    );
+    expect(compiled).toEqual({
+      sql:
+        'SELECT direction, message_type AS "messageType", count(*)::int AS count, ' +
+        'count(media_object_id)::int AS "mediaCount", min(sent_at) AS "firstSentAt", ' +
+        'max(sent_at) AS "lastSentAt" FROM messages ' +
+        "WHERE organization_id = $1 AND chat_id = $2 " +
+        "AND created_at >= $3::timestamptz AND created_at < $4::timestamptz " +
+        "GROUP BY direction, message_type ORDER BY direction, message_type",
+      parameters: [ORG, CHAT, from.toISOString(), to.toISOString()],
+    });
+    expect(compiled.sql).not.toContain("content");
+  });
+
+  it("işi yalnızca running iken done / pending / dead yapar", () => {
+    const at = new Date("2026-12-03T08:00:00.000Z");
+    expect(compile(q.completeNoteJobQuery({ id: JOB, zohoRef: "200" }))).toEqual({
+      sql:
+        "UPDATE zoho_sync_jobs SET status = 'done', zoho_ref = $1, last_error = NULL, " +
+        "next_attempt_at = NULL, updated_at = now() WHERE id = $2 AND status = 'running'",
+      parameters: ["200", JOB],
+    });
+    expect(
+      compile(
+        q.rescheduleNoteJobQuery({
+          id: JOB,
+          attempts: 3,
+          nextAttemptAt: at,
+          lastError: "http_503",
+        }),
+      ),
+    ).toEqual({
+      sql:
+        "UPDATE zoho_sync_jobs SET status = 'pending', attempts = $1, " +
+        "next_attempt_at = $2::timestamptz, last_error = $3, updated_at = now() " +
+        "WHERE id = $4 AND status = 'running'",
+      parameters: [3, at.toISOString(), "http_503", JOB],
+    });
+    expect(compile(q.killNoteJobQuery({ id: JOB, attempts: 5, lastError: "network" }))).toEqual({
+      sql:
+        "UPDATE zoho_sync_jobs SET status = 'dead', attempts = $1, next_attempt_at = NULL, " +
+        "last_error = $2, updated_at = now() WHERE id = $3 AND status = 'running'",
+      parameters: [5, "network", JOB],
+    });
   });
 
   it("chat'in son gelen zamanını geri almadan günceller, okunmamışı artırır", () => {
@@ -149,13 +326,29 @@ describe("worker SQL", () => {
       q.upsertContactQuery({ organizationId: ORG, waId: "1", waName: null }),
       q.upsertChatQuery({ organizationId: ORG, channelId: CHANNEL, contactId: CONTACT }),
       q.insertInboundMessageQuery({
-        organizationId: ORG,
-        chatId: CHAT,
-        waMessageId: "w",
-        messageType: "text",
-        sentAt: SENT_AT,
-        webhookEventId: EVENT,
+        ...MSG,
+        mediaId: "m",
+        mediaObjectId: MEDIA,
+        mediaUnavailable: false,
       }),
+      q.readEventQuery(EVENT),
+      q.messageExistsQuery("w"),
+      q.findExistingWaMessageIdsQuery(["w"]),
+      q.findOrInsertMediaObjectQuery({
+        organizationId: ORG,
+        storageKey: "k",
+        mimeType: null,
+        sizeBytes: 0,
+        sha256: "s",
+        encrypted: false,
+      }),
+      q.ensureNoteJobQuery({ organizationId: ORG, chatId: CHAT }),
+      q.claimDueNoteJobsQuery({ limit: 1, leaseSeconds: 1 }),
+      q.findNoteTargetQuery({ organizationId: ORG, chatId: CHAT }),
+      q.summarizeWindowQuery({ organizationId: ORG, chatId: CHAT, from: SENT_AT, to: SENT_AT }),
+      q.completeNoteJobQuery({ id: JOB, zohoRef: null }),
+      q.rescheduleNoteJobQuery({ id: JOB, attempts: 1, nextAttemptAt: SENT_AT, lastError: null }),
+      q.killNoteJobQuery({ id: JOB, attempts: 1, lastError: "x" }),
       q.touchChatInboundQuery(CHAT, SENT_AT),
       q.finishEventQuery({ id: EVENT, status: "orphan", organizationId: null, channelId: null }),
       q.markFailedQuery(EVENT),
