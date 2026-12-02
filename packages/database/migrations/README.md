@@ -1,0 +1,3 @@
+# Migration'lar
+Sıralı, elle yazılmış SQL: 0001_core.sql, 0002_ownership.sql ...
+Mevcut dosya değiştirilmez; yalnızca yeni dosya eklenir. Şema kaynağı rapor v2.1 Bölüm 9. K4 kapanmadan son hali yazılmaz.

@@ -1,0 +1,875 @@
+openapi: 3.1.0
+info:
+  title: izgi API (TASLAK)
+  version: 0.1.0-draft
+  description: |
+    WhatsApp–Zoho hasta iletişim platformu API sözleşmesi. Faz 0 taslağı; G0 öncesi değişebilir.
+
+    Kaynaklar: rapor v2.1 Bölüm 11, 13, 15; `packages/database/migrations/0001_core.sql`;
+    `docs/karar-kaydi.md`; `docs/adr/ADR-002-append-only-ve-db-rolleri.md`;
+    `docs/dogrulama/faz0-teknik-dogrulamalar.md`.
+
+    Ortak kurallar:
+    - Hata gövdesi her zaman `Error` (`code`, `message`, `request_id`).
+    - Yetki platformun erişim servisinden hesaplanır (AGENTS.md kural 4). Erişimi olmayan
+      kullanıcı için sohbet ve alt kaynakları **404** döner (varlık sızdırılmaz).
+    - 401 kimlik yok/geçersiz, 403 kimlik geçerli ama işlem yetkisi yok (ör. salt okunur widget belirteci).
+    - Her okuma ve yazma denetim günlüğüne (`audit_logs`) düşer.
+    - Kullanıcı başına hız sınırı; aşımda 429.
+    - Mesajlar append-only'dir: mesaj için PUT/PATCH/DELETE yoktur. Düzeltme ve redaksiyon
+      `/messages/{id}/revisions` ile yeni kayıt olarak yapılır.
+    - Kiracı: `organization_id` istemciden alınmaz; belirteçteki kullanıcıdan türetilir.
+servers:
+  - url: http://localhost:3000
+    description: Yerel geliştirme (yalnızca sahte veri)
+security:
+  - bearerAuth: []
+tags:
+  - name: system
+  - name: webhooks
+  - name: widget
+  - name: chats
+  - name: messages
+  - name: templates
+  - name: media
+
+paths:
+  /health:
+    get:
+      tags: [system]
+      summary: Canlılık kontrolü
+      security: []
+      responses:
+        '200':
+          description: Servis ayakta
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, enum: [ok, degraded] }
+                  version: { type: string }
+        '503':
+          description: Servis kullanılamıyor
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /webhooks/meta:
+    get:
+      tags: [webhooks]
+      summary: Meta webhook abonelik doğrulaması
+      description: |
+        Meta, abonelik kurulumunda verify token ile çağırır; eşleşirse `hub.challenge` düz metin döner.
+        [DOĞRULANACAK] Parametre adları resmi Meta dokümantasyonundan `docs/dogrulama/` altına işlenmeli.
+      security: []
+      parameters:
+        - { name: hub.mode, in: query, required: true, schema: { type: string, const: subscribe } }
+        - { name: hub.verify_token, in: query, required: true, schema: { type: string } }
+        - { name: hub.challenge, in: query, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Doğrulama başarılı; gövde `hub.challenge` değeridir
+          content:
+            text/plain:
+              schema: { type: string }
+        '403':
+          description: Verify token eşleşmedi
+    post:
+      tags: [webhooks]
+      summary: Meta webhook olayı
+      description: |
+        Akış: imza doğrula → ham olayı `webhook_events`'e yaz → 200 → kuyruk (rapor 8.2).
+        İmza, **ham gövde** üzerinden HMAC-SHA256 (uygulama sırrı) ile ve sabit zamanlı
+        karşılaştırmayla doğrulanır (docs/dogrulama 1). Gövde ayrıştırılmadan önce doğrulanır.
+        İşleme hataları 200'ü etkilemez; tekilleştirme `wa_message_id` ile yapılır.
+      security: []
+      parameters:
+        - name: X-Hub-Signature-256
+          in: header
+          required: true
+          schema: { type: string, pattern: '^sha256=[0-9a-f]{64}$' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Meta olay yükü; olduğu gibi saklanır, şema burada sabitlenmez.
+              additionalProperties: true
+      responses:
+        '200':
+          description: Ham olay kaydedildi
+        '401':
+          description: İmza eksik veya geçersiz (olay işlenmez)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+  /widget/session:
+    post:
+      tags: [widget]
+      summary: Zoho widget için kısa ömürlü oturum belirteci
+      description: |
+        K10: Widget'tan gelen kimlik ve kayıt beyanına güvenilmez. Sunucu kullanıcıyı Zoho
+        OAuth / sunucu tarafı Zoho API çağrısıyla doğrular ve `users.zoho_user_id` ile eşler;
+        eşleşmeyen kullanıcı reddedilir. `record` yalnızca "hangi hasta" bilgisidir, yetki kaynağı değildir.
+        Belirteç ömrü en fazla 15 dk, yenilenebilir ve iptal edilebilir. MVP'de widget mesaj gönderemez.
+        [DOĞRULANACAK] `zoho_proof` biçimi (Zoho Widget SDK / OAuth akışı).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WidgetSessionRequest' }
+      responses:
+        '201':
+          description: Belirteç üretildi
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WidgetSession' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401':
+          description: Zoho kimliği sunucuda doğrulanamadı
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '403':
+          description: Zoho kullanıcısı platform kullanıcısıyla eşleşmedi veya aktif değil
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /chats:
+    get:
+      tags: [chats]
+      summary: Erişilebilir sohbetlerin listesi
+      description: Yalnızca kullanıcının erişimi hesaplanan sohbetler döner (rapor 13.1).
+      parameters:
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/ChatStatus' } }
+        - name: owner
+          in: query
+          description: '`me` kendisine atanmış, `my_teams` ekiplerine atanmış, `unassigned` güncel owner kaydı olmayan'
+          schema: { type: string, enum: [me, my_teams, unassigned] }
+        - { name: team_id, in: query, schema: { type: string, format: uuid } }
+        - { name: channel_id, in: query, schema: { type: string, format: uuid } }
+        - { name: patient_id, in: query, schema: { type: string, format: uuid } }
+        - { name: q, in: query, description: Kontak adı / telefon araması, schema: { type: string, maxLength: 100 } }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Sayfa
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next_cursor]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Chat' }
+                  next_cursor: { $ref: '#/components/schemas/NextCursor' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /chats/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ChatId'
+    get:
+      tags: [chats]
+      summary: Sohbet, güncel owner ve güncel hasta bağı
+      responses:
+        '200':
+          description: Sohbet
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Chat' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /chats/{id}/messages:
+    parameters:
+      - $ref: '#/components/parameters/ChatId'
+    get:
+      tags: [messages]
+      summary: Sayfalı mesaj akışı
+      description: |
+        `sent_at DESC` sıralı. Redakte veya yasal imha edilmiş mesajın `content` alanı `null`
+        döner ve `redaction` doludur. `delivery_status` güncel değerdir ve
+        `message_delivery_events`'ten türetilir (ADR-002).
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Sayfa
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, next_cursor]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Message' }
+                  next_cursor: { $ref: '#/components/schemas/NextCursor' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [messages]
+      summary: Mesaj gönder (idempotent)
+      description: |
+        - `client_message_id` zorunludur. Aynı kimlik ve aynı gövdeyle tekrar: ilk kayıt **200** ile döner.
+          Aynı kimlik farklı gövdeyle: **409**.
+        - 24 saatlik yanıt penceresi `chats.last_inbound_at` üzerinden hesaplanır (rapor 10.1).
+          Pencere kapalıysa yalnızca `approved` durumdaki şablon gönderilebilir; aksi halde **422**
+          (`reply_window_closed`, `template_not_approved`).
+          [DOĞRULANACAK] Pencere süresi ve kuralı resmi Meta kaynağıyla `docs/dogrulama/`'ya işlenmeli.
+        - Widget belirteci ile çağrılırsa **403** (MVP'de widget gönderemez).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MessageSendRequest' }
+      responses:
+        '200':
+          description: Aynı `client_message_id` ile önceki gönderim (idempotent tekrar)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Message' }
+        '201':
+          description: Mesaj kaydedildi ve gönderim kuyruğa alındı
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Message' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /chats/{id}/assign:
+    parameters:
+      - $ref: '#/components/parameters/ChatId'
+    post:
+      tags: [chats]
+      summary: Owner değişimi (tarihçeli, tek transaction)
+      description: |
+        Güncel `chat_owners` kaydı `valid_to = now()` ile kapanır, yenisi açılır; ikisi tek transaction'dadır.
+        Eski owner'ın erişimi kayıt kapandığı an düşer (K2 [VARSAYIM]; süreli devir için `/grants` `kind=handover`).
+        `expected_current_owner_record_id` verilirse ve güncel kayıt farklıysa **409** (eş zamanlı devir).
+        `auto` ve `user_left` nedenleri yalnızca sistem tarafından üretilir.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AssignRequest' }
+      responses:
+        '200':
+          description: Devir tamamlandı
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [current]
+                properties:
+                  previous:
+                    description: Kapatılan kayıt; sohbetin önceden owner'ı yoksa null
+                    oneOf:
+                      - $ref: '#/components/schemas/ChatOwner'
+                      - type: 'null'
+                  current: { $ref: '#/components/schemas/ChatOwner' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /chats/{id}/grants:
+    parameters:
+      - $ref: '#/components/parameters/ChatId'
+    get:
+      tags: [chats]
+      summary: Sohbetin süreli erişim kayıtları
+      parameters:
+        - name: active
+          in: query
+          description: true ise yalnızca süresi dolmamış ve iptal edilmemiş kayıtlar
+          schema: { type: boolean, default: true }
+      responses:
+        '200':
+          description: Liste
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/ChatGrant' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [chats]
+      summary: Süreli erişim ver
+      description: '`purpose` ve gelecekte bir `expires_at` zorunludur. Kullanıcı aynı organizasyonda olmalıdır.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/GrantCreateRequest' }
+      responses:
+        '201':
+          description: Erişim verildi
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChatGrant' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /chats/{id}/grants/{grantId}:
+    parameters:
+      - $ref: '#/components/parameters/ChatId'
+      - { name: grantId, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      tags: [chats]
+      summary: Süreli erişimi iptal et
+      description: Kayıt silinmez; `revoked_at` doldurulur. Tekrar iptal etkisizdir (idempotent).
+      responses:
+        '204':
+          description: İptal edildi
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /chats/{id}/patient-link:
+    parameters:
+      - $ref: '#/components/parameters/ChatId'
+    post:
+      tags: [chats]
+      summary: Sohbeti hastaya bağla veya bağı düzelt
+      description: |
+        Güncel `chat_patient_links` kaydı kapanır, yenisi açılır (tek transaction). `chat_id`, mesajlar ve
+        sahiplik değişmez. Hasta `patient_id` ile ya da Zoho kaydıyla (`zoho_module` + `zoho_id`) belirtilir;
+        Zoho kaydı sunucuda Zoho API ile doğrulanır, platformda yoksa `patients` kaydı oluşturulur.
+        K4 [VERİLDİ]: `zoho_module` esnektir; `Leads` ve `Contacts` desteklenir, izinli liste sunucu
+        yapılandırmasındadır (şemada serbest metin). `phone_match` ve `merge` nedenleri yalnızca sistem içindir.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PatientLinkRequest' }
+      responses:
+        '200':
+          description: Bağ güncellendi
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChatPatientLink' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+
+  /messages/{id}/revisions:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [messages]
+      summary: Mesajın revizyon geçmişi
+      responses:
+        '200':
+          description: Liste (eskiden yeniye)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/MessageRevision' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [messages]
+      summary: Redaksiyon veya düzeltme kaydı ekle (append-only)
+      description: |
+        Mesaj satırı değişmez; yeni `message_revisions` satırı eklenir. Revizyonlar düzenlenemez/silinemez.
+        `legal_erase` bu uçtan oluşturulamaz: KVKK sorumlusu onaylı imha akışıyla üretilir
+        (K7, crypto-shredding; ADR-002).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RevisionCreateRequest' }
+      responses:
+        '201':
+          description: Revizyon eklendi
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MessageRevision' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /templates:
+    get:
+      tags: [templates]
+      summary: Şablon listesi ve durumları
+      parameters:
+        - { name: channel_id, in: query, schema: { type: string, format: uuid } }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/TemplateStatus' } }
+      responses:
+        '200':
+          description: Liste
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Template' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [templates]
+      summary: Şablon taslağı oluştur
+      description: Kayıt `draft` durumunda açılır; Meta onayına gönderim ayrı süreçtir.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TemplateCreateRequest' }
+      responses:
+        '201':
+          description: Oluşturuldu
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Template' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /media/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      tags: [media]
+      summary: Medya meta verisi ve kısa ömürlü imzalı indirme bağlantısı
+      description: |
+        Erişim, medyanın bağlı olduğu mesajın sohbeti üzerinden hesaplanır. Platform S3 bağlantısı
+        kısa ömürlüdür ve saklanmaz. Meta indirme URL'leri istemciye hiç verilmez (docs/dogrulama 1).
+      responses:
+        '200':
+          description: Medya
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MediaAccess' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '410':
+          description: Medya saklama süresi dolduğu veya imha edildiği için yok
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Panel oturumu veya `/widget/session` belirteci. Widget belirteci kapsamı daha dardır.
+
+  parameters:
+    ChatId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    Cursor:
+      name: cursor
+      in: query
+      description: Önceki sayfanın `next_cursor` değeri (opak)
+      schema: { type: string }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+
+  responses:
+    Unauthorized:
+      description: Kimlik yok veya geçersiz
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Kimlik geçerli, işlem yetkisi yok
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Kaynak yok veya kullanıcının erişimi yok (ayrım yapılmaz)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: Eş zamanlı değişiklik veya idempotency çakışması
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    ValidationError:
+      description: İstek gövdesi veya parametre geçersiz
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unprocessable:
+      description: İş kuralı ihlali (ör. `reply_window_closed`, `template_not_approved`)
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    RateLimited:
+      description: Hız sınırı aşıldı
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+  schemas:
+    Error:
+      type: object
+      required: [code, message, request_id]
+      properties:
+        code: { type: string, examples: [reply_window_closed] }
+        message: { type: string }
+        request_id: { type: string }
+
+    NextCursor:
+      type: [string, 'null']
+      description: Sonraki sayfa yoksa null
+
+    Uuid:
+      type: string
+      format: uuid
+
+    NullableUuid:
+      type: [string, 'null']
+      format: uuid
+
+    Timestamp:
+      type: string
+      format: date-time
+
+    NullableTimestamp:
+      type: [string, 'null']
+      format: date-time
+
+    E164:
+      type: string
+      pattern: '^\+[1-9][0-9]{7,14}$'
+
+    ZohoModule:
+      type: string
+      minLength: 1
+      description: K4 — esnek. Desteklenenler `Leads`, `Contacts`; izinli liste sunucu yapılandırmasındadır.
+      examples: [Leads, Contacts]
+
+    ChatStatus:
+      type: string
+      enum: [open, waiting, closed, archived]
+
+    TemplateStatus:
+      type: string
+      enum: [draft, pending, approved, rejected, paused]
+
+    Contact:
+      type: object
+      required: [id]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        wa_id: { type: [string, 'null'] }
+        phone_e164:
+          oneOf:
+            - $ref: '#/components/schemas/E164'
+            - type: 'null'
+        wa_name: { type: [string, 'null'] }
+
+    Patient:
+      type: object
+      required: [id, zoho_module, zoho_id]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        zoho_module: { $ref: '#/components/schemas/ZohoModule' }
+        zoho_id: { type: string }
+        full_name: { type: [string, 'null'] }
+
+    ChatOwner:
+      type: object
+      description: Tam olarak biri dolu — `owner_user_id` veya `owner_team_id`.
+      required: [id, owner_user_id, owner_team_id, valid_from, valid_to, reason]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        owner_user_id: { $ref: '#/components/schemas/NullableUuid' }
+        owner_team_id: { $ref: '#/components/schemas/NullableUuid' }
+        valid_from: { $ref: '#/components/schemas/Timestamp' }
+        valid_to: { $ref: '#/components/schemas/NullableTimestamp' }
+        assigned_by: { $ref: '#/components/schemas/NullableUuid' }
+        reason: { type: string, enum: [auto, manual, transfer, user_left, escalation] }
+
+    ChatPatientLink:
+      type: object
+      required: [id, chat_id, patient, link_reason, valid_from]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        chat_id: { $ref: '#/components/schemas/Uuid' }
+        patient: { $ref: '#/components/schemas/Patient' }
+        linked_by: { $ref: '#/components/schemas/NullableUuid' }
+        link_reason: { type: string, enum: [phone_match, manual, merge, correction] }
+        valid_from: { $ref: '#/components/schemas/Timestamp' }
+
+    ReplyWindow:
+      type: object
+      description: '`last_inbound_at` üzerinden hesaplanır. [DOĞRULANACAK] süre (rapor 10.1: 24 saat).'
+      required: [is_open, expires_at]
+      properties:
+        is_open: { type: boolean }
+        expires_at: { $ref: '#/components/schemas/NullableTimestamp' }
+
+    Chat:
+      type: object
+      required: [id, channel_id, contact, status, unread_count, created_at, current_owner, current_patient_link, reply_window]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        channel_id: { $ref: '#/components/schemas/Uuid' }
+        contact: { $ref: '#/components/schemas/Contact' }
+        status: { $ref: '#/components/schemas/ChatStatus' }
+        priority: { type: [string, 'null'], description: '[AÇIK] değer listesi yok' }
+        unread_count: { type: integer, minimum: 0 }
+        first_response_at: { $ref: '#/components/schemas/NullableTimestamp' }
+        last_inbound_at: { $ref: '#/components/schemas/NullableTimestamp' }
+        last_outbound_at: { $ref: '#/components/schemas/NullableTimestamp' }
+        sla_due_at: { $ref: '#/components/schemas/NullableTimestamp' }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+        current_owner:
+          oneOf:
+            - $ref: '#/components/schemas/ChatOwner'
+            - type: 'null'
+        current_patient_link:
+          description: Güncel hasta `chat_patient_links`'ten türetilir; eşleşmemişse null
+          oneOf:
+            - $ref: '#/components/schemas/ChatPatientLink'
+            - type: 'null'
+        reply_window: { $ref: '#/components/schemas/ReplyWindow' }
+
+    Message:
+      type: object
+      required: [id, chat_id, direction, message_type, content, redaction, delivery_status, sent_at, created_at]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        chat_id: { $ref: '#/components/schemas/Uuid' }
+        client_message_id: { type: [string, 'null'], description: Yalnızca giden mesajlarda dolu }
+        direction: { type: string, enum: [in, out] }
+        sender_user_id: { $ref: '#/components/schemas/NullableUuid' }
+        patient_id: { $ref: '#/components/schemas/NullableUuid' }
+        message_type: { type: string, description: '[AÇIK] değer listesi yok' }
+        content: { type: [string, 'null'], description: Redakte/imha edilmişse null }
+        redaction:
+          description: Son etkili revizyon; yoksa null
+          oneOf:
+            - type: object
+              required: [action, revision_id]
+              properties:
+                action: { type: string, enum: [redact, legal_erase] }
+                revision_id: { $ref: '#/components/schemas/Uuid' }
+            - type: 'null'
+        media_object_id: { $ref: '#/components/schemas/NullableUuid' }
+        template_id: { $ref: '#/components/schemas/NullableUuid' }
+        delivery_status:
+          type: [string, 'null']
+          description: Güncel durum; `message_delivery_events`'ten türetilir (ADR-002). [AÇIK] değer listesi yok
+        sent_at: { $ref: '#/components/schemas/Timestamp' }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+
+    MessageSendRequest:
+      type: object
+      required: [client_message_id, type]
+      properties:
+        client_message_id: { type: string, minLength: 1, maxLength: 128, description: İdempotency anahtarı }
+        type: { type: string, enum: [text, template] }
+        text: { type: string, minLength: 1, maxLength: 4096 }
+        template:
+          type: object
+          required: [template_id]
+          properties:
+            template_id: { $ref: '#/components/schemas/Uuid' }
+            parameters:
+              type: array
+              items: { type: string }
+        media_object_id: { $ref: '#/components/schemas/Uuid' }
+        patient_id:
+          description: K1 — mesaj bazında hasta; verilmezse güncel bağ kullanılır
+          $ref: '#/components/schemas/Uuid'
+      oneOf:
+        - properties: { type: { const: text } }
+          required: [text]
+        - properties: { type: { const: template } }
+          required: [template]
+
+    AssignRequest:
+      type: object
+      required: [reason]
+      properties:
+        owner_user_id: { $ref: '#/components/schemas/Uuid' }
+        owner_team_id: { $ref: '#/components/schemas/Uuid' }
+        reason: { type: string, enum: [manual, transfer, escalation] }
+        expected_current_owner_record_id:
+          description: İyimser eşzamanlılık; güncel `chat_owners.id` farklıysa 409
+          $ref: '#/components/schemas/Uuid'
+      oneOf:
+        - required: [owner_user_id]
+          not: { required: [owner_team_id] }
+        - required: [owner_team_id]
+          not: { required: [owner_user_id] }
+
+    ChatGrant:
+      type: object
+      required: [id, chat_id, user_id, scope, kind, purpose, expires_at, granted_by, revoked_at, created_at]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        chat_id: { $ref: '#/components/schemas/Uuid' }
+        user_id: { $ref: '#/components/schemas/Uuid' }
+        scope: { type: string, enum: [read, reply, manage] }
+        kind: { type: string, enum: [special, handover, audit] }
+        purpose: { type: string }
+        expires_at: { $ref: '#/components/schemas/Timestamp' }
+        granted_by: { $ref: '#/components/schemas/Uuid' }
+        revoked_at: { $ref: '#/components/schemas/NullableTimestamp' }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+
+    GrantCreateRequest:
+      type: object
+      required: [user_id, scope, kind, purpose, expires_at]
+      properties:
+        user_id: { $ref: '#/components/schemas/Uuid' }
+        scope: { type: string, enum: [read, reply, manage] }
+        kind: { type: string, enum: [special, handover, audit] }
+        purpose: { type: string, minLength: 1, maxLength: 500 }
+        expires_at: { $ref: '#/components/schemas/Timestamp' }
+
+    PatientLinkRequest:
+      type: object
+      required: [link_reason]
+      properties:
+        patient_id: { $ref: '#/components/schemas/Uuid' }
+        zoho_module: { $ref: '#/components/schemas/ZohoModule' }
+        zoho_id: { type: string, minLength: 1 }
+        link_reason: { type: string, enum: [manual, correction] }
+        expected_current_link_id:
+          description: İyimser eşzamanlılık; güncel bağ farklıysa 409
+          $ref: '#/components/schemas/Uuid'
+      oneOf:
+        - required: [patient_id]
+          not: { anyOf: [{ required: [zoho_module] }, { required: [zoho_id] }] }
+        - required: [zoho_module, zoho_id]
+          not: { required: [patient_id] }
+
+    MessageRevision:
+      type: object
+      required: [id, message_id, action, reason, performed_by, created_at]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        message_id: { $ref: '#/components/schemas/Uuid' }
+        action: { type: string, enum: [redact, correct, legal_erase] }
+        reason: { type: string }
+        performed_by: { $ref: '#/components/schemas/Uuid' }
+        approved_by: { $ref: '#/components/schemas/NullableUuid' }
+        previous_content_hash: { type: [string, 'null'] }
+        created_at: { $ref: '#/components/schemas/Timestamp' }
+
+    RevisionCreateRequest:
+      type: object
+      required: [action, reason]
+      properties:
+        action: { type: string, enum: [redact, correct] }
+        reason: { type: string, minLength: 1, maxLength: 1000 }
+
+    Template:
+      type: object
+      required: [id, channel_id, name, language, status, updated_at]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        channel_id: { $ref: '#/components/schemas/Uuid' }
+        name: { type: string }
+        language: { type: string }
+        category: { type: [string, 'null'], description: '[AÇIK] değer listesi yok' }
+        status: { $ref: '#/components/schemas/TemplateStatus' }
+        meta_template_id: { type: [string, 'null'] }
+        body: { type: [object, 'null'] }
+        updated_at: { $ref: '#/components/schemas/Timestamp' }
+
+    TemplateCreateRequest:
+      type: object
+      required: [channel_id, name, language, body]
+      properties:
+        channel_id: { $ref: '#/components/schemas/Uuid' }
+        name: { type: string, minLength: 1, maxLength: 512 }
+        language: { type: string, minLength: 2, maxLength: 16, examples: [tr] }
+        category: { type: string }
+        body: { type: object }
+
+    MediaAccess:
+      type: object
+      required: [id, mime_type, size_bytes, url, url_expires_at]
+      properties:
+        id: { $ref: '#/components/schemas/Uuid' }
+        mime_type: { type: [string, 'null'] }
+        size_bytes: { type: [integer, 'null'], minimum: 0 }
+        sha256: { type: [string, 'null'] }
+        url: { type: string, format: uri, description: Kısa ömürlü imzalı platform bağlantısı }
+        url_expires_at: { $ref: '#/components/schemas/Timestamp' }
+
+    WidgetSessionRequest:
+      type: object
+      required: [zoho_proof, record]
+      properties:
+        zoho_proof:
+          type: string
+          description: Sunucunun Zoho ile doğrulayacağı kanıt. [DOĞRULANACAK] biçim.
+        record:
+          type: object
+          description: Widget'ın açıldığı Zoho kaydı; yalnızca bağlam, yetki kaynağı değil
+          required: [zoho_module, zoho_id]
+          properties:
+            zoho_module: { $ref: '#/components/schemas/ZohoModule' }
+            zoho_id: { type: string, minLength: 1 }
+
+    WidgetSession:
+      type: object
+      required: [access_token, token_type, expires_in, mode, patient_id]
+      properties:
+        access_token: { type: string }
+        token_type: { type: string, const: Bearer }
+        expires_in: { type: integer, maximum: 900, description: Saniye (en fazla 15 dk) }
+        mode:
+          type: string
+          enum: [read_only, handover]
+          description: Erişim servisince hesaplanan widget modu (rapor 11.1)
+        patient_id:
+          description: Kayıt platformda bir hastaya karşılık geliyorsa id'si; yoksa null
+          $ref: '#/components/schemas/NullableUuid'
