@@ -14,10 +14,12 @@
 --
 -- Sabit kimlikler:
 --   Org A ...0001 | birim ...0011 | kullanıcı ...0021, ...0022 | ekip ...0031
---                 | kanal ...0041 | kontak ...0051 | hasta ...0061 | chat ...0071
---                 | mesaj ...0081
+--                 | kanal ...0041 | kontak ...0051, ...0053 | hasta ...0061
+--                 | chat ...0071, ...0072 | mesaj ...0081 (chat 0071),
+--                 | ...0082 (chat 0072) | medya ...0091
 --   Org B ...0002 | birim ...0012 | kullanıcı ...0023 | ekip ...0032
 --                 | kanal ...0042 | kontak ...0052 | hasta ...0062
+--                 | chat ...0073 | mesaj ...0083 | medya ...0092
 
 BEGIN;
 
@@ -66,16 +68,28 @@ INSERT INTO channels (id, organization_id, type, phone_e164, display_name, statu
   ('00000000-0000-0000-0000-000000000042', '00000000-0000-0000-0000-000000000002', 'cloud_api', '+15555550110', 'Kanal B', 'test');
 INSERT INTO contacts (id, organization_id, wa_id, phone_e164) VALUES
   ('00000000-0000-0000-0000-000000000051', '00000000-0000-0000-0000-000000000001', '15555550101', '+15555550101'),
+  ('00000000-0000-0000-0000-000000000053', '00000000-0000-0000-0000-000000000001', '15555550102', '+15555550102'),
   ('00000000-0000-0000-0000-000000000052', '00000000-0000-0000-0000-000000000002', '15555550111', '+15555550111');
 INSERT INTO patients (id, organization_id, zoho_module, zoho_id, full_name) VALUES
   ('00000000-0000-0000-0000-000000000061', '00000000-0000-0000-0000-000000000001', 'TEST_MODUL', 'Z-TEST-1', 'Sahte Hasta A'),
   ('00000000-0000-0000-0000-000000000062', '00000000-0000-0000-0000-000000000002', 'TEST_MODUL', 'Z-TEST-9', 'Sahte Hasta B');
 INSERT INTO chats (id, organization_id, channel_id, contact_id) VALUES
   ('00000000-0000-0000-0000-000000000071', '00000000-0000-0000-0000-000000000001',
-   '00000000-0000-0000-0000-000000000041', '00000000-0000-0000-0000-000000000051');
+   '00000000-0000-0000-0000-000000000041', '00000000-0000-0000-0000-000000000051'),
+  ('00000000-0000-0000-0000-000000000072', '00000000-0000-0000-0000-000000000001',
+   '00000000-0000-0000-0000-000000000041', '00000000-0000-0000-0000-000000000053'),
+  ('00000000-0000-0000-0000-000000000073', '00000000-0000-0000-0000-000000000002',
+   '00000000-0000-0000-0000-000000000042', '00000000-0000-0000-0000-000000000052');
+INSERT INTO media_objects (id, organization_id, storage_key, encrypted) VALUES
+  ('00000000-0000-0000-0000-000000000091', '00000000-0000-0000-0000-000000000001', 'test/a/1', true),
+  ('00000000-0000-0000-0000-000000000092', '00000000-0000-0000-0000-000000000002', 'test/b/1', true);
 INSERT INTO messages (id, organization_id, chat_id, wa_message_id, direction, message_type, content, sent_at) VALUES
   ('00000000-0000-0000-0000-000000000081', '00000000-0000-0000-0000-000000000001',
-   '00000000-0000-0000-0000-000000000071', 'wamid.TEST1', 'in', 'text', 'sahte içerik', now());
+   '00000000-0000-0000-0000-000000000071', 'wamid.TEST1', 'in', 'text', 'sahte içerik', now()),
+  ('00000000-0000-0000-0000-000000000082', '00000000-0000-0000-0000-000000000001',
+   '00000000-0000-0000-0000-000000000072', 'wamid.TEST2', 'in', 'text', 'sahte içerik', now()),
+  ('00000000-0000-0000-0000-000000000083', '00000000-0000-0000-0000-000000000002',
+   '00000000-0000-0000-0000-000000000073', 'wamid.TEST3', 'in', 'text', 'sahte içerik', now());
 
 -- ---------------------------------------------------------------
 -- Organizasyonlar arası (cross-tenant) FK reddi: beklenen 23503
@@ -144,6 +158,100 @@ SELECT pg_temp.expect_error(
   $q$INSERT INTO qr_allowlist (organization_id, channel_id, contact_phone_e164, added_by)
      VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000041', '+15555550120', '00000000-0000-0000-0000-000000000023')$q$,
   '23503', 'cross-tenant: allowlist''e başka organizasyonun kullanıcısı ekleyemez');
+
+-- media_objects / messages
+SELECT pg_temp.expect_error(
+  $q$INSERT INTO messages (organization_id, chat_id, direction, media_object_id, message_type, sent_at)
+     VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000071', 'in', '00000000-0000-0000-0000-000000000092', 'image', now())$q$,
+  '23503', 'cross-tenant: mesaj başka organizasyonun medyasına işaret edemez');
+
+SELECT pg_temp.expect_ok(
+  $q$INSERT INTO messages (organization_id, chat_id, direction, media_object_id, message_type, sent_at)
+     VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000071', 'in', '00000000-0000-0000-0000-000000000091', 'image', now())$q$,
+  'messages: aynı organizasyonun medyası kabul edilir');
+
+SELECT pg_temp.expect_error(
+  $q$INSERT INTO media_objects (storage_key, encrypted) VALUES ('test/x', true)$q$,
+  '23502', 'media_objects: organization_id zorunlu');
+
+-- message_revisions
+SELECT pg_temp.expect_error(
+  $q$INSERT INTO message_revisions (organization_id, message_id, action, reason, performed_by)
+     VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000083', 'redact', 'test', '00000000-0000-0000-0000-000000000021')$q$,
+  '23503', 'cross-tenant: revizyon başka organizasyonun mesajına yazılamaz');
+
+SELECT pg_temp.expect_error(
+  $q$INSERT INTO message_revisions (organization_id, message_id, action, reason, performed_by)
+     VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000081', 'redact', 'test', '00000000-0000-0000-0000-000000000023')$q$,
+  '23503', 'cross-tenant: revizyonu başka organizasyonun kullanıcısı yapamaz');
+
+SELECT pg_temp.expect_error(
+  $q$INSERT INTO message_revisions (organization_id, message_id, action, reason, performed_by, approved_by)
+     VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000081', 'legal_erase', 'test', '00000000-0000-0000-0000-000000000021', '00000000-0000-0000-0000-000000000023')$q$,
+  '23503', 'cross-tenant: revizyonu başka organizasyonun kullanıcısı onaylayamaz');
+
+SELECT pg_temp.expect_error(
+  $q$INSERT INTO message_revisions (organization_id, message_id, action, reason, performed_by)
+     VALUES ('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000081', 'redact', 'test', '00000000-0000-0000-0000-000000000023')$q$,
+  '23503', 'cross-tenant: revizyonun organization_id''si mesajınkinden farklı olamaz');
+
+-- zoho_sync_jobs
+SELECT pg_temp.expect_error(
+  $q$INSERT INTO zoho_sync_jobs (organization_id, chat_id, job_type, status)
+     VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000073', 'upsert_note', 'test')$q$,
+  '23503', 'cross-tenant: Zoho işi başka organizasyonun sohbetine bağlanamaz');
+
+SELECT pg_temp.expect_error(
+  $q$INSERT INTO zoho_sync_jobs (organization_id, chat_id, message_id, job_type, status)
+     VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000071', '00000000-0000-0000-0000-000000000082', 'attach_media', 'test')$q$,
+  '23503', 'uyumsuzluk: Zoho işinin mesajı aynı organizasyonda ama başka sohbette olamaz');
+
+SELECT pg_temp.expect_error(
+  $q$INSERT INTO zoho_sync_jobs (organization_id, chat_id, message_id, job_type, status)
+     VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000071', '00000000-0000-0000-0000-000000000083', 'attach_media', 'test')$q$,
+  '23503', 'uyumsuzluk: Zoho işinin mesajı başka organizasyonun sohbetinde olamaz');
+
+SELECT pg_temp.expect_ok(
+  $q$INSERT INTO zoho_sync_jobs (organization_id, chat_id, message_id, job_type, status)
+     VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000071', '00000000-0000-0000-0000-000000000081', 'attach_media', 'test')$q$,
+  'zoho_sync_jobs: aynı sohbetin mesajı kabul edilir');
+
+SELECT pg_temp.expect_ok(
+  $q$INSERT INTO zoho_sync_jobs (organization_id, chat_id, job_type, status)
+     VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000071', 'upsert_note', 'test')$q$,
+  'zoho_sync_jobs: message_id olmadan sohbet düzeyi iş kabul edilir');
+
+-- message_templates
+SELECT pg_temp.expect_error(
+  $q$INSERT INTO message_templates (organization_id, channel_id, name, language, status)
+     VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000042', 'sablon_test', 'tr', 'draft')$q$,
+  '23503', 'cross-tenant: şablon başka organizasyonun kanalına bağlanamaz');
+
+SELECT pg_temp.expect_ok(
+  $q$INSERT INTO message_templates (organization_id, channel_id, name, language, status)
+     VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000041', 'sablon_test', 'tr', 'draft')$q$,
+  'message_templates: aynı organizasyonun kanalı kabul edilir');
+
+-- webhook_events
+SELECT pg_temp.expect_error(
+  $q$INSERT INTO webhook_events (organization_id, channel_id, source, payload, signature_valid)
+     VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000042', 'meta', '{}'::jsonb, true)$q$,
+  '23503', 'cross-tenant: webhook olayı başka organizasyonun kanalıyla kaydedilemez');
+
+SELECT pg_temp.expect_error(
+  $q$INSERT INTO webhook_events (channel_id, source, payload, signature_valid)
+     VALUES ('00000000-0000-0000-0000-000000000041', 'meta', '{}'::jsonb, true)$q$,
+  '23514', 'webhook_events: kanal biliniyorsa organization_id zorunlu');
+
+SELECT pg_temp.expect_ok(
+  $q$INSERT INTO webhook_events (source, payload, signature_valid)
+     VALUES ('meta', '{}'::jsonb, true)$q$,
+  'webhook_events: kanalı çözülemeyen ham olay kaydedilir');
+
+SELECT pg_temp.expect_ok(
+  $q$INSERT INTO webhook_events (organization_id, channel_id, source, payload, signature_valid)
+     VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000041', 'meta', '{}'::jsonb, true)$q$,
+  'webhook_events: aynı organizasyonun kanalı kabul edilir');
 
 -- ---------------------------------------------------------------
 -- CHECK kısıtları: beklenen 23514
@@ -221,8 +329,8 @@ SELECT pg_temp.expect_error(
   '23514', 'chat_grants: expires_at geçmişte olamaz');
 
 SELECT pg_temp.expect_error(
-  $q$INSERT INTO message_revisions (message_id, action, reason, performed_by)
-     VALUES ('00000000-0000-0000-0000-000000000081', 'delete', 'test', '00000000-0000-0000-0000-000000000021')$q$,
+  $q$INSERT INTO message_revisions (organization_id, message_id, action, reason, performed_by)
+     VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000081', 'delete', 'test', '00000000-0000-0000-0000-000000000021')$q$,
   '23514', 'message_revisions: tanımsız action reddedilir');
 
 SELECT pg_temp.expect_error(
@@ -230,8 +338,8 @@ SELECT pg_temp.expect_error(
   '23514', 'chats: unread_count >= 0');
 
 SELECT pg_temp.expect_error(
-  $q$INSERT INTO zoho_sync_jobs (chat_id, job_type, status, attempts)
-     VALUES ('00000000-0000-0000-0000-000000000071', 'upsert_note', 'test', -1)$q$,
+  $q$INSERT INTO zoho_sync_jobs (organization_id, chat_id, job_type, status, attempts)
+     VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000071', 'upsert_note', 'test', -1)$q$,
   '23514', 'zoho_sync_jobs: attempts >= 0');
 
 SELECT pg_temp.expect_error(
@@ -385,8 +493,8 @@ SELECT pg_temp.expect_error(
   '42501', 'izgi_app: audit_logs TRUNCATE yapamaz');
 
 SELECT pg_temp.expect_ok(
-  $q$INSERT INTO message_revisions (message_id, action, reason, performed_by)
-     VALUES ('00000000-0000-0000-0000-000000000081', 'redact', 'test', '00000000-0000-0000-0000-000000000021')$q$,
+  $q$INSERT INTO message_revisions (organization_id, message_id, action, reason, performed_by)
+     VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000081', 'redact', 'test', '00000000-0000-0000-0000-000000000021')$q$,
   'izgi_app: message_revisions INSERT yapabilir');
 
 SELECT pg_temp.expect_error(

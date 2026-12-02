@@ -16,12 +16,15 @@
 --
 -- Organizasyon bütünlüğü (ADR-002):
 --   Kiracı kökü tablolar (org_units, users, teams, channels, contacts,
---   patients, chats) UNIQUE (organization_id, id) taşır. Bunlara başvuran
---   tablolar bileşik FK (organization_id, x_id) kullanır; böylece farklı
---   organizasyonların kayıtları aynı satırda birleşemez. Bunun için birden
---   fazla kiracı varlığını birleştiren bağ tablolarına organization_id
---   eklendi (rapora ek): team_members, role_assignments, patient_contacts,
---   chat_patient_links, chat_owners, chat_grants, messages, qr_allowlist.
+--   patients, chats, media_objects, messages) UNIQUE (organization_id, id)
+--   taşır. Bunlara başvuran tablolar bileşik FK (organization_id, x_id)
+--   kullanır; böylece farklı organizasyonların kayıtları aynı satırda
+--   birleşemez. Bunun için organization_id eklendi (rapora ek):
+--   team_members, role_assignments, patient_contacts, chat_patient_links,
+--   chat_owners, chat_grants, messages, message_revisions, media_objects,
+--   message_templates, webhook_events, zoho_sync_jobs, qr_allowlist.
+--   zoho_sync_jobs (chat_id, message_id) -> messages (chat_id, id): iş,
+--   başka bir sohbetin mesajına işaret edemez.
 --
 -- Açık kalanlar:
 --   [AÇIK] K4: patients.zoho_module serbest metin; değer kısıtı yok.
@@ -352,18 +355,21 @@ CREATE TABLE chat_grants (
 -- ---------------------------------------------------------------------
 CREATE TABLE media_objects (
   id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id  uuid NOT NULL REFERENCES organizations (id),
   storage_key      text NOT NULL,
   mime_type        text NULL,
   size_bytes       bigint NULL CONSTRAINT media_objects_size_chk CHECK (size_bytes >= 0),
   sha256           text NULL,
   encrypted        boolean NOT NULL,
   retention_until  timestamptz NULL,
-  created_at       timestamptz NOT NULL DEFAULT now()
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT media_objects_org_id_uq UNIQUE (organization_id, id)
 );
 
 CREATE TABLE message_templates (
   id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  channel_id        uuid NOT NULL REFERENCES channels (id),
+  organization_id   uuid NOT NULL REFERENCES organizations (id),
+  channel_id        uuid NOT NULL,
   name              text NOT NULL,
   language          text NOT NULL,
   category          text NULL,                  -- [AÇIK] değer listesi yok
@@ -372,7 +378,9 @@ CREATE TABLE message_templates (
                     CHECK (status IN ('draft', 'pending', 'approved', 'rejected', 'paused')),
   meta_template_id  text NULL,
   body              jsonb NULL,
-  updated_at        timestamptz NOT NULL DEFAULT now()
+  updated_at        timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT message_templates_channel_fk FOREIGN KEY (organization_id, channel_id)
+    REFERENCES channels (organization_id, id)
 );
 
 -- messages: append-only. Uygulama rolünde UPDATE/DELETE/TRUNCATE yok.
@@ -389,7 +397,7 @@ CREATE TABLE messages (
   patient_id         uuid NULL,
   message_type       text NOT NULL,             -- [AÇIK] değer listesi yok
   content            text NULL,                 -- alan düzeyinde şifreli (Bölüm 13.2)
-  media_object_id    uuid NULL REFERENCES media_objects (id),
+  media_object_id    uuid NULL,
   source_ref         jsonb NULL,
   template_id        uuid NULL REFERENCES message_templates (id),
   delivery_status    text NULL,                 -- [AÇIK] yalnızca ilk değer; bkz. başlık
@@ -400,35 +408,50 @@ CREATE TABLE messages (
   content_hash       text NULL,
   sent_at            timestamptz NOT NULL,
   created_at         timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT messages_org_id_uq UNIQUE (organization_id, id),
+  CONSTRAINT messages_chat_id_uq UNIQUE (chat_id, id),
   CONSTRAINT messages_chat_fk FOREIGN KEY (organization_id, chat_id)
     REFERENCES chats (organization_id, id),
   CONSTRAINT messages_sender_user_fk FOREIGN KEY (organization_id, sender_user_id)
     REFERENCES users (organization_id, id),
   CONSTRAINT messages_patient_fk FOREIGN KEY (organization_id, patient_id)
     REFERENCES patients (organization_id, id),
+  CONSTRAINT messages_media_object_fk FOREIGN KEY (organization_id, media_object_id)
+    REFERENCES media_objects (organization_id, id),
   CONSTRAINT messages_client_id_outbound_only CHECK (direction = 'out' OR client_message_id IS NULL)
 );
 
 -- message_revisions: append-only (redaksiyon/düzeltme yeni satırdır).
 CREATE TABLE message_revisions (
   id                     uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  message_id             uuid NOT NULL REFERENCES messages (id),
+  organization_id        uuid NOT NULL REFERENCES organizations (id),
+  message_id             uuid NOT NULL,
   action                 text NOT NULL
                          CONSTRAINT message_revisions_action_chk
                          CHECK (action IN ('redact', 'correct', 'legal_erase')),
   reason                 text NOT NULL,
-  performed_by           uuid NOT NULL REFERENCES users (id),
-  approved_by            uuid NULL REFERENCES users (id),
+  performed_by           uuid NOT NULL,
+  approved_by            uuid NULL,
   previous_content_hash  text NULL,
-  created_at             timestamptz NOT NULL DEFAULT now()
+  created_at             timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT message_revisions_message_fk FOREIGN KEY (organization_id, message_id)
+    REFERENCES messages (organization_id, id),
+  CONSTRAINT message_revisions_performed_by_fk FOREIGN KEY (organization_id, performed_by)
+    REFERENCES users (organization_id, id),
+  CONSTRAINT message_revisions_approved_by_fk FOREIGN KEY (organization_id, approved_by)
+    REFERENCES users (organization_id, id)
 );
 
 -- ---------------------------------------------------------------------
 -- OLAY VE SENKRON
 -- ---------------------------------------------------------------------
+-- organization_id NULL olabilir: ham olay, kanalı/organizasyonu çözülemese de
+-- kaydedilir (imza doğrula -> ham kaydet -> 200). Kanal biliniyorsa
+-- organizasyon da zorunludur; aksi halde bileşik FK (MATCH SIMPLE) atlanırdı.
 CREATE TABLE webhook_events (
   id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  channel_id       uuid NULL REFERENCES channels (id),
+  organization_id  uuid NULL REFERENCES organizations (id),
+  channel_id       uuid NULL,
   source           text NOT NULL
                    CONSTRAINT webhook_events_source_chk CHECK (source IN ('meta', 'waha')),
   payload          jsonb NOT NULL,
@@ -437,7 +460,11 @@ CREATE TABLE webhook_events (
   processed_at     timestamptz NULL,
   status           text NOT NULL DEFAULT 'received'
                    CONSTRAINT webhook_events_status_chk
-                   CHECK (status IN ('received', 'processed', 'failed', 'orphan'))
+                   CHECK (status IN ('received', 'processed', 'failed', 'orphan')),
+  CONSTRAINT webhook_events_channel_fk FOREIGN KEY (organization_id, channel_id)
+    REFERENCES channels (organization_id, id),
+  CONSTRAINT webhook_events_channel_needs_org_chk
+    CHECK (channel_id IS NULL OR organization_id IS NOT NULL)
 );
 
 CREATE TABLE message_delivery_events (
@@ -453,8 +480,9 @@ CREATE TABLE message_delivery_events (
 
 CREATE TABLE zoho_sync_jobs (
   id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  chat_id          uuid NOT NULL REFERENCES chats (id),
-  message_id       uuid NULL REFERENCES messages (id),
+  organization_id  uuid NOT NULL REFERENCES organizations (id),
+  chat_id          uuid NOT NULL,
+  message_id       uuid NULL,
   job_type         text NOT NULL
                    CONSTRAINT zoho_sync_jobs_job_type_chk
                    CHECK (job_type IN ('upsert_note', 'write_fields', 'attach_media', 'merge_relink')),
@@ -465,7 +493,11 @@ CREATE TABLE zoho_sync_jobs (
   last_error       text NULL,
   zoho_ref         text NULL,
   created_at       timestamptz NOT NULL DEFAULT now(),
-  updated_at       timestamptz NOT NULL DEFAULT now()
+  updated_at       timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT zoho_sync_jobs_chat_fk FOREIGN KEY (organization_id, chat_id)
+    REFERENCES chats (organization_id, id),
+  CONSTRAINT zoho_sync_jobs_chat_message_fk FOREIGN KEY (chat_id, message_id)
+    REFERENCES messages (chat_id, id)
 );
 
 CREATE TABLE assignment_rules (
