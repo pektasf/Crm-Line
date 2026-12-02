@@ -11,7 +11,7 @@ Durumlar: VERİLDİ / VARSAYIM (onay bekler) / AÇIK (karar gerekli)
 | K5 | Mesajın Zoho karşılığı | VERİLDİ | 30 dk özet Not |
 | K6 | Çok kiracılık | VARSAYIM | Şirket içi araç; organization_id şemada |
 | K7 | Silinemez kayıt ve KVKK imha | VERİLDİ | Denetimli imha/anonimleştirme; hukuk teyidi |
-| K8 | QR kullanımı | VERİLDİ | Yalnızca izleme, allowlist |
+| K8 | QR kullanımı | VERİLDİ | Şirket hattı/telefonu; tam denetim (izleme), allowlist opsiyonel (varsayılan tüm trafik) |
 | K9 | Hosting / Zoho veri merkezi | AÇIK | TR veya AB |
 | K10 | Widget kimlik doğrulama | VERİLDİ | Sunucu tarafı doğrulama |
 | K11 | Ekip | VARSAYIM | Yalın çekirdek + kademeli |
