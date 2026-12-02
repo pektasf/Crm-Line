@@ -16,7 +16,8 @@
 --
 -- Organizasyon bütünlüğü (ADR-002):
 --   Kiracı kökü tablolar (org_units, users, teams, channels, contacts,
---   patients, chats, media_objects, messages) UNIQUE (organization_id, id)
+--   patients, chats, media_objects, message_templates, messages)
+--   UNIQUE (organization_id, id)
 --   taşır. Bunlara başvuran tablolar bileşik FK (organization_id, x_id)
 --   kullanır; böylece farklı organizasyonların kayıtları aynı satırda
 --   birleşemez. Bunun için organization_id eklendi (rapora ek):
@@ -379,6 +380,7 @@ CREATE TABLE message_templates (
   meta_template_id  text NULL,
   body              jsonb NULL,
   updated_at        timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT message_templates_org_id_uq UNIQUE (organization_id, id),
   CONSTRAINT message_templates_channel_fk FOREIGN KEY (organization_id, channel_id)
     REFERENCES channels (organization_id, id)
 );
@@ -399,7 +401,7 @@ CREATE TABLE messages (
   content            text NULL,                 -- alan düzeyinde şifreli (Bölüm 13.2)
   media_object_id    uuid NULL,
   source_ref         jsonb NULL,
-  template_id        uuid NULL REFERENCES message_templates (id),
+  template_id        uuid NULL,
   delivery_status    text NULL,                 -- [AÇIK] yalnızca ilk değer; bkz. başlık
   error_code         text NULL,
   error_message      text NULL,
@@ -418,6 +420,8 @@ CREATE TABLE messages (
     REFERENCES patients (organization_id, id),
   CONSTRAINT messages_media_object_fk FOREIGN KEY (organization_id, media_object_id)
     REFERENCES media_objects (organization_id, id),
+  CONSTRAINT messages_template_fk FOREIGN KEY (organization_id, template_id)
+    REFERENCES message_templates (organization_id, id),
   CONSTRAINT messages_client_id_outbound_only CHECK (direction = 'out' OR client_message_id IS NULL)
 );
 

@@ -232,6 +232,16 @@ SELECT pg_temp.expect_ok(
      VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000041', 'sablon_test', 'tr', 'draft')$q$,
   'message_templates: aynı organizasyonun kanalı kabul edilir');
 
+SELECT pg_temp.expect_ok(
+  $q$INSERT INTO message_templates (id, organization_id, channel_id, name, language, status)
+     VALUES ('00000000-0000-0000-0000-0000000000a2', '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000042', 'sablon_b', 'tr', 'approved')$q$,
+  'message_templates: B organizasyonunun şablonu eklenir');
+
+SELECT pg_temp.expect_error(
+  $q$INSERT INTO messages (organization_id, chat_id, client_message_id, direction, template_id, message_type, sent_at)
+     VALUES ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000071', 'cli-TEST-TPL', 'out', '00000000-0000-0000-0000-0000000000a2', 'template', now())$q$,
+  '23503', 'cross-tenant: mesaj başka organizasyonun şablonuna işaret edemez');
+
 -- webhook_events
 SELECT pg_temp.expect_error(
   $q$INSERT INTO webhook_events (organization_id, channel_id, source, payload, signature_valid)
