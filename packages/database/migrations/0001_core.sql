@@ -14,6 +14,15 @@
 --   - izgi_app rolü bootstrap ile önceden oluşturulmuş olmalı (ADR-002).
 --   - Bu dosyayı izgi_app DEĞİL, ayrı bir sahip/migration rolü uygular.
 --
+-- Organizasyon bütünlüğü (ADR-002):
+--   Kiracı kökü tablolar (org_units, users, teams, channels, contacts,
+--   patients, chats) UNIQUE (organization_id, id) taşır. Bunlara başvuran
+--   tablolar bileşik FK (organization_id, x_id) kullanır; böylece farklı
+--   organizasyonların kayıtları aynı satırda birleşemez. Bunun için birden
+--   fazla kiracı varlığını birleştiren bağ tablolarına organization_id
+--   eklendi (rapora ek): team_members, role_assignments, patient_contacts,
+--   chat_patient_links, chat_owners, chat_grants, messages, qr_allowlist.
+--
 -- Açık kalanlar:
 --   [AÇIK] K4: patients.zoho_module serbest metin; değer kısıtı yok.
 --   [AÇIK] Değer listesi raporda olmayan alanlar CHECK'sizdir:
@@ -30,12 +39,14 @@
 --        Bölüm 8.2'deki 'pending_orphan' teslim olayı eşleşme durumunu
 --        anlatıyor (message_delivery_events.matched).
 --
--- Rapora yapılan eklemeler (gözden geçirme için):
+-- Rapora yapılan eklemeler/değişiklikler (gözden geçirme için):
+--   - Bileşik FK ile organizasyon bütünlüğü (yukarıda)
+--   - patients tekilliği organizasyon kapsamlı: (organization_id, zoho_module, zoho_id)
+--   - role_assignments.scope_id yerine ayrı unit_id / team_id FK + CHECK
 --   - E.164 biçim CHECK'i; contacts (organization_id, wa_id) kısmi tekilliği
 --   - team_members için tek güncel üyelik kısmi tekilliği
 --   - Tarihçeli tablolarda valid_to > valid_from; chat_grants süre CHECK'i
 --   - messages: client_message_id yalnızca direction = 'out'
---   - role_assignments: scope_type = 'org' <=> scope_id IS NULL
 --   - qr_allowlist (channel_id, contact_phone_e164) tekilliği
 --   - message_revisions de append-only
 --   - NULL kuralı: raporda tutarsız. NOT NULL yalnızca kimlik, FK, durum,
@@ -63,8 +74,11 @@ CREATE TABLE organizations (
 CREATE TABLE org_units (
   id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   organization_id  uuid NOT NULL REFERENCES organizations (id),
-  parent_unit_id   uuid NULL REFERENCES org_units (id),
+  parent_unit_id   uuid NULL,
   name             text NOT NULL,
+  CONSTRAINT org_units_org_id_uq UNIQUE (organization_id, id),
+  CONSTRAINT org_units_parent_fk FOREIGN KEY (organization_id, parent_unit_id)
+    REFERENCES org_units (organization_id, id),
   CONSTRAINT org_units_parent_not_self CHECK (parent_unit_id <> id)
 );
 
@@ -79,23 +93,34 @@ CREATE TABLE users (
                    CHECK (status IN ('active', 'suspended', 'left')),
   mfa_enabled      boolean NOT NULL DEFAULT false,
   created_at       timestamptz NOT NULL DEFAULT now(),
-  left_at          timestamptz NULL
+  left_at          timestamptz NULL,
+  CONSTRAINT users_org_id_uq UNIQUE (organization_id, id)
 );
 
 CREATE TABLE teams (
   id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   organization_id  uuid NOT NULL REFERENCES organizations (id),
-  unit_id          uuid NOT NULL REFERENCES org_units (id),
+  unit_id          uuid NOT NULL,
   name             text NOT NULL,
-  lead_user_id     uuid NULL REFERENCES users (id)
+  lead_user_id     uuid NULL,
+  CONSTRAINT teams_org_id_uq UNIQUE (organization_id, id),
+  CONSTRAINT teams_unit_fk FOREIGN KEY (organization_id, unit_id)
+    REFERENCES org_units (organization_id, id),
+  CONSTRAINT teams_lead_user_fk FOREIGN KEY (organization_id, lead_user_id)
+    REFERENCES users (organization_id, id)
 );
 
 CREATE TABLE team_members (
-  team_id     uuid NOT NULL REFERENCES teams (id),
-  user_id     uuid NOT NULL REFERENCES users (id),
-  valid_from  timestamptz NOT NULL DEFAULT now(),
-  valid_to    timestamptz NULL,
+  organization_id  uuid NOT NULL REFERENCES organizations (id),
+  team_id          uuid NOT NULL,
+  user_id          uuid NOT NULL,
+  valid_from       timestamptz NOT NULL DEFAULT now(),
+  valid_to         timestamptz NULL,
   PRIMARY KEY (team_id, user_id, valid_from),
+  CONSTRAINT team_members_team_fk FOREIGN KEY (organization_id, team_id)
+    REFERENCES teams (organization_id, id),
+  CONSTRAINT team_members_user_fk FOREIGN KEY (organization_id, user_id)
+    REFERENCES users (organization_id, id),
   CONSTRAINT team_members_valid_range CHECK (valid_to IS NULL OR valid_to > valid_from)
 );
 CREATE UNIQUE INDEX team_members_one_current
@@ -111,18 +136,34 @@ CREATE TABLE roles (
 INSERT INTO roles (code) VALUES
   ('super_admin'), ('unit_manager'), ('team_lead'), ('agent'), ('auditor');
 
+-- Rapordaki polimorfik scope_id yerine ayrı FK'ler: kapsam hedefi veritabanında
+-- doğrulanır ve aynı organizasyonda olması zorunludur.
 CREATE TABLE role_assignments (
-  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  user_id      uuid NOT NULL REFERENCES users (id),
-  role_id      uuid NOT NULL REFERENCES roles (id),
-  scope_type   text NOT NULL
-               CONSTRAINT role_assignments_scope_type_chk
-               CHECK (scope_type IN ('org', 'unit', 'team')),
-  scope_id     uuid NULL,   -- unit/team id; hedef tablo scope_type'a göre değişir
-  valid_from   timestamptz NOT NULL DEFAULT now(),
-  valid_to     timestamptz NULL,
-  assigned_by  uuid NULL REFERENCES users (id),  -- NULL: ilk kurulum/sistem
-  CONSTRAINT role_assignments_scope_id_chk CHECK ((scope_type = 'org') = (scope_id IS NULL)),
+  id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id  uuid NOT NULL REFERENCES organizations (id),
+  user_id          uuid NOT NULL,
+  role_id          uuid NOT NULL REFERENCES roles (id),
+  scope_type       text NOT NULL
+                   CONSTRAINT role_assignments_scope_type_chk
+                   CHECK (scope_type IN ('org', 'unit', 'team')),
+  unit_id          uuid NULL,
+  team_id          uuid NULL,
+  valid_from       timestamptz NOT NULL DEFAULT now(),
+  valid_to         timestamptz NULL,
+  assigned_by      uuid NULL,   -- NULL: ilk kurulum/sistem
+  CONSTRAINT role_assignments_user_fk FOREIGN KEY (organization_id, user_id)
+    REFERENCES users (organization_id, id),
+  CONSTRAINT role_assignments_unit_fk FOREIGN KEY (organization_id, unit_id)
+    REFERENCES org_units (organization_id, id),
+  CONSTRAINT role_assignments_team_fk FOREIGN KEY (organization_id, team_id)
+    REFERENCES teams (organization_id, id),
+  CONSTRAINT role_assignments_assigned_by_fk FOREIGN KEY (organization_id, assigned_by)
+    REFERENCES users (organization_id, id),
+  CONSTRAINT role_assignments_scope_target_chk CHECK (
+       (scope_type = 'org'  AND unit_id IS NULL     AND team_id IS NULL)
+    OR (scope_type = 'unit' AND unit_id IS NOT NULL AND team_id IS NULL)
+    OR (scope_type = 'team' AND team_id IS NOT NULL AND unit_id IS NULL)
+  ),
   CONSTRAINT role_assignments_valid_range CHECK (valid_to IS NULL OR valid_to > valid_from)
 );
 
@@ -139,13 +180,18 @@ CREATE TABLE channels (
                         CONSTRAINT channels_phone_e164_chk
                         CHECK (phone_e164 ~ '^\+[1-9][0-9]{7,14}$'),
   display_name          text NULL,
-  owner_user_id         uuid NULL REFERENCES users (id),
-  default_team_id       uuid NULL REFERENCES teams (id),
+  owner_user_id         uuid NULL,
+  default_team_id       uuid NULL,
   status                text NOT NULL,          -- [AÇIK] değer listesi yok
   meta_waba_id          text NULL,
   meta_phone_number_id  text NULL,
   created_at            timestamptz NOT NULL DEFAULT now(),
-  updated_at            timestamptz NOT NULL DEFAULT now()
+  updated_at            timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT channels_org_id_uq UNIQUE (organization_id, id),
+  CONSTRAINT channels_owner_user_fk FOREIGN KEY (organization_id, owner_user_id)
+    REFERENCES users (organization_id, id),
+  CONSTRAINT channels_default_team_fk FOREIGN KEY (organization_id, default_team_id)
+    REFERENCES teams (organization_id, id)
 );
 
 CREATE TABLE contacts (
@@ -160,6 +206,7 @@ CREATE TABLE contacts (
   is_business      boolean NOT NULL DEFAULT false,
   opt_in_status    text NULL,                   -- [AÇIK] değer listesi yok
   created_at       timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT contacts_org_id_uq UNIQUE (organization_id, id),
   CONSTRAINT contacts_org_phone_uq UNIQUE (organization_id, phone_e164),
   CONSTRAINT contacts_identity_chk CHECK (wa_id IS NOT NULL OR phone_e164 IS NOT NULL)
 );
@@ -176,19 +223,25 @@ CREATE TABLE patients (
   merge_history    jsonb NOT NULL DEFAULT '[]'::jsonb,
   created_at       timestamptz NOT NULL DEFAULT now(),
   updated_at       timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT patients_zoho_uq UNIQUE (zoho_module, zoho_id)
+  CONSTRAINT patients_org_id_uq UNIQUE (organization_id, id),
+  CONSTRAINT patients_zoho_uq UNIQUE (organization_id, zoho_module, zoho_id)
 );
 
 CREATE TABLE patient_contacts (
-  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  patient_id  uuid NOT NULL REFERENCES patients (id),
-  contact_id  uuid NOT NULL REFERENCES contacts (id),
-  relation    text NOT NULL
-              CONSTRAINT patient_contacts_relation_chk
-              CHECK (relation IN ('self', 'relative', 'guardian', 'interpreter', 'agency', 'unknown')),
-  verified    boolean NOT NULL DEFAULT false,
-  valid_from  timestamptz NOT NULL DEFAULT now(),
-  valid_to    timestamptz NULL,
+  id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id  uuid NOT NULL REFERENCES organizations (id),
+  patient_id       uuid NOT NULL,
+  contact_id       uuid NOT NULL,
+  relation         text NOT NULL
+                   CONSTRAINT patient_contacts_relation_chk
+                   CHECK (relation IN ('self', 'relative', 'guardian', 'interpreter', 'agency', 'unknown')),
+  verified         boolean NOT NULL DEFAULT false,
+  valid_from       timestamptz NOT NULL DEFAULT now(),
+  valid_to         timestamptz NULL,
+  CONSTRAINT patient_contacts_patient_fk FOREIGN KEY (organization_id, patient_id)
+    REFERENCES patients (organization_id, id),
+  CONSTRAINT patient_contacts_contact_fk FOREIGN KEY (organization_id, contact_id)
+    REFERENCES contacts (organization_id, id),
   CONSTRAINT patient_contacts_valid_range CHECK (valid_to IS NULL OR valid_to > valid_from)
 );
 CREATE UNIQUE INDEX patient_contacts_one_current
@@ -200,8 +253,8 @@ CREATE UNIQUE INDEX patient_contacts_one_current
 CREATE TABLE chats (
   id                 uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   organization_id    uuid NOT NULL REFERENCES organizations (id),
-  channel_id         uuid NOT NULL REFERENCES channels (id),
-  contact_id         uuid NOT NULL REFERENCES contacts (id),
+  channel_id         uuid NOT NULL,
+  contact_id         uuid NOT NULL,
   status             text NOT NULL DEFAULT 'open'
                      CONSTRAINT chats_status_chk
                      CHECK (status IN ('open', 'waiting', 'closed', 'archived')),
@@ -213,37 +266,58 @@ CREATE TABLE chats (
                      CONSTRAINT chats_unread_count_chk CHECK (unread_count >= 0),
   sla_due_at         timestamptz NULL,
   created_at         timestamptz NOT NULL DEFAULT now(),
-  CONSTRAINT chats_channel_contact_uq UNIQUE (channel_id, contact_id)
+  CONSTRAINT chats_org_id_uq UNIQUE (organization_id, id),
+  CONSTRAINT chats_channel_contact_uq UNIQUE (channel_id, contact_id),
+  CONSTRAINT chats_channel_fk FOREIGN KEY (organization_id, channel_id)
+    REFERENCES channels (organization_id, id),
+  CONSTRAINT chats_contact_fk FOREIGN KEY (organization_id, contact_id)
+    REFERENCES contacts (organization_id, id)
 );
 -- current_patient_id kolonu YOK: güncel hasta chat_patient_links'ten
 -- (valid_to IS NULL) türetilir.
 
 CREATE TABLE chat_patient_links (
-  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  chat_id      uuid NOT NULL REFERENCES chats (id),
-  patient_id   uuid NOT NULL REFERENCES patients (id),
-  linked_by    uuid NULL REFERENCES users (id),  -- NULL: otomatik eşleşme
-  link_reason  text NOT NULL
-               CONSTRAINT chat_patient_links_reason_chk
-               CHECK (link_reason IN ('phone_match', 'manual', 'merge', 'correction')),
-  valid_from   timestamptz NOT NULL DEFAULT now(),
-  valid_to     timestamptz NULL,
+  id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id  uuid NOT NULL REFERENCES organizations (id),
+  chat_id          uuid NOT NULL,
+  patient_id       uuid NOT NULL,
+  linked_by        uuid NULL,  -- NULL: otomatik eşleşme
+  link_reason      text NOT NULL
+                   CONSTRAINT chat_patient_links_reason_chk
+                   CHECK (link_reason IN ('phone_match', 'manual', 'merge', 'correction')),
+  valid_from       timestamptz NOT NULL DEFAULT now(),
+  valid_to         timestamptz NULL,
+  CONSTRAINT chat_patient_links_chat_fk FOREIGN KEY (organization_id, chat_id)
+    REFERENCES chats (organization_id, id),
+  CONSTRAINT chat_patient_links_patient_fk FOREIGN KEY (organization_id, patient_id)
+    REFERENCES patients (organization_id, id),
+  CONSTRAINT chat_patient_links_linked_by_fk FOREIGN KEY (organization_id, linked_by)
+    REFERENCES users (organization_id, id),
   CONSTRAINT chat_patient_links_valid_range CHECK (valid_to IS NULL OR valid_to > valid_from)
 );
 CREATE UNIQUE INDEX chat_patient_links_one_current
   ON chat_patient_links (chat_id) WHERE valid_to IS NULL;
 
 CREATE TABLE chat_owners (
-  id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  chat_id        uuid NOT NULL REFERENCES chats (id),
-  owner_user_id  uuid NULL REFERENCES users (id),
-  owner_team_id  uuid NULL REFERENCES teams (id),
-  valid_from     timestamptz NOT NULL DEFAULT now(),
-  valid_to       timestamptz NULL,
-  assigned_by    uuid NULL REFERENCES users (id),  -- NULL: otomatik atama
-  reason         text NOT NULL
-                 CONSTRAINT chat_owners_reason_chk
-                 CHECK (reason IN ('auto', 'manual', 'transfer', 'user_left', 'escalation')),
+  id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id  uuid NOT NULL REFERENCES organizations (id),
+  chat_id          uuid NOT NULL,
+  owner_user_id    uuid NULL,
+  owner_team_id    uuid NULL,
+  valid_from       timestamptz NOT NULL DEFAULT now(),
+  valid_to         timestamptz NULL,
+  assigned_by      uuid NULL,  -- NULL: otomatik atama
+  reason           text NOT NULL
+                   CONSTRAINT chat_owners_reason_chk
+                   CHECK (reason IN ('auto', 'manual', 'transfer', 'user_left', 'escalation')),
+  CONSTRAINT chat_owners_chat_fk FOREIGN KEY (organization_id, chat_id)
+    REFERENCES chats (organization_id, id),
+  CONSTRAINT chat_owners_owner_user_fk FOREIGN KEY (organization_id, owner_user_id)
+    REFERENCES users (organization_id, id),
+  CONSTRAINT chat_owners_owner_team_fk FOREIGN KEY (organization_id, owner_team_id)
+    REFERENCES teams (organization_id, id),
+  CONSTRAINT chat_owners_assigned_by_fk FOREIGN KEY (organization_id, assigned_by)
+    REFERENCES users (organization_id, id),
   CONSTRAINT chat_owners_exactly_one_owner CHECK ((owner_user_id IS NULL) <> (owner_team_id IS NULL)),
   CONSTRAINT chat_owners_valid_range CHECK (valid_to IS NULL OR valid_to > valid_from)
 );
@@ -251,18 +325,25 @@ CREATE UNIQUE INDEX chat_owners_one_current
   ON chat_owners (chat_id) WHERE valid_to IS NULL;
 
 CREATE TABLE chat_grants (
-  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  chat_id     uuid NOT NULL REFERENCES chats (id),
-  user_id     uuid NOT NULL REFERENCES users (id),
-  scope       text NOT NULL
-              CONSTRAINT chat_grants_scope_chk CHECK (scope IN ('read', 'reply', 'manage')),
-  kind        text NOT NULL
-              CONSTRAINT chat_grants_kind_chk CHECK (kind IN ('special', 'handover', 'audit')),
-  purpose     text NOT NULL,
-  expires_at  timestamptz NOT NULL,
-  granted_by  uuid NOT NULL REFERENCES users (id),
-  revoked_at  timestamptz NULL,
-  created_at  timestamptz NOT NULL DEFAULT now(),
+  id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id  uuid NOT NULL REFERENCES organizations (id),
+  chat_id          uuid NOT NULL,
+  user_id          uuid NOT NULL,
+  scope            text NOT NULL
+                   CONSTRAINT chat_grants_scope_chk CHECK (scope IN ('read', 'reply', 'manage')),
+  kind             text NOT NULL
+                   CONSTRAINT chat_grants_kind_chk CHECK (kind IN ('special', 'handover', 'audit')),
+  purpose          text NOT NULL,
+  expires_at       timestamptz NOT NULL,
+  granted_by       uuid NOT NULL,
+  revoked_at       timestamptz NULL,
+  created_at       timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT chat_grants_chat_fk FOREIGN KEY (organization_id, chat_id)
+    REFERENCES chats (organization_id, id),
+  CONSTRAINT chat_grants_user_fk FOREIGN KEY (organization_id, user_id)
+    REFERENCES users (organization_id, id),
+  CONSTRAINT chat_grants_granted_by_fk FOREIGN KEY (organization_id, granted_by)
+    REFERENCES users (organization_id, id),
   CONSTRAINT chat_grants_expiry_chk CHECK (expires_at > created_at)
 );
 
@@ -298,13 +379,14 @@ CREATE TABLE message_templates (
 -- zoho_* alanları burada DEĞİL, zoho_sync_jobs'tadır.
 CREATE TABLE messages (
   id                 uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  chat_id            uuid NOT NULL REFERENCES chats (id),
+  organization_id    uuid NOT NULL REFERENCES organizations (id),
+  chat_id            uuid NOT NULL,
   wa_message_id      text NULL UNIQUE,
   client_message_id  text NULL UNIQUE,
   direction          text NOT NULL
                      CONSTRAINT messages_direction_chk CHECK (direction IN ('in', 'out')),
-  sender_user_id     uuid NULL REFERENCES users (id),
-  patient_id         uuid NULL REFERENCES patients (id),
+  sender_user_id     uuid NULL,
+  patient_id         uuid NULL,
   message_type       text NOT NULL,             -- [AÇIK] değer listesi yok
   content            text NULL,                 -- alan düzeyinde şifreli (Bölüm 13.2)
   media_object_id    uuid NULL REFERENCES media_objects (id),
@@ -318,6 +400,12 @@ CREATE TABLE messages (
   content_hash       text NULL,
   sent_at            timestamptz NOT NULL,
   created_at         timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT messages_chat_fk FOREIGN KEY (organization_id, chat_id)
+    REFERENCES chats (organization_id, id),
+  CONSTRAINT messages_sender_user_fk FOREIGN KEY (organization_id, sender_user_id)
+    REFERENCES users (organization_id, id),
+  CONSTRAINT messages_patient_fk FOREIGN KEY (organization_id, patient_id)
+    REFERENCES patients (organization_id, id),
   CONSTRAINT messages_client_id_outbound_only CHECK (direction = 'out' OR client_message_id IS NULL)
 );
 
@@ -391,12 +479,17 @@ CREATE TABLE assignment_rules (
 
 CREATE TABLE qr_allowlist (
   id                  uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  channel_id          uuid NOT NULL REFERENCES channels (id),
+  organization_id     uuid NOT NULL REFERENCES organizations (id),
+  channel_id          uuid NOT NULL,
   contact_phone_e164  text NOT NULL
                       CONSTRAINT qr_allowlist_phone_e164_chk
                       CHECK (contact_phone_e164 ~ '^\+[1-9][0-9]{7,14}$'),
-  added_by            uuid NOT NULL REFERENCES users (id),
+  added_by            uuid NOT NULL,
   created_at          timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT qr_allowlist_channel_fk FOREIGN KEY (organization_id, channel_id)
+    REFERENCES channels (organization_id, id),
+  CONSTRAINT qr_allowlist_added_by_fk FOREIGN KEY (organization_id, added_by)
+    REFERENCES users (organization_id, id),
   CONSTRAINT qr_allowlist_channel_phone_uq UNIQUE (channel_id, contact_phone_e164)
 );
 
