@@ -52,10 +52,16 @@ export interface MetaMediaClientOptions {
   fetchImpl?: typeof fetch;
 }
 
-const EXPIRED_STATUSES = new Set([401, 403, 404, 410]);
+// Resmî doküman (docs/dogrulama §8): 404 = medya yok / URL süresi dolmuş; 401 = geçersiz veya
+// eksik erişim token'ı. 403 ve 410 dokümanda yok; süresi dolmuş sayılır (tek yeni URL denenir).
+const EXPIRED_STATUSES = new Set([403, 404, 410]);
 
+/**
+ * 401 token sorunudur (operasyonel): medyayı kalıcı "alınamadı" yapmaz,
+ * yeniden denenir; token düzelince medya (ID 7 gün geçerli) alınabilir.
+ */
 function isTransientStatus(status: number): boolean {
-  return status === 429 || status >= 500;
+  return status === 401 || status === 429 || status >= 500;
 }
 
 function hostAllowed(url: string, allowed: readonly string[]): boolean {
@@ -66,6 +72,8 @@ function hostAllowed(url: string, allowed: readonly string[]): boolean {
     return false;
   }
   if (parsed.protocol !== "https:" || parsed.username || parsed.password) return false;
+  // hostname portu içermez; varsayılan (443) dışı port aynı hostta başka servis olabilir.
+  if (parsed.port !== "") return false;
   const host = parsed.hostname.toLowerCase();
   return allowed.some((entry) => {
     const rule = entry.trim().toLowerCase();

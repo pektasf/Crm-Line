@@ -60,7 +60,7 @@ describe("MetaMediaClient.getMediaUrl", () => {
     );
   });
 
-  it.each([429, 500, 503])("HTTP %i geçicidir: MetaTransientError", async (status) => {
+  it.each([401, 429, 500, 503])("HTTP %i geçicidir: MetaTransientError", async (status) => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(response(status, {}));
     await expect(client(fetchImpl).getMediaUrl(MEDIA_ID)).rejects.toBeInstanceOf(
       MetaTransientError,
@@ -96,7 +96,7 @@ describe("MetaMediaClient.download", () => {
     expect(new Headers(init?.headers).get("authorization")).toBe(`Bearer ${TOKEN}`);
   });
 
-  it.each([401, 403, 404, 410])(
+  it.each([403, 404, 410])(
     "HTTP %i: URL süresi dolmuş sayılır (MediaUrlExpiredError)",
     async (status) => {
       const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(response(status));
@@ -106,10 +106,15 @@ describe("MetaMediaClient.download", () => {
     },
   );
 
-  it.each([429, 502])("HTTP %i geçicidir", async (status) => {
-    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(response(status));
-    await expect(client(fetchImpl).download(SIGNED_URL)).rejects.toBeInstanceOf(MetaTransientError);
-  });
+  it.each([401, 429, 502])(
+    "HTTP %i geçicidir (401 = token sorunu, URL süresi değil)",
+    async (status) => {
+      const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(response(status));
+      await expect(client(fetchImpl).download(SIGNED_URL)).rejects.toBeInstanceOf(
+        MetaTransientError,
+      );
+    },
+  );
 
   it("boyut sınırını aşan dosya kalıcı olarak reddedilir", async () => {
     const fetchImpl = vi
@@ -192,6 +197,7 @@ describe("MetaMediaClient.download", () => {
     "https://cdn.example.test/x",
     "https://CDN.example.test/x",
     "https://a.media.example.test/x",
+    "https://cdn.example.test:443/x", // varsayılan port normalize edilir
   ])("izinli host (%s) için token gönderilir", async (url) => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(response(200, new Uint8Array([1])));
     await client(fetchImpl).download(url);
@@ -207,6 +213,8 @@ describe("MetaMediaClient.download", () => {
     "https://evilcdn.example.test/x",
     "https://cdn.example.test@evil.test/x",
     "https://user:pw@cdn.example.test/x",
+    "https://cdn.example.test:8443/x",
+    "https://a.media.example.test:444/x",
     "http://cdn.example.test/x",
     "not a url",
   ])("izinsiz host (%s) reddedilir ve istek/token hiç gönderilmez", async (url) => {
