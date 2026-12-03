@@ -8,6 +8,11 @@
  * token istemesi ve HTTP durum kodlarının anlamı resmî kaynakla
  * işaretlenmedi. API tabanı (sürüm dahil) yapılandırmadan gelir.
  *
+ * İndirme URL'sinin barındırıcı (host) listesi RESMÎ OLARAK DOĞRULANMADI;
+ * bu yüzden kodda varsayılan liste yoktur. Bearer token yalnızca operatörün
+ * yapılandırdığı (`downloadHosts`) hostlara gönderilir; diğer hostlarda istek
+ * hiç atılmaz.
+ *
  * Hata mesajları yalnızca durum kodu taşır; token, URL veya gövde taşımaz.
  */
 
@@ -37,6 +42,12 @@ export interface MetaMediaClientOptions {
   accessToken: string;
   /** Bellekte tutulacak en büyük dosya (bayt). */
   maxBytes: number;
+  /**
+   * Token gönderilebilecek indirme hostları: tam ad ("cdn.example.test") veya
+   * alt alan joker ("*.example.test", apex hariç). [DOĞRULANACAK] Meta'nın
+   * gerçek CDN host listesi; varsayılan yok, yapılandırmadan gelir.
+   */
+  downloadHosts: readonly string[];
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
 }
@@ -45,6 +56,22 @@ const EXPIRED_STATUSES = new Set([401, 403, 404, 410]);
 
 function isTransientStatus(status: number): boolean {
   return status === 429 || status >= 500;
+}
+
+function hostAllowed(url: string, allowed: readonly string[]): boolean {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password) return false;
+  const host = parsed.hostname.toLowerCase();
+  return allowed.some((entry) => {
+    const rule = entry.trim().toLowerCase();
+    if (rule.startsWith("*.")) return host.endsWith(rule.slice(1)) && host.length > rule.length - 1;
+    return rule.length > 0 && host === rule;
+  });
 }
 
 export function createMetaMediaClient(options: MetaMediaClientOptions): MetaMediaClient {
@@ -56,6 +83,8 @@ export function createMetaMediaClient(options: MetaMediaClientOptions): MetaMedi
     try {
       return await fetchImpl(url, {
         headers: { Authorization: `Bearer ${options.accessToken}` },
+        // Yönlendirme takip edilmez: Authorization ikinci bir hosta gitmesin.
+        redirect: "manual",
         signal: AbortSignal.timeout(timeoutMs),
       });
     } catch {
@@ -63,9 +92,17 @@ export function createMetaMediaClient(options: MetaMediaClientOptions): MetaMedi
     }
   }
 
+  /** 3xx: hedef (Location) okunmaz, izlenmez, mesaja yazılmaz. */
+  async function rejectRedirect(res: Response): Promise<void> {
+    if (res.status < 300 || res.status > 399) return;
+    await res.body?.cancel().catch(() => undefined);
+    throw new MediaUnavailableError("redirect_blocked");
+  }
+
   return {
     async getMediaUrl(mediaId) {
       const res = await request(`${apiBase}/${encodeURIComponent(mediaId)}`);
+      await rejectRedirect(res);
       if (!res.ok) {
         if (isTransientStatus(res.status)) throw new MetaTransientError(`http_${res.status}`);
         throw new MediaUnavailableError(`http_${res.status}`);
@@ -81,7 +118,12 @@ export function createMetaMediaClient(options: MetaMediaClientOptions): MetaMedi
     },
 
     async download(url) {
+      // Token göndermeden önce: güvenilmeyen hosta istek atılmaz.
+      if (!hostAllowed(url, options.downloadHosts)) {
+        throw new MediaUnavailableError("untrusted_host");
+      }
       const res = await request(url);
+      await rejectRedirect(res);
       if (!res.ok) {
         if (EXPIRED_STATUSES.has(res.status)) throw new MediaUrlExpiredError(`http_${res.status}`);
         if (isTransientStatus(res.status)) throw new MetaTransientError(`http_${res.status}`);
@@ -92,13 +134,38 @@ export function createMetaMediaClient(options: MetaMediaClientOptions): MetaMedi
         await res.body?.cancel().catch(() => undefined);
         throw new MediaUnavailableError("too_large");
       }
-      let bytes: Uint8Array;
+      if (!res.body) return new Uint8Array(0);
+
+      // Content-Length yok/yalan olabilir: sınırı akış sırasında uygula.
+      const reader = res.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let total = 0;
       try {
-        bytes = new Uint8Array(await res.arrayBuffer());
-      } catch {
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          total += value.byteLength;
+          if (total > options.maxBytes) {
+            await reader.cancel().catch(() => undefined);
+            throw new MediaUnavailableError("too_large");
+          }
+          chunks.push(value);
+        }
+      } catch (err) {
+        if (err instanceof MediaUnavailableError) throw err;
         throw new MetaTransientError("Meta indirmesi yarıda kaldı.");
       }
-      if (bytes.byteLength > options.maxBytes) throw new MediaUnavailableError("too_large");
+
+      // Tek parça (büyük yanıtlarda tipik): ikinci kopya yapma.
+      if (chunks.length === 1) return chunks[0]!;
+      if (chunks.length === 0) return new Uint8Array(0);
+
+      const bytes = new Uint8Array(total);
+      let offset = 0;
+      for (const chunk of chunks) {
+        bytes.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
       return bytes;
     },
   };

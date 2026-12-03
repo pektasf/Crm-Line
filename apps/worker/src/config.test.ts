@@ -63,6 +63,7 @@ describe("readWorkerConfig", () => {
 const MEDIA_ENV = {
   META_GRAPH_API_BASE: "https://graph.example.test/vX",
   META_ACCESS_TOKEN: "sahte-meta-token",
+  META_MEDIA_DOWNLOAD_HOSTS: "cdn.example.test, *.media.example.test",
   S3_ENDPOINT: "http://127.0.0.1:9000",
   S3_ACCESS_KEY: "minio-local",
   S3_SECRET_KEY: "sahte-gizli",
@@ -74,6 +75,7 @@ describe("readMediaConfig", () => {
     expect(readMediaConfig(MEDIA_ENV)).toEqual({
       metaApiBase: "https://graph.example.test/vX",
       metaAccessToken: "sahte-meta-token",
+      metaDownloadHosts: ["cdn.example.test", "*.media.example.test"],
       maxBytes: 104_857_600,
       s3: {
         endpoint: "http://127.0.0.1:9000",
@@ -113,6 +115,15 @@ describe("readMediaConfig", () => {
       readMediaConfig({ ...MEDIA_ENV, META_GRAPH_API_BASE: "http://graph.example.test" }),
     ).toThrow("META_GRAPH_API_BASE");
   });
+
+  it.each(["https://cdn.example.test", "cdn.example.test/yol", "*", "localhost", " , "])(
+    "geçersiz indirme host listesi (%s) reddedilir",
+    (value) => {
+      expect(() => readMediaConfig({ ...MEDIA_ENV, META_MEDIA_DOWNLOAD_HOSTS: value })).toThrow(
+        "META_MEDIA_DOWNLOAD_HOSTS",
+      );
+    },
+  );
 
   it("geçersiz boolean reddedilir", () => {
     expect(() => readMediaConfig({ ...MEDIA_ENV, S3_SSE: "evet" })).toThrow("S3_SSE");

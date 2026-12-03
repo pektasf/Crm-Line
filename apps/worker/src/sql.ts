@@ -100,23 +100,18 @@ export function findExistingWaMessageIdsQuery(
 }
 
 /**
- * storage_key için şemada tekillik yok (yeni migration gerektirir, ADR-005);
- * yeniden denemede çift satırı önlemek için önce aranır.
+ * Yarış güvenli: UNIQUE (organization_id, storage_key) kısıtına dayanır
+ * (migration 0002). Çakışmada no-op DO UPDATE, mevcut satırın id'sini
+ * RETURNING ile döndürür; mevcut satırın diğer alanları değişmez.
  */
 export function findOrInsertMediaObjectQuery(input: MediaObjectRow): RawBuilder<{ id: string }> {
   return sql<{ id: string }>`
-    WITH existing AS (
-      SELECT id FROM media_objects
-      WHERE organization_id = ${input.organizationId} AND storage_key = ${input.storageKey}
-      LIMIT 1
-    ), inserted AS (
-      INSERT INTO media_objects (organization_id, storage_key, mime_type, size_bytes, sha256, encrypted)
-      SELECT ${input.organizationId}::uuid, ${input.storageKey}::text, ${input.mimeType}::text,
-             ${input.sizeBytes}::bigint, ${input.sha256}::text, ${input.encrypted}::boolean
-      WHERE NOT EXISTS (SELECT 1 FROM existing)
-      RETURNING id
-    )
-    SELECT id FROM existing UNION ALL SELECT id FROM inserted
+    INSERT INTO media_objects (organization_id, storage_key, mime_type, size_bytes, sha256, encrypted)
+    VALUES (${input.organizationId}::uuid, ${input.storageKey}::text, ${input.mimeType}::text,
+            ${input.sizeBytes}::bigint, ${input.sha256}::text, ${input.encrypted}::boolean)
+    ON CONFLICT (organization_id, storage_key)
+    DO UPDATE SET storage_key = EXCLUDED.storage_key
+    RETURNING id
   `;
 }
 

@@ -50,10 +50,25 @@ function httpsUrl(env: NodeJS.ProcessEnv, key: string): string {
   return value;
 }
 
+/** Virgülle ayrılmış host listesi: "host" veya "*.alanadi"; şema/yol/port yok. */
+function hostList(env: NodeJS.ProcessEnv, key: string): string[] {
+  const hosts = required(env, key)
+    .split(",")
+    .map((h) => h.trim().toLowerCase())
+    .filter((h) => h.length > 0);
+  const valid = /^(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
+  if (hosts.length === 0 || !hosts.every((h) => valid.test(h))) {
+    throw new Error(`${key} geçerli host listesi olmalı (ör. cdn.example.test,*.example.test).`);
+  }
+  return hosts;
+}
+
 export interface MediaConfig {
   /** [DOĞRULANACAK] Graph API tabanı ve sürümü; varsayılan yok. */
   metaApiBase: string;
   metaAccessToken: string;
+  /** [DOĞRULANACAK] Token'ın gidebileceği indirme hostları; varsayılan yok. */
+  metaDownloadHosts: string[];
   maxBytes: number;
   s3: {
     endpoint: string;
@@ -71,6 +86,7 @@ export function readMediaConfig(env: NodeJS.ProcessEnv = process.env): MediaConf
   return {
     metaApiBase: httpsUrl(env, "META_GRAPH_API_BASE"),
     metaAccessToken: required(env, "META_ACCESS_TOKEN"),
+    metaDownloadHosts: hostList(env, "META_MEDIA_DOWNLOAD_HOSTS"),
     maxBytes: positiveInt(env, "MEDIA_MAX_BYTES", 104_857_600),
     s3: {
       endpoint: required(env, "S3_ENDPOINT"),

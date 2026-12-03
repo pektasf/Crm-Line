@@ -49,6 +49,7 @@ const meta = createMetaMediaClient({
   apiBase: mediaConfig.metaApiBase,
   accessToken: mediaConfig.metaAccessToken,
   maxBytes: mediaConfig.maxBytes,
+  downloadHosts: mediaConfig.metaDownloadHosts,
 });
 const s3 = createS3Client(mediaConfig.s3);
 const storage = createS3Storage({

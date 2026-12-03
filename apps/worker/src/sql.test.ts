@@ -161,7 +161,7 @@ describe("worker SQL", () => {
     });
   });
 
-  it("media_objects satırını (organization_id, storage_key) ile bulur, yoksa ekler", () => {
+  it("media_objects: ON CONFLICT ile yarış güvenli, çakışmada mevcut id döner", () => {
     const compiled = compile(
       q.findOrInsertMediaObjectQuery({
         organizationId: ORG,
@@ -174,14 +174,12 @@ describe("worker SQL", () => {
     );
     expect(compiled).toEqual({
       sql:
-        "WITH existing AS ( SELECT id FROM media_objects " +
-        "WHERE organization_id = $1 AND storage_key = $2 LIMIT 1 ), " +
-        "inserted AS ( INSERT INTO media_objects " +
+        "INSERT INTO media_objects " +
         "(organization_id, storage_key, mime_type, size_bytes, sha256, encrypted) " +
-        "SELECT $3::uuid, $4::text, $5::text, $6::bigint, $7::text, $8::boolean " +
-        "WHERE NOT EXISTS (SELECT 1 FROM existing) RETURNING id ) " +
-        "SELECT id FROM existing UNION ALL SELECT id FROM inserted",
-      parameters: [ORG, "meta-media/abc", ORG, "meta-media/abc", "image/jpeg", 4, "sahte", true],
+        "VALUES ($1::uuid, $2::text, $3::text, $4::bigint, $5::text, $6::boolean) " +
+        "ON CONFLICT (organization_id, storage_key) " +
+        "DO UPDATE SET storage_key = EXCLUDED.storage_key RETURNING id",
+      parameters: [ORG, "meta-media/abc", "image/jpeg", 4, "sahte", true],
     });
   });
 
