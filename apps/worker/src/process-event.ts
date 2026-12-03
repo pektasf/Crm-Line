@@ -1,4 +1,14 @@
+import type { PreparedMedia, StoredMedia } from "./media.js";
 import { InvalidPayloadError, parseInboundMessages } from "./meta-payload.js";
+
+/**
+ * Yeni bir medya mesajının medyası transaction'dan önce hazırlanmamış
+ * (yarış: hazırlık sırasında mesaj vardı, şimdi yok). Geçicidir; yeniden
+ * denemede hazırlık adımı medyayı aktarır.
+ */
+export class MediaNotPreparedError extends Error {
+  override name = "MediaNotPreparedError";
+}
 
 export type WebhookEventStatus = "received" | "processed" | "failed" | "orphan";
 export type FinalStatus = Exclude<WebhookEventStatus, "received">;
@@ -21,7 +31,14 @@ export interface InboundMessageRow {
   messageType: string;
   sentAt: Date;
   webhookEventId: string;
+  /** Meta media_id (source_ref'e yazılır; kişisel veri değildir). */
+  mediaId: string | null;
+  mediaObjectId: string | null;
+  /** Medya kalıcı olarak alınamadı; mesaj medyasız kaydedildi. */
+  mediaUnavailable: boolean;
 }
+
+export type MediaObjectRow = Omit<StoredMedia, "kind"> & { organizationId: string };
 
 /** Tek transaction içindeki işlemler (gerçeği: store.ts). */
 export interface ProcessingTx {
@@ -41,6 +58,14 @@ export interface ProcessingTx {
   }): Promise<string>;
   /** wa_message_id zaten varsa eklemez ve false döner. */
   insertInboundMessage(input: InboundMessageRow): Promise<boolean>;
+  messageExists(waMessageId: string): Promise<boolean>;
+  /** (organization_id, storage_key) ile bulur, yoksa ekler; kimliği döner. */
+  findOrInsertMediaObject(input: MediaObjectRow): Promise<string>;
+  /**
+   * Sohbette bekleyen write_fields işi yoksa açar (K5 revizyonu). Yeni iş
+   * açıldıysa true.
+   */
+  ensureFieldSyncJob(input: { organizationId: string; chatId: string }): Promise<boolean>;
   touchChatInbound(chatId: string, sentAt: Date): Promise<void>;
   finishEvent(input: {
     id: string;
@@ -78,10 +103,14 @@ export type ProcessOutcome =
  * - Çözülemeyen mesaj varsa olay 'orphan' olur; kanal tanımlanınca yeniden
  *   işlenebilir (zaten kaydedilenler çoğalmaz).
  * - Biçimsiz yük 'failed' olur ve hata atılmaz (yeniden deneme anlamsız).
+ * - Medya `media` ile önceden S3'e aktarılmış gelir; media_objects satırı
+ *   açılır ve mesaja INSERT anında bağlanır (append-only, ADR-005).
+ * - Yeni mesaj alan her sohbet için 30 dk özet not işi istenir (K5).
  */
 export async function processWebhookEvent(
   store: ProcessingStore,
   eventId: string,
+  media: PreparedMedia = new Map(),
 ): Promise<ProcessOutcome> {
   return store.transaction(async (tx) => {
     const event = await tx.lockEvent(eventId);
@@ -104,6 +133,7 @@ export async function processWebhookEvent(
 
     const channelCache = new Map<string, ChannelRef | null>();
     const usedChannels = new Map<string, ChannelRef>();
+    const chatsWithNew = new Map<string, string>();
     let inserted = 0;
     let duplicates = 0;
     let unresolved = 0;
@@ -136,6 +166,30 @@ export async function processWebhookEvent(
         channelId: channel.id,
         contactId,
       });
+
+      // messages append-only: medya ilişkisi yalnızca INSERT anında kurulabilir.
+      let mediaObjectId: string | null = null;
+      let mediaUnavailable = false;
+      if (message.mediaId !== null) {
+        const prepared = media.get(message.waMessageId);
+        if (prepared === undefined) {
+          if (!(await tx.messageExists(message.waMessageId))) {
+            throw new MediaNotPreparedError("Medya hazırlanmadan mesaj kaydedilemez.");
+          }
+        } else if (prepared.kind === "stored") {
+          mediaObjectId = await tx.findOrInsertMediaObject({
+            organizationId: channel.organizationId,
+            storageKey: prepared.storageKey,
+            mimeType: prepared.mimeType,
+            sizeBytes: prepared.sizeBytes,
+            sha256: prepared.sha256,
+            encrypted: prepared.encrypted,
+          });
+        } else {
+          mediaUnavailable = true;
+        }
+      }
+
       const isNew = await tx.insertInboundMessage({
         organizationId: channel.organizationId,
         chatId,
@@ -143,13 +197,21 @@ export async function processWebhookEvent(
         messageType: message.messageType,
         sentAt: message.sentAt,
         webhookEventId: eventId,
+        mediaId: message.mediaId,
+        mediaObjectId,
+        mediaUnavailable,
       });
       if (isNew) {
         inserted++;
         await tx.touchChatInbound(chatId, message.sentAt);
+        chatsWithNew.set(chatId, channel.organizationId);
       } else {
         duplicates++;
       }
+    }
+
+    for (const [chatId, organizationId] of chatsWithNew) {
+      await tx.ensureFieldSyncJob({ organizationId, chatId });
     }
 
     // webhook_events tek kanal taşır; olay birden çok kanala dokunduysa boş kalır.

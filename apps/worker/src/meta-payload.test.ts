@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  FAKE_MEDIA_CAPTION,
+  FAKE_MEDIA_ID,
   FAKE_PHONE_NUMBER_ID,
   FAKE_TEXT,
   FAKE_WA_ID,
@@ -22,8 +24,36 @@ describe("parseInboundMessages", () => {
         profileName: `Sahte Kisi ${FAKE_WA_ID}`,
         messageType: "text",
         sentAt: new Date(1700000000 * 1000),
+        mediaId: null,
       },
     ]);
+  });
+
+  it.each(["image", "audio", "video", "document", "sticker"])(
+    "%s mesajında medya kimliğini (media_id) çıkarır, açıklamayı taşımaz",
+    (type) => {
+      const payload = fakeInboundPayload([
+        fakeMessage({ id: "wamid.m1", type, mediaId: FAKE_MEDIA_ID }),
+      ]);
+
+      const [parsed] = parseInboundMessages(payload);
+
+      expect(parsed).toMatchObject({ messageType: type, mediaId: FAKE_MEDIA_ID });
+      expect(JSON.stringify(parsed)).not.toContain(FAKE_MEDIA_CAPTION);
+    },
+  );
+
+  it("medya türünde medya nesnesi yoksa mediaId null döner", () => {
+    const payload = fakeInboundPayload([fakeMessage({ id: "wamid.m1", type: "image" })]);
+    expect(parseInboundMessages(payload)[0]?.mediaId).toBeNull();
+  });
+
+  it("medya kimliği metin değilse InvalidPayloadError atar", () => {
+    const payload = fakeInboundPayload([fakeMessage({ id: "wamid.m1", type: "image" })]) as {
+      entry: { changes: { value: { messages: Record<string, unknown>[] } }[] }[];
+    };
+    payload.entry[0]!.changes[0]!.value.messages[0]!.image = { id: 123 };
+    expect(() => parseInboundMessages(payload)).toThrow(InvalidPayloadError);
   });
 
   it("mesaj gövdesini (içerik) sonuca taşımaz", () => {

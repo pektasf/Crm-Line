@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
 import {
+  FAKE_MEDIA_ID,
   FAKE_PHONE_NUMBER_ID,
   FAKE_TEXT,
   FAKE_UNKNOWN_PHONE_NUMBER_ID,
@@ -9,7 +10,9 @@ import {
   fakeInboundPayload,
   fakeMessage,
 } from "./fixtures.js";
+import type { MediaResult, StoredMedia } from "./media.js";
 import {
+  MediaNotPreparedError,
   processWebhookEvent,
   type ChannelRef,
   type ProcessingStore,
@@ -43,6 +46,9 @@ class FakeDb implements ProcessingStore {
   contacts = new Map<string, { id: string; waName: string | null }>();
   chats = new Map<string, { id: string; unread: number; lastInboundAt: Date | null }>();
   messages = new Map<string, Record<string, unknown>>();
+  mediaObjects = new Map<string, Record<string, unknown> & { id: string }>();
+  /** chat_id → oluşturulan write_fields iş sayısı (chat başına bir bekleyen iş taklidi). */
+  fieldSyncJobs = new Map<string, number>();
   calls: unknown[][] = [];
   failOn: string | null = null;
   markedFailed: string[] = [];
@@ -68,6 +74,8 @@ class FakeDb implements ProcessingStore {
       contacts: this.contacts,
       chats: this.chats,
       messages: this.messages,
+      mediaObjects: this.mediaObjects,
+      fieldSyncJobs: this.fieldSyncJobs,
     });
     try {
       return await fn(this.tx());
@@ -127,6 +135,25 @@ class FakeDb implements ProcessingStore {
         this.messages.set(input.waMessageId, { ...input });
         return true;
       },
+      messageExists: async (waMessageId) => {
+        this.guard("messageExists", [waMessageId]);
+        return this.messages.has(waMessageId);
+      },
+      findOrInsertMediaObject: async (input) => {
+        this.guard("findOrInsertMediaObject", [input]);
+        const key = `${input.organizationId}|${input.storageKey}`;
+        const existing = this.mediaObjects.get(key);
+        if (existing) return existing.id;
+        const id = `media-${++this.seq}`;
+        this.mediaObjects.set(key, { id, ...input });
+        return id;
+      },
+      ensureFieldSyncJob: async (input) => {
+        this.guard("ensureFieldSyncJob", [input]);
+        if (this.fieldSyncJobs.has(input.chatId)) return false;
+        this.fieldSyncJobs.set(input.chatId, 1);
+        return true;
+      },
       touchChatInbound: async (chatId, sentAt) => {
         this.guard("touchChatInbound", [chatId, sentAt]);
         const chat = this.chatList().find((c) => c.id === chatId);
@@ -178,6 +205,9 @@ describe("processWebhookEvent", () => {
       messageType: "text",
       sentAt: new Date(1700000000 * 1000),
       webhookEventId: EVENT_1,
+      mediaId: null,
+      mediaObjectId: null,
+      mediaUnavailable: false,
     });
     expect(db.events.get(EVENT_1)).toMatchObject({
       status: "processed",
@@ -365,5 +395,132 @@ describe("processWebhookEvent", () => {
 
     expect(db.messages.size).toBe(0);
     expect(db.events.get(EVENT_1)?.status).toBe("received");
+  });
+});
+
+const STORED: StoredMedia = {
+  kind: "stored",
+  storageKey: "meta-media/sahte",
+  mimeType: "image/jpeg",
+  sizeBytes: 4,
+  sha256: "sahte-sha",
+  encrypted: true,
+};
+
+function mediaPayload(id = "wamid.m1") {
+  return fakeInboundPayload([fakeMessage({ id, type: "image", mediaId: FAKE_MEDIA_ID })]);
+}
+
+describe("processWebhookEvent — medya", () => {
+  it("hazırlanan medya için media_objects açar ve mesajı INSERT anında ilişkilendirir", async () => {
+    db.addEvent(EVENT_1, mediaPayload());
+    const prepared = new Map<string, MediaResult>([["wamid.m1", STORED]]);
+
+    const outcome = await processWebhookEvent(db, EVENT_1, prepared);
+
+    expect(outcome).toMatchObject({ status: "processed", inserted: 1 });
+    const media = db.mediaObjects.get(`${ORG_ID}|meta-media/sahte`);
+    expect(media).toEqual({
+      id: expect.any(String),
+      organizationId: ORG_ID,
+      storageKey: "meta-media/sahte",
+      mimeType: "image/jpeg",
+      sizeBytes: 4,
+      sha256: "sahte-sha",
+      encrypted: true,
+    });
+    expect(db.messages.get("wamid.m1")).toMatchObject({
+      messageType: "image",
+      mediaId: FAKE_MEDIA_ID,
+      mediaObjectId: media!.id,
+      mediaUnavailable: false,
+    });
+    // messages için güncelleme çağrısı yoktur (append-only).
+    expect(db.calls.map((c) => c[0])).not.toContain("updateMessage");
+  });
+
+  it("aynı medya farklı olayla tekrar gelirse ikinci media_objects satırı açılmaz", async () => {
+    db.addEvent(EVENT_1, mediaPayload());
+    db.addEvent(EVENT_2, mediaPayload());
+    const prepared = new Map<string, MediaResult>([["wamid.m1", STORED]]);
+    await processWebhookEvent(db, EVENT_1, prepared);
+
+    await processWebhookEvent(db, EVENT_2, prepared);
+
+    expect(db.mediaObjects.size).toBe(1);
+    expect(db.messages.size).toBe(1);
+  });
+
+  it("medya kalıcı alınamadıysa mesajı medyasız kaydeder ve işaretler", async () => {
+    db.addEvent(EVENT_1, mediaPayload());
+
+    await processWebhookEvent(db, EVENT_1, new Map([["wamid.m1", { kind: "unavailable" }]]));
+
+    expect(db.mediaObjects.size).toBe(0);
+    expect(db.messages.get("wamid.m1")).toMatchObject({
+      mediaId: FAKE_MEDIA_ID,
+      mediaObjectId: null,
+      mediaUnavailable: true,
+    });
+  });
+
+  it("yeni medya mesajı için medya hazırlanmamışsa hata atar ve hiçbir şey yazmaz", async () => {
+    db.addEvent(EVENT_1, mediaPayload());
+
+    await expect(processWebhookEvent(db, EVENT_1)).rejects.toBeInstanceOf(MediaNotPreparedError);
+
+    expect(db.messages.size + db.contacts.size + db.fieldSyncJobs.size).toBe(0);
+    expect(db.events.get(EVENT_1)?.status).toBe("received");
+  });
+
+  it("medyası hazırlanmamış mesaj zaten kayıtlıysa tekrar sayılır, hata atmaz", async () => {
+    db.addEvent(EVENT_1, mediaPayload());
+    db.addEvent(EVENT_2, mediaPayload());
+    await processWebhookEvent(db, EVENT_1, new Map([["wamid.m1", STORED]]));
+
+    expect(await processWebhookEvent(db, EVENT_2)).toMatchObject({
+      status: "processed",
+      inserted: 0,
+      duplicates: 1,
+    });
+  });
+});
+
+describe("processWebhookEvent — Zoho alan eşitleme işi", () => {
+  it("yeni mesaj alan sohbet için olay başına bir kez write_fields işi ister", async () => {
+    db.addEvent(
+      EVENT_1,
+      fakeInboundPayload([fakeMessage({ id: "wamid.1" }), fakeMessage({ id: "wamid.2" })]),
+    );
+
+    await processWebhookEvent(db, EVENT_1);
+
+    const calls = db.calls.filter((c) => c[0] === "ensureFieldSyncJob");
+    expect(calls).toEqual([
+      ["ensureFieldSyncJob", { organizationId: ORG_ID, chatId: db.chatList()[0]!.id }],
+    ]);
+    expect(db.fieldSyncJobs.size).toBe(1);
+  });
+
+  it("yalnızca tekrar (duplicate) mesaj içeren olay iş istemez", async () => {
+    const payload = fakeInboundPayload([fakeMessage({ id: "wamid.1" })]);
+    db.addEvent(EVENT_1, payload);
+    db.addEvent(EVENT_2, payload);
+    await processWebhookEvent(db, EVENT_1);
+    db.calls = [];
+
+    await processWebhookEvent(db, EVENT_2);
+
+    expect(db.calls.map((c) => c[0])).not.toContain("ensureFieldSyncJob");
+  });
+
+  it("iş oluşturma hatası transaction'ı geri alır", async () => {
+    db.addEvent(EVENT_1, fakeInboundPayload([fakeMessage({ id: "wamid.1" })]));
+    db.failOn = "ensureFieldSyncJob";
+
+    await expect(processWebhookEvent(db, EVENT_1)).rejects.toThrow(
+      "fake ensureFieldSyncJob failure",
+    );
+    expect(db.messages.size).toBe(0);
   });
 });

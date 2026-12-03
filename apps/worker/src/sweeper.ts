@@ -1,4 +1,5 @@
 import type { EventQueue } from "./job.js";
+import { startPeriodic, type PeriodicOptions } from "./periodic.js";
 
 export interface StaleEventFinder {
   findStaleReceived(input: { graceSeconds: number; limit: number }): Promise<string[]>;
@@ -40,35 +41,9 @@ export async function sweepReceivedEvents(deps: SweeperDeps): Promise<SweepResul
   return { found: ids.length, enqueued, failed: ids.length - enqueued };
 }
 
-export interface SweeperOptions extends SweeperDeps {
-  intervalMs: number;
-  onResult?: (result: SweepResult) => void;
-  onError?: (error: unknown) => void;
-}
+export interface SweeperOptions extends SweeperDeps, PeriodicOptions<SweepResult> {}
 
 /** Hemen ve sonra her turun bitiminden `intervalMs` sonra çalışır; turlar üst üste binmez. */
 export function startSweeper(options: SweeperOptions): { stop(): Promise<void> } {
-  let stopped = false;
-  let timer: NodeJS.Timeout | undefined;
-  let running: Promise<void> = Promise.resolve();
-
-  const tick = () => {
-    running = sweepReceivedEvents(options)
-      .then(
-        (result) => options.onResult?.(result),
-        (error: unknown) => options.onError?.(error),
-      )
-      .finally(() => {
-        if (!stopped) timer = setTimeout(tick, options.intervalMs);
-      });
-  };
-  timer = setTimeout(tick, 0);
-
-  return {
-    async stop() {
-      stopped = true;
-      clearTimeout(timer);
-      await running;
-    },
-  };
+  return startPeriodic(() => sweepReceivedEvents(options), options);
 }
