@@ -49,3 +49,12 @@ openapi.yaml: L110–119 (işaret L119), L847–853 (işaret L853).
 - **Bağlayıcı kural (K10, AGENTS.md kural 4):** Biçim ne olursa olsun widget beyanı sunucuda Zoho ile doğrulanmadan güvenilmez; eşleşmeyen kullanıcı reddedilir.
 - **Yapılacak:** Zoho Widget SDK ve Zoho OAuth resmî dokümanından kanıt mekanizması doğrulanır; sonuç ADR olarak yazılır. Bu madde kapanana kadar `/widget/session` implementasyonu başlamaz.
 - **Kaynak:** Zoho CRM Widget SDK / Zoho OAuth dokümantasyonu (okunacak).
+
+## 6. Meta "messages" webhook yükü (gelen mesaj) — `[ONAYLANDI]` (kısmi)
+Kaynak 2026-12-03 tarihinde okundu; sayfada "son güncelleme" tarihi yok.
+- **Yapı:** `object = "whatsapp_business_account"`, `entry[].changes[].field = "messages"`, `value.metadata.phone_number_id`, `value.contacts[]` (`profile.name`, `wa_id`, `user_id`), `value.messages[]` (`from`, `from_user_id`, `id`, `timestamp`, `type`, `text.body`).
+- **timestamp:** Unix saniyesi, metin olarak (ör. `"1749416383"`).
+- **`from` / `wa_id` her zaman gelmez:** kullanıcı adı benimsemiş ve telefon numarası paylaşılmayan kişide yoktur; `user_id` / `from_user_id` (BSUID) her zaman gelir. Belge kullanıcıların BSUID ile tanımlanmasını öneriyor. `wa_id`'nin telefon numarasına eşit olduğu garanti edilmiyor.
+- **Sonuç (worker, ADR-004):** `from` yoksa mesaj kaydedilmez, olay `orphan` olur. `contacts.phone_e164` `wa_id`'den türetilmez. BSUID için şemada kolon yoktur: yeni migration kararı gerekir.
+- **[DOĞRULANACAK]:** Aynı `value` içinde `messages[]` ile `statuses[]` birlikte gelebilir mi (belgede yok). Kod iki diziyi bağımsız ele alır. Durum, BSUID ve `unsupported` sayfaları okunmadı.
+- **Kaynak:** [WhatsApp webhooks reference — messages](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/reference/messages).
