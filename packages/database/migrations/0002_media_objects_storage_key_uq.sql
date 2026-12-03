@@ -21,10 +21,13 @@ BEGIN;
 
 DO $$
 BEGIN
+  -- Aynı ada sahip ama farklı tanımlı bir kısıt "zaten var" sayılmaz.
   IF EXISTS (
     SELECT 1 FROM pg_constraint
     WHERE conname = 'media_objects_org_storage_key_uq'
       AND conrelid = 'media_objects'::regclass
+      AND contype = 'u'
+      AND pg_get_constraintdef(oid) = 'UNIQUE (organization_id, storage_key)'
   ) THEN
     RAISE NOTICE 'media_objects_org_storage_key_uq zaten var; atlandı.';
     RETURN;
