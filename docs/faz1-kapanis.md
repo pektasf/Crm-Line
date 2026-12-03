@@ -3,6 +3,8 @@
 Kapı (docs/yol-haritasi.md): **"Gerçek numaradan mesaj kaynakla Zoho'da, kayıpsız."**
 Kural 5: G1 geçilmeden Faz 2 kodu yazılmaz. Bu belge insan tarafından yürütülecek adımları ve ölçütleri içerir; ajan canlı veritabanı, canlı Zoho/Meta hesabı veya gerçek token kullanmaz (kural 7). Tüm veri sahtedir (kural 1).
 
+Açık iş listesi: `docs/takip.md`.
+
 ## 1. Durum
 | İş | Durum |
 |---|---|
@@ -80,4 +82,3 @@ PostgreSQL 16 + Redis 7 + S3 taklidi + sahte Meta/Zoho ile `scripts/smoke/` sür
 - **Reddedildi (hatalı bulgu):** "smoke S7a farklı port aynı hostname'i kanıtlamıyor" — senaryo `127.0.0.1:8443` ile allowlist'teki `127.0.0.1`'i kullanır; yani aynı hostname, farklı port. Birim testleri de (`cdn.example.test:8443`) kapsar.
 - **Bilinen açık, kabul edildi:** gerçek iki oturumlu aynı-işi-devralma yarışı (§6); Zoho'ya gitmiş gecikmiş PUT (ADR-005 "Kalan risk").
 - **Bilinen açık, sonra:** medya indirmede tepe bellek (chunk birleştirme ~2x, eşzamanlı indirmeler); akışla S3 yüklemesi §6'da. Sınır bayt sayısını uygular, bellek tavanı concurrency × maxBytes × ~2 olarak planlanmalı.
-
