@@ -3,6 +3,9 @@ on:
   pull_request:
   push:
     branches: [main]
+permissions:
+  contents: read
+  pull-requests: read
 jobs:
   secrets-scan:
     runs-on: ubuntu-latest
@@ -12,4 +15,22 @@ jobs:
       - uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-  # Faz 1'de eklenecek: lint, test, migration doğrulaması
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: Lint
+        run: pnpm lint
+      - name: Format
+        run: pnpm format:check
+      - name: Test
+        run: pnpm test
+  # Sonra eklenecek: migration doğrulaması (insan onaylı, CI'da yalnızca geçici DB)
