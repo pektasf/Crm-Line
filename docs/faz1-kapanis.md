@@ -1,0 +1,66 @@
+# Faz 1 kapanışı (G1 öncesi hazırlık)
+
+Kapı (docs/yol-haritasi.md): **"Gerçek numaradan mesaj kaynakla Zoho'da, kayıpsız."**
+Kural 5: G1 geçilmeden Faz 2 kodu yazılmaz. Bu belge insan tarafından yürütülecek adımları ve ölçütleri içerir; ajan canlı veritabanı, canlı Zoho/Meta hesabı veya gerçek token kullanmaz (kural 7). Tüm veri sahtedir (kural 1).
+
+## 1. Durum
+| İş | Durum |
+|---|---|
+| Webhook → outbox → BullMQ → worker | Kod var, birim testli |
+| Medya: Meta → S3/MinIO → `media_objects` | Kod var; host listesi **[DOĞRULANACAK]** (dogrulama §8) |
+| Zoho K5: iki alan `write_fields` (Leads/Contacts) | Kod var; alan adları/değerleri tenant metadata'sından **[AÇIK]** |
+| Lease çitleme (0003), `upsert_note` geçişi (0004) | Migration + testler yazıldı, **uygulanmadı** |
+| Zoho OAuth yenileme | **[AÇIK]**, ayrı görev; statik token |
+| Gerçek numara / sandbox uçtan uca | Yapılmadı |
+
+## 2. Migration doğrulama prosedürü (insan çalıştırır; canlı DB yok)
+Ön koşul: atılabilir, boş, yerel PostgreSQL (≥ 13; `docker compose up -d postgres` ya da yerel kurulum). Her adımda `psql -v ON_ERROR_STOP=1`.
+1. `CREATE ROLE izgi_app NOLOGIN;`
+2. `0001_core.sql` → `tests/0001_core.constraints.sql` (beklenen: "TÜM TESTLER GEÇTİ").
+3. `0002_media_objects_storage_key_uq.sql`; ikinci kez çalıştır (NOTICE "zaten var; atlandı"). Duplicate senaryosu: aynı `(organization_id, storage_key)` iki satır ekle → migration açık hata vermeli, satır sayısı değişmemeli.
+4. `0003_zoho_sync_jobs_lease_version.sql`; tekrar çalıştır (hata yok).
+5. `tests/0003_zoho_lease_fencing.constraints.sql` (tek işlem, ROLLBACK).
+6. `tests/0003_0004_zoho_jobs.constraints.sql` (`tests/` klasöründen çalıştır; 0004'ü `\i` ile uygular; kendi sahte verisini siler).
+7. `izgi_app` ile: `SET ROLE izgi_app;` → `media_objects` INSERT/UPDATE çalışmalı (`ON CONFLICT DO UPDATE` UPDATE ister), `zoho_sync_jobs` UPDATE çalışmalı, `messages` UPDATE **reddedilmeli**.
+8. Sonuçları (tarih, sürüm, çıktı özeti) bir doğrulama kaydına yaz.
+
+Canlı/pilot ortamda sıra: `0002` → `0003` → **eski worker'ları durdur** → `0004` → yeni worker. `0002` duplicate varsa önce insan çözer. `0004` canlı `running` `upsert_note` görürse bilerek hata verir.
+Not: Bu dosyaları ajan uygulamaz (AGENTS.md: migration'ı otomatik çalıştırma).
+
+## 3. Smoke test planı (sahte veri, yerel)
+Zincir: imzalı sahte webhook → `webhook_events` → BullMQ → worker → sahte Meta stub → MinIO → `media_objects`/`messages` → `write_fields` işi → sahte Zoho stub.
+Hazırlık: yerel stub sunucu (Meta `GET /{id}` + indirme; Zoho `PUT /{Module}/{id}`), `META_MEDIA_DOWNLOAD_HOSTS` = stub host'u, sahte alan adları. Gerçek token/numara yok.
+
+| # | Senaryo | Beklenen |
+|---|---|---|
+| 1 | Metin mesajı | `messages` 1 satır, `write_fields` işi `pending` (30 dk sonra) |
+| 2 | Resim mesajı | MinIO'da nesne, `media_objects` 1 satır, `messages.media_object_id` dolu |
+| 3 | Aynı olay iki kez | çift mesaj/medya yok |
+| 4 | Sınırı aşan medya (`Content-Length`'li ve chunked) | `media_unavailable=true`, mesaj yine kayıtlı, bellek sınırı aşılmaz |
+| 5 | Stub 3xx döner | `redirect_blocked`, ikinci istek yok |
+| 6 | Stub 401 döner | medya kalıcı "alınamadı" olmaz; geçici hata, yeniden denenir |
+| 7 | İzinsiz host'lu URL / port 8443 | token gönderilmez, `untrusted_host` |
+| 8 | Redis kapalıyken olay | outbox süpürücü yakalar, kayıp 0 |
+| 9 | İş çalışır (vade gelince) | Zoho stub'ına **yalnızca** iki alan + `id` gelir; metin/caption/URL/telefon/chat id yok |
+| 10 | Eski/geç iş | Zoho'ya en yeni mesajın zamanı yazılır, geri alınmaz |
+| 11 | Zoho stub 429 / 5xx / 400 | geri çekilme, `dead` yalnızca kalıcı hata veya deneme sınırı |
+| 12 | İki worker aynı işi | tek sonuç; eski sahibin yazımı DB'yi ezmez |
+
+Ölçüt: gönderilen N mesaj = DB'de N mesaj (**kayıp 0, çift 0**); Zoho stub'ında beklenen alan değerleri.
+
+## 4. Gerçek numaralı sandbox kanıtı (G1'in ikinci yarısı)
+Meta sandbox/test numarasıyla (canlı hesap değil): (a) gerçek `GET /{media-id}` yanıtındaki `url` host'unu al, `META_MEDIA_DOWNLOAD_HOSTS`'a ekle, yönlendirme olup olmadığına bak (dogrulama §8); (b) Zoho sandbox organizasyonunda `GET /settings/fields?module=Leads|Contacts` ile iki alanın `api_name`'ini ve picklist değerlerini doğrula; (c) Leads/Contacts kaydında alanların yazıldığını gör, workflow/cadence tetiklenip tetiklenmediğine bak. Sonuçlar `docs/dogrulama/` altına yazılır.
+
+## 5. PR öncesi kabul kriterleri
+- [ ] `vitest`, worker `tsc --noEmit`, `eslint`, `prettier --check` temiz.
+- [ ] §2'deki migration prosedürü yerel PostgreSQL'de tamamlandı, kayıt var.
+- [ ] §3 smoke testin 12 senaryosu geçti: kayıp 0, çift 0.
+- [ ] Meta indirme host'u sandbox'ta doğrulandı **veya** PR açıklamasında "dağıtımı bloklar" olarak işaretli.
+- [ ] Zoho alan adları/picklist değerleri tenant metadata'sında doğrulandı **veya** "dağıtımı bloklar".
+- [ ] ADR-005 güncel (K5 write_fields, lease çitleme, `upsert_note` geçişi, host/redirect/401 kararları); karar sahibi onayı.
+- [ ] Depoda gerçek veri, token veya `.env` yok.
+- [ ] Kritik alanlar (şema, WhatsApp, Zoho) için insan incelemesi; `security` ajanı token/host konusunu, `reviewer` ajanı faz kapısını inceledi.
+- [ ] Açık riskler PR açıklamasında: Zoho OAuth yenileme (`[AÇIK]`), Zoho'ya gitmiş gecikmiş PUT riski (ADR-005 "Kalan risk"), modül başına alan eşlemesi (`[AÇIK]`), eski `upsert_note` işlerinin 0004 ile taşınması.
+
+## 6. G1 sonrası (Faz 2'ye geçmeden)
+OAuth yenileme görevi; gerçek iki oturumlu eşzamanlı claim entegrasyon testi (PostgreSQL kurulu ortam); medya akışla yükleme (bellek).
