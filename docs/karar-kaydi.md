@@ -8,7 +8,7 @@ Durumlar: VERİLDİ / VARSAYIM (onay bekler) / AÇIK (karar gerekli)
 | K2 | Eski owner erişimi | VARSAYIM | Anında kapanır; süreli handover grant |
 | K3 | Yeni cloud sohbeti | VARSAYIM | Ekip kuyruğunda başlar |
 | K4 | Zoho hasta modülü | VERİLDİ | Değişken: `Leads` veya `Contacts` desteklenir (`zoho_module` esnek) |
-| K5 | Mesajın Zoho karşılığı | VERİLDİ | 30 dk özet Not |
+| K5 | Mesajın Zoho karşılığı | VERİLDİ | Yalnızca özet alanlar (`write_fields`: son iletişim/yön/tarih); Notlar sekmesi kirletilmez |
 | K6 | Çok kiracılık | VARSAYIM | Şirket içi araç; organization_id şemada |
 | K7 | Silinemez kayıt ve KVKK imha | VERİLDİ | Denetimli imha/anonimleştirme; hukuk teyidi |
 | K8 | QR kullanımı | VERİLDİ | Şirket hattı/telefonu; tam denetim (izleme), allowlist opsiyonel (varsayılan tüm trafik) |
