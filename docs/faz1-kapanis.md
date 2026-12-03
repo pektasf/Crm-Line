@@ -73,3 +73,11 @@ OAuth yenileme görevi; gerçek iki oturumlu eşzamanlı claim entegrasyon testi
 
 ## 8. Yerel smoke test sonucu (2026-12-04)
 PostgreSQL 16 + Redis 7 + S3 taklidi + sahte Meta/Zoho ile `scripts/smoke/` sürücüsü: 31/31 kontrol geçti (kayıp 0, çift 0; iki worker, 6 iş, 6 PUT). Migration 0001–0004 ve SQL testleri gerçek PostgreSQL'de geçti. Bulgu: BullMQ `ioredis`'i isteğe bağlı bağımlılık sayar; eksikti, eklendi. BullMQ worker bağlantısında `maxRetriesPerRequest`'i kendisi `null` yapar (kodda ayrıca ayar gerekmez). Gerçek eşzamanlı iki oturumlu claim ve gerçek Meta/Zoho hâlâ kanıtlanmadı.
+
+## 9. Son Codex incelemesi (2026-12-04) ve sonuç
+- **Düzeltildi:** 0004 kontrol ile UPDATE arasında kilitsizdi; başa `LOCK TABLE zoho_sync_jobs IN SHARE ROW EXCLUSIVE MODE` eklendi (gerçek PG'de doğrulandı: açık UPDATE tutan oturum varken migration kilit zaman aşımına düşer). Not: düz `SELECT ... FOR UPDATE` tablo kilidiyle çakışmaz; eski worker'ın claim'i UPDATE olduğu için kapsanır.
+- **Düzeltildi:** 0003 kolon kısıtsız önceden eklenmişse CHECK'i eklemiyordu; kısıt ayrı, idempotent eklenir (kısmi şema onarımı doğrulandı).
+- **Reddedildi (hatalı bulgu):** "smoke S7a farklı port aynı hostname'i kanıtlamıyor" — senaryo `127.0.0.1:8443` ile allowlist'teki `127.0.0.1`'i kullanır; yani aynı hostname, farklı port. Birim testleri de (`cdn.example.test:8443`) kapsar.
+- **Bilinen açık, kabul edildi:** gerçek iki oturumlu aynı-işi-devralma yarışı (§6); Zoho'ya gitmiş gecikmiş PUT (ADR-005 "Kalan risk").
+- **Bilinen açık, sonra:** medya indirmede tepe bellek (chunk birleştirme ~2x, eşzamanlı indirmeler); akışla S3 yüklemesi §6'da. Sınır bayt sayısını uygular, bellek tavanı concurrency × maxBytes × ~2 olarak planlanmalı.
+

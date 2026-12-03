@@ -16,7 +16,20 @@
 BEGIN;
 
 ALTER TABLE zoho_sync_jobs
-  ADD COLUMN IF NOT EXISTS lease_version integer NOT NULL DEFAULT 0
-  CONSTRAINT zoho_sync_jobs_lease_version_chk CHECK (lease_version >= 0);
+  ADD COLUMN IF NOT EXISTS lease_version integer NOT NULL DEFAULT 0;
+
+-- Sütun önceden (kısıtsız) eklenmiş olsa da kısıt ayrıca, idempotent eklenir.
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+    WHERE conname = 'zoho_sync_jobs_lease_version_chk'
+      AND conrelid = 'zoho_sync_jobs'::regclass
+  ) THEN
+    ALTER TABLE zoho_sync_jobs
+      ADD CONSTRAINT zoho_sync_jobs_lease_version_chk CHECK (lease_version >= 0);
+  END IF;
+END;
+$$;
 
 COMMIT;

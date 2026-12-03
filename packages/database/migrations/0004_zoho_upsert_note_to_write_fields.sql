@@ -30,6 +30,11 @@
 
 BEGIN;
 
+-- Kontrol ile UPDATE arasında eski worker iş claim edemesin/değiştiremesin:
+-- SHARE ROW EXCLUSIVE, UPDATE/INSERT/DELETE (eski worker'ın claim UPDATE'i dahil) ile çakışır;
+-- düz SELECT sürer. Bekleyen yazma tamamlanana dek migration bekler.
+LOCK TABLE zoho_sync_jobs IN SHARE ROW EXCLUSIVE MODE;
+
 DO $$
 DECLARE
   v_pending       integer;
