@@ -64,3 +64,12 @@ Meta sandbox/test numarasıyla (canlı hesap değil): (a) gerçek `GET /{media-i
 
 ## 6. G1 sonrası (Faz 2'ye geçmeden)
 OAuth yenileme görevi; gerçek iki oturumlu eşzamanlı claim entegrasyon testi (PostgreSQL kurulu ortam); medya akışla yükleme (bellek).
+
+## 7. Hatırlatıcılar (sandbox yokken ertelenenler)
+- [ ] **Sandbox doğrulaması** (§4): Meta CDN host'u ve yönlendirme, Zoho alan `api_name`/picklist. Sandbox hazır olunca yapılacak; o zamana dek `META_MEDIA_DOWNLOAD_HOSTS` ve `ZOHO_FIELD_*` sahte değerlerdir, dağıtım bloklanır.
+- [ ] **Zoho OAuth yenileme**: şu an `ZOHO_ACCESS_TOKEN` elle verilir (~1 saat geçerli). Refresh token ile token alan, tek seferde tek yenileme yapan, 401'de bir kez yenileyip tekrar deneyen, token loglamayan sağlayıcı. Zoho token uç noktası/refresh ömrü/veri merkezi resmî kaynaktan doğrulanacak (tahmin yok). Sandbox kanıtından önce yapılmalı.
+- [ ] Son Codex incelemesi (sandbox sonuçları kodu değiştirdikten sonra, tek seferde): `sql.ts` ile `0003_zoho_lease_fencing.constraints.sql` kopya sorgularının senkronu, smoke kapsamı.
+- [ ] PR açılışı (§5 kriterleriyle).
+
+## 8. Yerel smoke test sonucu (2026-12-04)
+PostgreSQL 16 + Redis 7 + S3 taklidi + sahte Meta/Zoho ile `scripts/smoke/` sürücüsü: 31/31 kontrol geçti (kayıp 0, çift 0; iki worker, 6 iş, 6 PUT). Migration 0001–0004 ve SQL testleri gerçek PostgreSQL'de geçti. Bulgu: BullMQ `ioredis`'i isteğe bağlı bağımlılık sayar; eksikti, eklendi. BullMQ worker bağlantısında `maxRetriesPerRequest`'i kendisi `null` yapar (kodda ayrıca ayar gerekmez). Gerçek eşzamanlı iki oturumlu claim ve gerçek Meta/Zoho hâlâ kanıtlanmadı.
