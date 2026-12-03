@@ -116,58 +116,94 @@ export function findOrInsertMediaObjectQuery(input: MediaObjectRow): RawBuilder<
 }
 
 // ---------------------------------------------------------------------
-// Zoho 30 dk özet not işleri (K5, ADR-005). Pencere: [created_at, +30 dk).
+// Zoho alan eşitleme işleri (K5 revizyonu, ADR-005): write_fields.
+// Zoho'ya yalnızca son iletişim zamanı ve yönü gider; mesaj içeriği okunmaz.
 // ---------------------------------------------------------------------
 
-/** Sohbetin satırı bu transaction'da kilitli olduğundan eşzamanlı çift iş açılmaz. */
-export function ensureNoteJobQuery(input: {
+/**
+ * Sohbetin satırı bu transaction'da kilitli olduğundan eşzamanlı çift iş açılmaz.
+ * Bekleyen (pending) iş varsa yeni iş açılmaz: o iş çalışırken en yeni mesajı okur.
+ * İş çalışıyorsa (running) yeni iş açılır; böylece okuma sonrası gelen mesaj kaçmaz.
+ */
+export function ensureFieldSyncJobQuery(input: {
   organizationId: string;
   chatId: string;
 }): RawBuilder<{ id: string }> {
   return sql<{ id: string }>`
     INSERT INTO zoho_sync_jobs (organization_id, chat_id, job_type, status, next_attempt_at)
-    SELECT ${input.organizationId}::uuid, ${input.chatId}::uuid, 'upsert_note', 'pending',
+    SELECT ${input.organizationId}::uuid, ${input.chatId}::uuid, 'write_fields', 'pending',
            now() + make_interval(mins => 30)
     WHERE NOT EXISTS (
       SELECT 1 FROM zoho_sync_jobs
-      WHERE chat_id = ${input.chatId} AND job_type = 'upsert_note'
-        AND created_at > now() - make_interval(mins => 30)
+      WHERE chat_id = ${input.chatId} AND job_type = 'write_fields' AND status = 'pending'
     )
     RETURNING id
   `;
 }
 
-export interface ClaimedNoteJobRow {
+export interface ClaimedFieldSyncJobRow {
   id: string;
   organizationId: string;
   chatId: string;
   attempts: number;
   createdAt: Date;
+  /** Lease çitleme sürümü: durum yazan sorgular bu değeri ister (migration 0003). */
+  leaseVersion: number;
 }
 
-export function claimDueNoteJobsQuery(input: {
+/**
+ * Aynı sohbetin işleri tek tek ve oluşturulma sırasıyla alınır: canlı lease'li
+ * (running) iş varsa ya da daha eski bitmemiş iş varsa sonraki iş alınmaz.
+ * Her claim lease_version'ı artırır (çitleme): eski claim'in sürümüyle yazılan
+ * durum güncellemeleri artık eşleşmez.
+ */
+export function claimDueFieldSyncJobsQuery(input: {
   limit: number;
   leaseSeconds: number;
-}): RawBuilder<ClaimedNoteJobRow> {
-  return sql<ClaimedNoteJobRow>`
-    UPDATE zoho_sync_jobs SET status = 'running', updated_at = now()
+}): RawBuilder<ClaimedFieldSyncJobRow> {
+  return sql<ClaimedFieldSyncJobRow>`
+    UPDATE zoho_sync_jobs SET status = 'running', lease_version = lease_version + 1,
+                              updated_at = now()
     WHERE id IN (
-      SELECT id FROM zoho_sync_jobs
-      WHERE job_type = 'upsert_note' AND (
-        (status = 'pending' AND COALESCE(next_attempt_at, created_at + make_interval(mins => 30)) <= now())
-        OR (status = 'running' AND updated_at < now() - make_interval(secs => ${input.leaseSeconds}))
+      SELECT j.id FROM zoho_sync_jobs j
+      WHERE j.job_type = 'write_fields' AND (
+        (j.status = 'pending' AND COALESCE(j.next_attempt_at, j.created_at + make_interval(mins => 30)) <= now())
+        OR (j.status = 'running' AND j.updated_at < now() - make_interval(secs => ${input.leaseSeconds}))
       )
-      ORDER BY COALESCE(next_attempt_at, created_at)
+      AND NOT EXISTS (
+        SELECT 1 FROM zoho_sync_jobs o
+        WHERE o.chat_id = j.chat_id AND o.job_type = 'write_fields' AND o.id <> j.id
+          AND (
+            (o.status = 'running' AND o.updated_at >= now() - make_interval(secs => ${input.leaseSeconds}))
+            OR (o.status IN ('pending', 'running') AND (o.created_at, o.id) < (j.created_at, j.id))
+          )
+      )
+      ORDER BY COALESCE(j.next_attempt_at, j.created_at)
       LIMIT ${input.limit}
-      FOR UPDATE SKIP LOCKED
+      FOR UPDATE OF j SKIP LOCKED
     )
     RETURNING id, organization_id AS "organizationId", chat_id AS "chatId", attempts,
-              created_at AS "createdAt"
+              created_at AS "createdAt", lease_version AS "leaseVersion"
+  `;
+}
+
+/**
+ * Lease yenileme: yalnızca aynı sürümü tutan running iş için. Satır dönmezse
+ * lease kaybedilmiştir (başka worker aldı veya iş bitti).
+ */
+export function renewFieldSyncLeaseQuery(input: {
+  id: string;
+  leaseVersion: number;
+}): RawBuilder<{ id: string }> {
+  return sql<{ id: string }>`
+    UPDATE zoho_sync_jobs SET updated_at = now()
+    WHERE id = ${input.id} AND status = 'running' AND lease_version = ${input.leaseVersion}
+    RETURNING id
   `;
 }
 
 /** chat_patient_links_one_current: sohbetin en fazla bir güncel bağlantısı vardır. */
-export function findNoteTargetQuery(input: {
+export function findFieldSyncTargetQuery(input: {
   organizationId: string;
   chatId: string;
 }): RawBuilder<{ zohoModule: string; zohoId: string }> {
@@ -181,71 +217,67 @@ export function findNoteTargetQuery(input: {
   `;
 }
 
-export interface WindowSummarySqlRow {
-  direction: "in" | "out";
-  messageType: string;
-  count: number;
-  mediaCount: number;
-  firstSentAt: Date;
-  lastSentAt: Date;
-}
-
-export function summarizeWindowQuery(input: {
+/**
+ * Zaman kuralı: tüm sohbet geçmişinde en yeni mesaj (sent_at, sonra created_at,
+ * sonra id). Yalnızca yön ve zaman okunur; içerik/medya/telefon okunmaz.
+ */
+export function findLastContactQuery(input: {
   organizationId: string;
   chatId: string;
-  from: Date;
-  to: Date;
-}): RawBuilder<WindowSummarySqlRow> {
-  return sql<WindowSummarySqlRow>`
-    SELECT direction, message_type AS "messageType", count(*)::int AS count,
-           count(media_object_id)::int AS "mediaCount", min(sent_at) AS "firstSentAt",
-           max(sent_at) AS "lastSentAt"
+}): RawBuilder<{ direction: "in" | "out"; sentAt: Date }> {
+  return sql<{ direction: "in" | "out"; sentAt: Date }>`
+    SELECT direction, sent_at AS "sentAt"
     FROM messages
     WHERE organization_id = ${input.organizationId} AND chat_id = ${input.chatId}
-      AND created_at >= ${input.from.toISOString()}::timestamptz
-      AND created_at < ${input.to.toISOString()}::timestamptz
-    GROUP BY direction, message_type
-    ORDER BY direction, message_type
+    ORDER BY sent_at DESC, created_at DESC, id DESC
+    LIMIT 1
   `;
 }
 
-export function completeNoteJobQuery(input: {
+/** Durum yazan üç sorgu da lease sürümünü doğrular; satır dönmezse sonuç yazılmamıştır. */
+export function completeFieldSyncJobQuery(input: {
   id: string;
+  leaseVersion: number;
   zohoRef: string | null;
-}): RawBuilder<unknown> {
-  return sql`
+}): RawBuilder<{ id: string }> {
+  return sql<{ id: string }>`
     UPDATE zoho_sync_jobs
     SET status = 'done', zoho_ref = ${input.zohoRef}, last_error = NULL,
         next_attempt_at = NULL, updated_at = now()
-    WHERE id = ${input.id} AND status = 'running'
+    WHERE id = ${input.id} AND status = 'running' AND lease_version = ${input.leaseVersion}
+    RETURNING id
   `;
 }
 
-export function rescheduleNoteJobQuery(input: {
+export function rescheduleFieldSyncJobQuery(input: {
   id: string;
+  leaseVersion: number;
   attempts: number;
   nextAttemptAt: Date;
   lastError: string | null;
-}): RawBuilder<unknown> {
-  return sql`
+}): RawBuilder<{ id: string }> {
+  return sql<{ id: string }>`
     UPDATE zoho_sync_jobs
     SET status = 'pending', attempts = ${input.attempts},
         next_attempt_at = ${input.nextAttemptAt.toISOString()}::timestamptz,
         last_error = ${input.lastError}, updated_at = now()
-    WHERE id = ${input.id} AND status = 'running'
+    WHERE id = ${input.id} AND status = 'running' AND lease_version = ${input.leaseVersion}
+    RETURNING id
   `;
 }
 
-export function killNoteJobQuery(input: {
+export function killFieldSyncJobQuery(input: {
   id: string;
+  leaseVersion: number;
   attempts: number;
   lastError: string;
-}): RawBuilder<unknown> {
-  return sql`
+}): RawBuilder<{ id: string }> {
+  return sql<{ id: string }>`
     UPDATE zoho_sync_jobs
     SET status = 'dead', attempts = ${input.attempts}, next_attempt_at = NULL,
         last_error = ${input.lastError}, updated_at = now()
-    WHERE id = ${input.id} AND status = 'running'
+    WHERE id = ${input.id} AND status = 'running' AND lease_version = ${input.leaseVersion}
+    RETURNING id
   `;
 }
 

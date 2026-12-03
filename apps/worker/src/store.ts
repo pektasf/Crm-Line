@@ -4,7 +4,7 @@ import type { MediaPrepStore } from "./media.js";
 import type { ProcessingStore, ProcessingTx } from "./process-event.js";
 import * as q from "./sql.js";
 import type { StaleEventFinder } from "./sweeper.js";
-import type { NoteJobStore } from "./zoho-note.js";
+import type { FieldSyncJobStore } from "./zoho-field-sync.js";
 
 function txFor(db: Kysely<unknown>): ProcessingTx {
   return {
@@ -39,8 +39,8 @@ function txFor(db: Kysely<unknown>): ProcessingTx {
       if (!rows[0]) throw new Error("media_objects kaydı kimlik döndürmedi.");
       return rows[0].id;
     },
-    async ensureNoteJob(input) {
-      const { rows } = await q.ensureNoteJobQuery(input).execute(db);
+    async ensureFieldSyncJob(input) {
+      const { rows } = await q.ensureFieldSyncJobQuery(input).execute(db);
       return rows.length === 1;
     },
     async touchChatInbound(chatId, sentAt) {
@@ -80,28 +80,35 @@ export function createWorkerStore(
 }
 
 /** Her çağrı kendi kısa ifadesidir; Zoho çağrısı transaction/kilit altında yapılmaz. */
-export function createNoteJobStore(db: Kysely<unknown>): NoteJobStore {
+export function createFieldSyncJobStore(db: Kysely<unknown>): FieldSyncJobStore {
   return {
-    async claimDueNoteJobs(input) {
-      const { rows } = await q.claimDueNoteJobsQuery(input).execute(db);
+    async claimDueJobs(input) {
+      const { rows } = await q.claimDueFieldSyncJobsQuery(input).execute(db);
       return rows;
     },
-    async findNoteTarget(input) {
-      const { rows } = await q.findNoteTargetQuery(input).execute(db);
+    async findTarget(input) {
+      const { rows } = await q.findFieldSyncTargetQuery(input).execute(db);
       return rows[0] ?? null;
     },
-    async summarizeWindow(input) {
-      const { rows } = await q.summarizeWindowQuery(input).execute(db);
-      return rows;
+    async findLastContact(input) {
+      const { rows } = await q.findLastContactQuery(input).execute(db);
+      return rows[0] ?? null;
+    },
+    async renewLease(input) {
+      const { rows } = await q.renewFieldSyncLeaseQuery(input).execute(db);
+      return rows.length === 1;
     },
     async completeJob(input) {
-      await q.completeNoteJobQuery(input).execute(db);
+      const { rows } = await q.completeFieldSyncJobQuery(input).execute(db);
+      return rows.length === 1;
     },
     async rescheduleJob(input) {
-      await q.rescheduleNoteJobQuery(input).execute(db);
+      const { rows } = await q.rescheduleFieldSyncJobQuery(input).execute(db);
+      return rows.length === 1;
     },
     async killJob(input) {
-      await q.killNoteJobQuery(input).execute(db);
+      const { rows } = await q.killFieldSyncJobQuery(input).execute(db);
+      return rows.length === 1;
     },
   };
 }

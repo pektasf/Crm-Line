@@ -47,8 +47,8 @@ class FakeDb implements ProcessingStore {
   chats = new Map<string, { id: string; unread: number; lastInboundAt: Date | null }>();
   messages = new Map<string, Record<string, unknown>>();
   mediaObjects = new Map<string, Record<string, unknown> & { id: string }>();
-  /** chat_id → oluşturulan upsert_note iş sayısı (pencere taklidi: chat başına bir açık iş). */
-  noteJobs = new Map<string, number>();
+  /** chat_id → oluşturulan write_fields iş sayısı (chat başına bir bekleyen iş taklidi). */
+  fieldSyncJobs = new Map<string, number>();
   calls: unknown[][] = [];
   failOn: string | null = null;
   markedFailed: string[] = [];
@@ -75,7 +75,7 @@ class FakeDb implements ProcessingStore {
       chats: this.chats,
       messages: this.messages,
       mediaObjects: this.mediaObjects,
-      noteJobs: this.noteJobs,
+      fieldSyncJobs: this.fieldSyncJobs,
     });
     try {
       return await fn(this.tx());
@@ -148,10 +148,10 @@ class FakeDb implements ProcessingStore {
         this.mediaObjects.set(key, { id, ...input });
         return id;
       },
-      ensureNoteJob: async (input) => {
-        this.guard("ensureNoteJob", [input]);
-        if (this.noteJobs.has(input.chatId)) return false;
-        this.noteJobs.set(input.chatId, 1);
+      ensureFieldSyncJob: async (input) => {
+        this.guard("ensureFieldSyncJob", [input]);
+        if (this.fieldSyncJobs.has(input.chatId)) return false;
+        this.fieldSyncJobs.set(input.chatId, 1);
         return true;
       },
       touchChatInbound: async (chatId, sentAt) => {
@@ -469,7 +469,7 @@ describe("processWebhookEvent — medya", () => {
 
     await expect(processWebhookEvent(db, EVENT_1)).rejects.toBeInstanceOf(MediaNotPreparedError);
 
-    expect(db.messages.size + db.contacts.size + db.noteJobs.size).toBe(0);
+    expect(db.messages.size + db.contacts.size + db.fieldSyncJobs.size).toBe(0);
     expect(db.events.get(EVENT_1)?.status).toBe("received");
   });
 
@@ -486,8 +486,8 @@ describe("processWebhookEvent — medya", () => {
   });
 });
 
-describe("processWebhookEvent — Zoho özet not işi", () => {
-  it("yeni mesaj alan sohbet için olay başına bir kez upsert_note işi ister", async () => {
+describe("processWebhookEvent — Zoho alan eşitleme işi", () => {
+  it("yeni mesaj alan sohbet için olay başına bir kez write_fields işi ister", async () => {
     db.addEvent(
       EVENT_1,
       fakeInboundPayload([fakeMessage({ id: "wamid.1" }), fakeMessage({ id: "wamid.2" })]),
@@ -495,11 +495,11 @@ describe("processWebhookEvent — Zoho özet not işi", () => {
 
     await processWebhookEvent(db, EVENT_1);
 
-    const calls = db.calls.filter((c) => c[0] === "ensureNoteJob");
+    const calls = db.calls.filter((c) => c[0] === "ensureFieldSyncJob");
     expect(calls).toEqual([
-      ["ensureNoteJob", { organizationId: ORG_ID, chatId: db.chatList()[0]!.id }],
+      ["ensureFieldSyncJob", { organizationId: ORG_ID, chatId: db.chatList()[0]!.id }],
     ]);
-    expect(db.noteJobs.size).toBe(1);
+    expect(db.fieldSyncJobs.size).toBe(1);
   });
 
   it("yalnızca tekrar (duplicate) mesaj içeren olay iş istemez", async () => {
@@ -511,14 +511,16 @@ describe("processWebhookEvent — Zoho özet not işi", () => {
 
     await processWebhookEvent(db, EVENT_2);
 
-    expect(db.calls.map((c) => c[0])).not.toContain("ensureNoteJob");
+    expect(db.calls.map((c) => c[0])).not.toContain("ensureFieldSyncJob");
   });
 
   it("iş oluşturma hatası transaction'ı geri alır", async () => {
     db.addEvent(EVENT_1, fakeInboundPayload([fakeMessage({ id: "wamid.1" })]));
-    db.failOn = "ensureNoteJob";
+    db.failOn = "ensureFieldSyncJob";
 
-    await expect(processWebhookEvent(db, EVENT_1)).rejects.toThrow("fake ensureNoteJob failure");
+    await expect(processWebhookEvent(db, EVENT_1)).rejects.toThrow(
+      "fake ensureFieldSyncJob failure",
+    );
     expect(db.messages.size).toBe(0);
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { readMediaConfig, readWorkerConfig, readZohoNoteConfig } from "./config.js";
+import { readMediaConfig, readWorkerConfig, readZohoFieldSyncConfig } from "./config.js";
 
 // Yalnızca sahte değerler.
 const BASE = {
@@ -139,11 +139,15 @@ describe("readMediaConfig", () => {
 const ZOHO_ENV = {
   ZOHO_API_BASE: "https://zoho.example.test/crm/vX",
   ZOHO_ACCESS_TOKEN: "sahte-zoho-token",
+  ZOHO_FIELD_LAST_CONTACT_AT: "Ornek_Zaman",
+  ZOHO_FIELD_LAST_CONTACT_DIRECTION: "Ornek_Yon",
+  ZOHO_DIRECTION_IN_VALUE: "Gelen",
+  ZOHO_DIRECTION_OUT_VALUE: "Giden",
 };
 
-describe("readZohoNoteConfig", () => {
+describe("readZohoFieldSyncConfig", () => {
   it("varsayılanlarla geçerli ayarı döner", () => {
-    expect(readZohoNoteConfig(ZOHO_ENV)).toEqual({
+    expect(readZohoFieldSyncConfig(ZOHO_ENV)).toEqual({
       apiBase: "https://zoho.example.test/crm/vX",
       accessToken: "sahte-zoho-token",
       pollIntervalMs: 60_000,
@@ -152,15 +156,22 @@ describe("readZohoNoteConfig", () => {
       backoffBaseMs: 60_000,
       backoffMaxMs: 3_600_000,
       leaseSeconds: 600,
+      requestTimeoutMs: 30_000,
       noTargetRetryMs: 1_800_000,
+      fields: {
+        lastContactAt: "Ornek_Zaman",
+        lastContactDirection: "Ornek_Yon",
+        directionIn: "Gelen",
+        directionOut: "Giden",
+      },
     });
   });
 
   it("sayısal ayarları okur ve doğrular", () => {
-    expect(readZohoNoteConfig({ ...ZOHO_ENV, ZOHO_MAX_ATTEMPTS: "3" })).toMatchObject({
+    expect(readZohoFieldSyncConfig({ ...ZOHO_ENV, ZOHO_MAX_ATTEMPTS: "3" })).toMatchObject({
       maxAttempts: 3,
     });
-    expect(() => readZohoNoteConfig({ ...ZOHO_ENV, ZOHO_BATCH_SIZE: "0" })).toThrow(
+    expect(() => readZohoFieldSyncConfig({ ...ZOHO_ENV, ZOHO_BATCH_SIZE: "0" })).toThrow(
       "ZOHO_BATCH_SIZE",
     );
   });
@@ -168,11 +179,38 @@ describe("readZohoNoteConfig", () => {
   it.each(Object.keys(ZOHO_ENV))("%s yoksa hata verir", (key) => {
     const without: Record<string, string> = { ...ZOHO_ENV };
     delete without[key];
-    expect(() => readZohoNoteConfig(without)).toThrow(key);
+    expect(() => readZohoFieldSyncConfig(without)).toThrow(key);
+  });
+
+  it.each([
+    ["ZOHO_FIELD_LAST_CONTACT_AT", "1gecersiz"],
+    ["ZOHO_FIELD_LAST_CONTACT_AT", "alan adi; drop"],
+    ["ZOHO_FIELD_LAST_CONTACT_DIRECTION", "Ornek_Zaman"], // iki alan aynı olamaz
+    ["ZOHO_DIRECTION_OUT_VALUE", "Gelen"], // iki yön değeri aynı olamaz
+    ["ZOHO_DIRECTION_IN_VALUE", "a" + String.fromCharCode(10) + "b"],
+  ])("geçersiz alan eşlemesi (%s=%j) reddedilir", (key, value) => {
+    expect(() => readZohoFieldSyncConfig({ ...ZOHO_ENV, [key]: value })).toThrow("ZOHO_");
+  });
+
+  it("lease süresi istek zaman aşımının en az 4 katı değilse reddedilir (çitleme güvenliği)", () => {
+    expect(() =>
+      readZohoFieldSyncConfig({
+        ...ZOHO_ENV,
+        ZOHO_LEASE_SECONDS: "60",
+        ZOHO_REQUEST_TIMEOUT_MS: "30000",
+      }),
+    ).toThrow("ZOHO_LEASE_SECONDS");
+    expect(
+      readZohoFieldSyncConfig({
+        ...ZOHO_ENV,
+        ZOHO_LEASE_SECONDS: "120",
+        ZOHO_REQUEST_TIMEOUT_MS: "30000",
+      }),
+    ).toMatchObject({ leaseSeconds: 120, requestTimeoutMs: 30_000 });
   });
 
   it("Zoho API tabanı https değilse reddedilir", () => {
-    expect(() => readZohoNoteConfig({ ...ZOHO_ENV, ZOHO_API_BASE: "http://x.test" })).toThrow(
+    expect(() => readZohoFieldSyncConfig({ ...ZOHO_ENV, ZOHO_API_BASE: "http://x.test" })).toThrow(
       "ZOHO_API_BASE",
     );
   });

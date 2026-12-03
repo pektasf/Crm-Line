@@ -2,7 +2,7 @@ import { Queue, Worker } from "bullmq";
 import { Kysely, PostgresDialect } from "kysely";
 import pg from "pg";
 
-import { readMediaConfig, readWorkerConfig, readZohoNoteConfig } from "./config.js";
+import { readMediaConfig, readWorkerConfig, readZohoFieldSyncConfig } from "./config.js";
 import {
   createEventQueue,
   handleMetaEventJob,
@@ -14,10 +14,10 @@ import { createMetaMediaClient } from "./meta-media-client.js";
 import { startPeriodic } from "./periodic.js";
 import { processWebhookEvent } from "./process-event.js";
 import { createS3Client, createS3Storage } from "./s3-storage.js";
-import { createNoteJobStore, createWorkerStore } from "./store.js";
+import { createFieldSyncJobStore, createWorkerStore } from "./store.js";
 import { startSweeper } from "./sweeper.js";
-import { createZohoNotesApi } from "./zoho-client.js";
-import { runNoteJobs } from "./zoho-note.js";
+import { createZohoRecordsApi } from "./zoho-client.js";
+import { runFieldSyncJobs } from "./zoho-field-sync.js";
 
 /**
  * Yalnızca kimlik, durum ve sayılar loglanır. Hata mesajı loglanmaz:
@@ -36,7 +36,7 @@ function errorFields(error: unknown): Record<string, unknown> {
 
 const config = readWorkerConfig();
 const mediaConfig = readMediaConfig();
-const zohoConfig = readZohoNoteConfig();
+const zohoConfig = readZohoFieldSyncConfig();
 
 const db = new Kysely<unknown>({
   dialect: new PostgresDialect({
@@ -102,33 +102,36 @@ const sweeper = startSweeper({
   onError: (error) => log("error", "Süpürücü turu başarısız.", errorFields(error)),
 });
 
-const zoho = createZohoNotesApi({
+const zoho = createZohoRecordsApi({
   apiBase: zohoConfig.apiBase,
   getAccessToken: async () => zohoConfig.accessToken,
+  timeoutMs: zohoConfig.requestTimeoutMs,
 });
-const noteJobs = startPeriodic(
+const fieldSyncJobs = startPeriodic(
   () =>
-    runNoteJobs({
-      store: createNoteJobStore(db),
+    runFieldSyncJobs({
+      store: createFieldSyncJobStore(db),
       zoho,
+      mapping: zohoConfig.fields,
       now: () => new Date(),
       batchSize: zohoConfig.batchSize,
       leaseSeconds: zohoConfig.leaseSeconds,
       maxAttempts: zohoConfig.maxAttempts,
       backoff: { baseMs: zohoConfig.backoffBaseMs, maxMs: zohoConfig.backoffMaxMs },
       noTargetRetryMs: zohoConfig.noTargetRetryMs,
+      heartbeatIntervalMs: Math.max(1000, Math.floor((zohoConfig.leaseSeconds * 1000) / 3)),
     }),
   {
     intervalMs: zohoConfig.pollIntervalMs,
     onResult: (result) => {
-      if (result.claimed > 0) log("info", "Zoho not turu.", { ...result });
+      if (result.claimed > 0) log("info", "Zoho alan eşitleme turu.", { ...result });
     },
-    onError: (error) => log("error", "Zoho not turu başarısız.", errorFields(error)),
+    onError: (error) => log("error", "Zoho alan eşitleme turu başarısız.", errorFields(error)),
   },
 );
 
 async function shutdown(): Promise<void> {
-  await noteJobs.stop();
+  await fieldSyncJobs.stop();
   await sweeper.stop();
   await worker.close();
   await bullQueue.close();

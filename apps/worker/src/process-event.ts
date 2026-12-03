@@ -62,10 +62,10 @@ export interface ProcessingTx {
   /** (organization_id, storage_key) ile bulur, yoksa ekler; kimliği döner. */
   findOrInsertMediaObject(input: MediaObjectRow): Promise<string>;
   /**
-   * Sohbetin 30 dk özet penceresi (K5) açık değilse upsert_note işi açar.
-   * Yeni iş açıldıysa true.
+   * Sohbette bekleyen write_fields işi yoksa açar (K5 revizyonu). Yeni iş
+   * açıldıysa true.
    */
-  ensureNoteJob(input: { organizationId: string; chatId: string }): Promise<boolean>;
+  ensureFieldSyncJob(input: { organizationId: string; chatId: string }): Promise<boolean>;
   touchChatInbound(chatId: string, sentAt: Date): Promise<void>;
   finishEvent(input: {
     id: string;
@@ -211,7 +211,7 @@ export async function processWebhookEvent(
     }
 
     for (const [chatId, organizationId] of chatsWithNew) {
-      await tx.ensureNoteJob({ organizationId, chatId });
+      await tx.ensureFieldSyncJob({ organizationId, chatId });
     }
 
     // webhook_events tek kanal taşır; olay birden çok kanala dokunduysa boş kalır.
