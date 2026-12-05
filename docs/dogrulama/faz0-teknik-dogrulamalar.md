@@ -71,7 +71,16 @@ Kaynaklar 2026-12-04 tarihinde okundu; okunan sayfalarda "son güncelleme" tarih
 - **[DOĞRULANACAK]** Hız sınırı: `api-limits` sayfası eşzamanlılık aşımında `TOO_MANY_REQUESTS` hatasını anar; HTTP durum kodu ve `Retry-After` **sayfada yok**. Kod hem HTTP 429'u hem `TOO_MANY_REQUESTS` satır kodunu hız sınırı sayar. Kredi: insert/update/upsert için 10 kayıt başına 1 kredi, 24 saatlik kayan pencere; eşzamanlılık planına göre 5–25 (Free…Ultimate).
 - **[DOĞRULANACAK]** `trigger` parametresi (workflow tetikleme) güncelleme sayfasında tanımlı değil; yalnızca `apply_feature_execution` (`layout_rules`, `criteria_validation_rule`) ve `skip_feature_execution` (`cadences`) var. Cadence yapılandırılmışsa varsayılan olarak çalışır. Güncelleme kayıtlarının varsayılan olarak onay sürecine girmesi de yazılmış → tenant ayarına bağlı. Kod `trigger` göndermez.
 - **[ONAYLANDI]** Eşzamanlılık/kilit: ETag veya sürüm alanı **sayfada yok**. Yalnızca isteğe bağlı `If-Unmodified-Since` başlığı ve `ALREADY_MODIFIED` (412), `RECORD_LOCKED`/`NOT_APPROVED` (400) hataları var. Bu yüzden Zoho tarafında sürümlü yazma yapılamaz (ADR-005 "Kalan risk").
-- **Okunamadı:** token alma/yenileme sayfası (404) — OAuth refresh ayrı görevdir.
+- **Okunamadı (2026-12-04):** token alma/yenileme sayfası (404). Sonradan okundu, bkz. §7.1.
+
+### 7.1 Zoho OAuth refresh (okundu 2026-12-05)
+
+Kaynaklar: `zoho.com/crm/developer/docs/api/v8/access-refresh.html`, `.../v8/token-validity.html`, `.../api/refresh.html`, `zoho.com/accounts/protocol/oauth/web-apps/access-token-expiry.html`.
+- **[ONAYLANDI]** `POST {accounts}/oauth/v2/token`; parametreler `client_id`, `client_secret`, `grant_type=refresh_token`, `refresh_token`; sorgu dizesi, form gövdesi veya Basic başlığı kabul (kod form gövdesi kullanır). Yanıt: `access_token`, `expires_in` (3600 sn), `api_domain`, `token_type`.
+- **[ONAYLANDI]** Sınırlar: refresh token'dan 10 dakikada en çok 10 access token, 15 aktif access token, kullanıcı başına 20 refresh token; refresh token süresiz (iptal edilene dek).
+- **[ONAYLANDI]** Hesaplar adresleri: .com, .eu, .in, .com.au, .jp, .com.cn, .sa, zohocloud.ca. Veri merkezine özgü; yanlış adres `invalid_client`.
+- **[DOĞRULANACAK]** Hata gövdesi biçimi ve HTTP durum kodları (yalnızca hata adları: `invalid_client`, `invalid_client_secret`, `invalid_code`); yenilemede yeni `refresh_token` dönüp dönmediği; Türkiye (`accounts.zoho.com.tr`) adresi sayfada yok.
+- **Canlı kanıt (2026-12-05, insan onaylı):** EU veri merkezinde grant kodu refresh token'a çevrildi; refresh ile alınan token ile Leads kaydına PUT `SUCCESS` döndü. Hesap: süresi dolmuş free edition, sahte Lead (sandbox değil).
 
 ## 8. Meta WhatsApp Cloud API — Gelen medya indirme
 Kaynaklar 2026-12-04 tarihinde okundu; iki sayfada da "son güncelleme" tarihi görünmüyor. Kod: `apps/worker/src/meta-media-client.ts`, `media.ts`. Karar: ADR-005.
@@ -85,3 +94,12 @@ Kaynaklar: [Media](https://developers.facebook.com/docs/whatsapp/cloud-api/refer
 - **[DOĞRULANACAK]** **Yönlendirme (3xx):** iki sayfada da yönlendirmeden söz edilmiyor. Kod `redirect: "manual"` ile 3xx'i `redirect_blocked` sayar; sandbox'ta yönlendirme görülürse karar yeniden verilir.
 - **[ONAYLANDI]** Gelen medya sınırı: Cloud API'de en fazla **100 MB**; daha büyükte webhook hata kodu 131052 (131053: MIME uyumsuz). Varsayılan `MEDIA_MAX_BYTES` = 104.857.600 (100 MiB) buna yakındır; Meta "MB"nin 10^6 mı 2^20 mı olduğunu belirtmiyor, 100 MiB üst sınır olarak bırakıldı. Tür sınırları: görsel 5 MB, ses/video 16 MB, belge 100 MB, sticker 100 KB (statik) / 500 KB (animasyonlu).
 - **Okunmadı:** yanıt gövdesindeki alanların tam tipleri ve `file_size` biriminin ayrıntısı (kod `file_size`'a güvenmez).
+
+### 8.1 Gerçek test numarasıyla doğrulama (2026-12-05)
+
+Meta test numarası, Graph API v25.0, gelen resim (sahte içerik):
+- `GET /{media-id}` yanıt alanları: `id, messaging_product, url, mime_type, sha256, file_size`.
+- İndirme host'u: **`lookaside.fbsbx.com`** (https, 443). `META_MEDIA_DOWNLOAD_HOSTS` buna ayarlandı.
+- İndirme `Authorization: Bearer` ile doğrudan **200** döndü; **yönlendirme (3xx) yok**. `content-type`/`content-length` meta veriyle uyumlu.
+- Tek örnek; başka medya türleri (belge, ses, video) ve host çeşitliliği ayrıca gözlenmedi. Kod yönlendirmeyi zaten engeller (`redirect_blocked`), bu yüzden sonradan yönlendirme çıkarsa dağıtım değil medya düşer.
+- WABA–uygulama aboneliği (`POST /{waba-id}/subscribed_apps`) olmadan Meta mesaj olayını uygulamanın webhook'una göndermedi; webhook doğrulaması (GET) yine de geçti. Abonelik sonrası olaylar geldi.

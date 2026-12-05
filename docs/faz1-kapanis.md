@@ -9,11 +9,11 @@ Açık iş listesi: `docs/takip.md`.
 | İş | Durum |
 |---|---|
 | Webhook → outbox → BullMQ → worker | Kod var, birim testli |
-| Medya: Meta → S3/MinIO → `media_objects` | Kod var; host listesi **[DOĞRULANACAK]** (dogrulama §8) |
-| Zoho K5: iki alan `write_fields` (Leads/Contacts) | Kod var; alan adları/değerleri tenant metadata'sından **[AÇIK]** |
-| Lease çitleme (0003), `upsert_note` geçişi (0004) | Migration + testler yazıldı, **uygulanmadı** |
-| Zoho OAuth yenileme | **[AÇIK]**, ayrı görev; statik token |
-| Gerçek numara / sandbox uçtan uca | Yapılmadı |
+| Medya: Meta → S3/MinIO → `media_objects` | Kod var; host `lookaside.fbsbx.com` **doğrulandı**, yönlendirme yok (dogrulama §8.1, 2026-12-05); gerçek MinIO/SSE ve belge/ses/video yok |
+| Zoho K5: iki alan `write_fields` (Leads/Contacts) | Kod var; **Leads'te canlı doğrulandı** (Skype_ID, Industry Gelen/Giden); metadata (`GET /settings/fields`) ve Contacts **[AÇIK]** |
+| Lease çitleme (0003), `upsert_note` geçişi (0004) | Yerel boş PostgreSQL'de uygulandı (2026-12-05); gerçek/pilot DB'ye **uygulanmadı** |
+| Zoho OAuth yenileme | Kod var ve gerçek Zoho'da çalıştı (2026-12-05); kalıcı hata politikası **[AÇIK]** (takip T-17) |
+| Gerçek numara uçtan uca | Yapıldı (2026-12-05): Meta test numarası → webhook → DB → worker → Zoho Leads (sandbox değil: süresi dolmuş free org, sahte Lead). 30 dk gerçek bekleme ve Contacts yok |
 
 ## 2. Migration doğrulama prosedürü (insan çalıştırır; canlı DB yok)
 Ön koşul: atılabilir, boş, yerel PostgreSQL (≥ 13; `docker compose up -d postgres` ya da yerel kurulum). Her adımda `psql -v ON_ERROR_STOP=1`.
@@ -67,9 +67,9 @@ Meta sandbox/test numarasıyla (canlı hesap değil): (a) gerçek `GET /{media-i
 ## 6. G1 sonrası (Faz 2'ye geçmeden)
 OAuth yenileme görevi; gerçek iki oturumlu eşzamanlı claim entegrasyon testi (PostgreSQL kurulu ortam); medya akışla yükleme (bellek).
 
-## 7. Hatırlatıcılar (sandbox yokken ertelenenler)
-- [ ] **Sandbox doğrulaması** (§4): Meta CDN host'u ve yönlendirme, Zoho alan `api_name`/picklist. Sandbox hazır olunca yapılacak; o zamana dek `META_MEDIA_DOWNLOAD_HOSTS` ve `ZOHO_FIELD_*` sahte değerlerdir, dağıtım bloklanır.
-- [ ] **Zoho OAuth yenileme**: şu an `ZOHO_ACCESS_TOKEN` elle verilir (~1 saat geçerli). Refresh token ile token alan, tek seferde tek yenileme yapan, 401'de bir kez yenileyip tekrar deneyen, token loglamayan sağlayıcı. Zoho token uç noktası/refresh ömrü/veri merkezi resmî kaynaktan doğrulanacak (tahmin yok). Sandbox kanıtından önce yapılmalı.
+## 7. Hatırlatıcılar (2026-12-05: bir kısmı tamamlandı)
+- [~] **Sandbox doğrulaması** (§4; Meta host ve Leads yazımı yapıldı, metadata ve Contacts kaldı): Meta CDN host'u ve yönlendirme, Zoho alan `api_name`/picklist. Sandbox hazır olunca yapılacak; o zamana dek `META_MEDIA_DOWNLOAD_HOSTS` ve `ZOHO_FIELD_*` sahte değerlerdir, dağıtım bloklanır.
+- [x] **Zoho OAuth yenileme** (kod ve canlı doğrulama 2026-12-05; politika T-17): şu an `ZOHO_ACCESS_TOKEN` elle verilir (~1 saat geçerli). Refresh token ile token alan, tek seferde tek yenileme yapan, 401'de bir kez yenileyip tekrar deneyen, token loglamayan sağlayıcı. Zoho token uç noktası/refresh ömrü/veri merkezi resmî kaynaktan doğrulanacak (tahmin yok). Sandbox kanıtından önce yapılmalı.
 - [ ] Son Codex incelemesi (sandbox sonuçları kodu değiştirdikten sonra, tek seferde): `sql.ts` ile `0003_zoho_lease_fencing.constraints.sql` kopya sorgularının senkronu, smoke kapsamı.
 - [ ] PR açılışı (§5 kriterleriyle).
 
