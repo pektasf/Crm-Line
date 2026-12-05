@@ -116,6 +116,28 @@ describe("readMediaConfig", () => {
     ).toThrow("META_GRAPH_API_BASE");
   });
 
+  it.each([
+    "*.com",
+    "*.co.uk",
+    "10.0.0.5",
+    "169.254.169.254",
+    "192.168.1.10",
+    "1.2.3.4,cdn.example.test",
+  ])("K3: IP veya genel son ek jokeri (%s) indirme host'u olamaz", (value) => {
+    expect(() => readMediaConfig({ ...MEDIA_ENV, META_MEDIA_DOWNLOAD_HOSTS: value })).toThrow(
+      "META_MEDIA_DOWNLOAD_HOSTS",
+    );
+  });
+
+  it("K3: yerel stub için 127.0.0.1 ve *.alan.adi jokeri kabul edilir", () => {
+    expect(
+      readMediaConfig({
+        ...MEDIA_ENV,
+        META_MEDIA_DOWNLOAD_HOSTS: "127.0.0.1,*.fbsbx.com,lookaside.fbsbx.com",
+      }).metaDownloadHosts,
+    ).toEqual(["127.0.0.1", "*.fbsbx.com", "lookaside.fbsbx.com"]);
+  });
+
   it.each(["https://cdn.example.test", "cdn.example.test/yol", "*", "localhost", " , "])(
     "geçersiz indirme host listesi (%s) reddedilir",
     (value) => {
@@ -137,7 +159,7 @@ describe("readMediaConfig", () => {
 });
 
 const ZOHO_ENV = {
-  ZOHO_API_BASE: "https://zoho.example.test/crm/vX",
+  ZOHO_API_BASE: "https://www.zohoapis.eu/crm/v8",
   ZOHO_ACCESS_TOKEN: "sahte-zoho-token",
   ZOHO_FIELD_LAST_CONTACT_AT: "Ornek_Zaman",
   ZOHO_FIELD_LAST_CONTACT_DIRECTION: "Ornek_Yon",
@@ -148,7 +170,7 @@ const ZOHO_ENV = {
 describe("readZohoFieldSyncConfig", () => {
   it("varsayılanlarla geçerli ayarı döner", () => {
     expect(readZohoFieldSyncConfig(ZOHO_ENV)).toEqual({
-      apiBase: "https://zoho.example.test/crm/vX",
+      apiBase: "https://www.zohoapis.eu/crm/v8",
       auth: { kind: "static", accessToken: "sahte-zoho-token" },
       pollIntervalMs: 60_000,
       batchSize: 20,
@@ -210,6 +232,72 @@ describe("readZohoFieldSyncConfig", () => {
         ZOHO_REQUEST_TIMEOUT_MS: "30000",
       }),
     ).toMatchObject({ leaseSeconds: 120, requestTimeoutMs: 30_000 });
+  });
+
+  describe("K3: ZOHO_API_BASE host allowlist", () => {
+    it.each([
+      "https://www.zohoapis.com/crm/v8",
+      "https://www.zohoapis.eu/crm/v8",
+      "https://www.zohoapis.in/crm/v8",
+      "https://www.zohoapis.com.au/crm/v8",
+      "https://www.zohoapis.jp/crm/v8",
+      "https://www.zohoapis.com.cn/crm/v8",
+      "https://sandbox.zohoapis.eu/crm/v8",
+      "https://developer.zohoapis.com/crm/v8",
+    ])("belgelenmiş API adresi (%s) kabul edilir", (value) => {
+      expect(readZohoFieldSyncConfig({ ...ZOHO_ENV, ZOHO_API_BASE: value }).apiBase).toBe(value);
+    });
+
+    it.each([
+      "https://evil.example/crm/v8",
+      "https://www.zohoapis.eu.evil.example/crm/v8",
+      "https://zohoapis.eu.evil.example/crm/v8",
+      "https://www.zohoapis.evil/crm/v8",
+      "https://api.zohoapis.eu/crm/v8",
+    ])("izinsiz API adresi (%s) reddedilir (access token oraya gider)", (value) => {
+      expect(() => readZohoFieldSyncConfig({ ...ZOHO_ENV, ZOHO_API_BASE: value })).toThrow(
+        "ZOHO_API_BASE",
+      );
+    });
+
+    it("ZOHO_API_ALLOWED_HOSTS ile belgelenmemiş host açıkça eklenebilir", () => {
+      const env = { ...ZOHO_ENV, ZOHO_API_BASE: "https://www.zohoapis.example-dc.test/crm/v8" };
+      expect(() => readZohoFieldSyncConfig(env)).toThrow("ZOHO_API_BASE");
+      expect(
+        readZohoFieldSyncConfig({ ...env, ZOHO_API_ALLOWED_HOSTS: "www.zohoapis.example-dc.test" })
+          .apiBase,
+      ).toBe("https://www.zohoapis.example-dc.test/crm/v8");
+    });
+  });
+
+  describe("K3: statik token production'da kapalı", () => {
+    it("NODE_ENV=production iken ZOHO_ACCESS_TOKEN reddedilir", () => {
+      expect(() => readZohoFieldSyncConfig({ ...ZOHO_ENV, NODE_ENV: "production" })).toThrow(
+        "ZOHO_ACCESS_TOKEN",
+      );
+    });
+
+    it("NODE_ENV=production iken OAuth kipi çalışır", () => {
+      const { ZOHO_ACCESS_TOKEN: _t, ...rest } = ZOHO_ENV;
+      void _t;
+      expect(
+        readZohoFieldSyncConfig({
+          ...rest,
+          NODE_ENV: "production",
+          ZOHO_ACCOUNTS_BASE: "https://accounts.zoho.eu",
+          ZOHO_CLIENT_ID: "sahte-id",
+          ZOHO_CLIENT_SECRET: "sahte-sir",
+          ZOHO_REFRESH_TOKEN: "sahte-yenileme",
+        }).auth,
+      ).toMatchObject({ kind: "oauth" });
+    });
+
+    it("geliştirmede (NODE_ENV yok/development) statik token çalışır", () => {
+      expect(readZohoFieldSyncConfig({ ...ZOHO_ENV, NODE_ENV: "development" }).auth).toEqual({
+        kind: "static",
+        accessToken: "sahte-zoho-token",
+      });
+    });
   });
 
   it("Zoho API tabanı https değilse reddedilir", () => {
@@ -307,9 +395,9 @@ describe("readZohoFieldSyncConfig", () => {
     });
 
     it.each([
-      String.raw`https://evil.example\@zoho.example.test/crm/vX`,
-      "https://zoho.example.test/crm/vX?x=1",
-      "https://zoho.example.test/crm/vX#frag",
+      String.raw`https://evil.example\@www.zohoapis.eu/crm/vX`,
+      "https://www.zohoapis.eu/crm/v8?x=1",
+      "https://www.zohoapis.eu/crm/v8#frag",
     ])("ZOHO_API_BASE ters eğik çizgi/sorgu/fragment içeriyorsa (%s) reddedilir", (value) => {
       expect(() => readZohoFieldSyncConfig({ ...ZOHO_ENV, ZOHO_API_BASE: value })).toThrow(
         "ZOHO_API_BASE",
@@ -325,12 +413,12 @@ describe("readZohoFieldSyncConfig", () => {
 
     it("ZOHO_API_BASE sondaki eğik çizgiyi atar ve ayrıştırılmış biçimi (origin+yol) döner", () => {
       expect(
-        readZohoFieldSyncConfig({ ...ZOHO_ENV, ZOHO_API_BASE: "https://ZOHO.example.test/crm/v8/" })
+        readZohoFieldSyncConfig({ ...ZOHO_ENV, ZOHO_API_BASE: "https://WWW.zohoapis.eu/crm/v8/" })
           .apiBase,
-      ).toBe("https://zoho.example.test/crm/v8");
+      ).toBe("https://www.zohoapis.eu/crm/v8");
     });
 
-    it.each(["https://user:pw@zoho.example.test/crm/vX", "https://zoho.example.test:8443/crm/vX"])(
+    it.each(["https://user:pw@www.zohoapis.eu/crm/vX", "https://www.zohoapis.eu:8443/crm/vX"])(
       "ZOHO_API_BASE userinfo/port içeriyorsa (%s) reddedilir",
       (value) => {
         expect(() => readZohoFieldSyncConfig({ ...ZOHO_ENV, ZOHO_API_BASE: value })).toThrow(

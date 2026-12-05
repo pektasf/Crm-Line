@@ -73,7 +73,9 @@ function fakeZoho() {
 let store: ReturnType<typeof fakeStore>;
 let zoho: ReturnType<typeof fakeZoho>;
 
-function run(overrides: { maxAttempts?: number } = {}) {
+function run(
+  overrides: { maxAttempts?: number; backoff?: { baseMs: number; maxMs: number } } = {},
+) {
   return runFieldSyncJobs({
     store,
     zoho,
@@ -82,7 +84,7 @@ function run(overrides: { maxAttempts?: number } = {}) {
     batchSize: 10,
     leaseSeconds: 600,
     maxAttempts: overrides.maxAttempts ?? 5,
-    backoff: BACKOFF,
+    backoff: overrides.backoff ?? BACKOFF,
     noTargetRetryMs: 1_800_000,
     heartbeatIntervalMs: 200_000,
   });
@@ -318,7 +320,8 @@ describe("runFieldSyncJobs", () => {
         id: JOB_1,
         leaseVersion: 1,
         attempts: 7,
-        nextAttemptAt: new Date(NOW.getTime() + 60_000),
+        // İş 31 dk yaşında: yaş/10 = 186 sn (taban 60 sn, tavan backoff.maxMs).
+        nextAttemptAt: new Date(NOW.getTime() + 186_000),
         lastError: code,
       });
     },
@@ -334,6 +337,33 @@ describe("runFieldSyncJobs", () => {
     for (const [arg] of store.rescheduleJob.mock.calls) {
       expect(arg).toMatchObject({ attempts: 0 });
     }
+  });
+
+  it("K3: OAuth bekleme süresi iş yaşıyla artar ve backoff.maxMs'te durur (sabit dakikada bir yoklama yok)", async () => {
+    const old = job({ attempts: 0, createdAt: new Date(NOW.getTime() - 48 * 3_600_000) });
+    store.claimDueJobs.mockResolvedValue([old]);
+    zoho.updateFields.mockRejectedValue(new ZohoTransientError("oauth_invalid_code"));
+
+    await run({ backoff: { baseMs: 60_000, maxMs: 1_800_000 } });
+
+    expect(store.rescheduleJob).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        attempts: 0,
+        nextAttemptAt: new Date(NOW.getTime() + 1_800_000),
+      }),
+    );
+  });
+
+  it("K3: yaştan hesaplanan bekleme tabandan (backoff.baseMs) küçükse taban uygulanır", async () => {
+    // İş 31 dk yaşında (vadesi geldi): yaş/10 = 186 sn < taban 10 dk.
+    store.claimDueJobs.mockResolvedValue([job()]);
+    zoho.updateFields.mockRejectedValue(new ZohoTransientError("oauth_network"));
+
+    await run({ backoff: { baseMs: 600_000, maxMs: 3_600_000 } });
+
+    expect(store.rescheduleJob).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ nextAttemptAt: new Date(NOW.getTime() + 600_000) }),
+    );
   });
 
   it("Zoho API'den gelen geçici hata (oauth_ ile başlamayan) hâlâ hak tüketir", async () => {

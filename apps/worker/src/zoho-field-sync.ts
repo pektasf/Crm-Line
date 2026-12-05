@@ -114,6 +114,16 @@ export interface BackoffOptions {
   maxMs: number;
 }
 
+/**
+ * OAuth hatasında bekleme: iş yaşının onda biri, [baseMs, maxMs] aralığında.
+ * Deneme sayısı artmadığı için (T-17) üstel artış yaşla sağlanır; uzun süren
+ * kesintide Zoho hesaplar sunucusu her dakika yoklanmaz.
+ */
+export function authRetryDelayMs(now: Date, createdAt: Date, options: BackoffOptions): number {
+  const age = Math.max(0, now.getTime() - createdAt.getTime());
+  return Math.min(options.maxMs, Math.max(options.baseMs, Math.floor(age / 10)));
+}
+
 /** attempts: bu hatayla birlikte yapılmış deneme sayısı (>= 1). */
 export function backoffDelayMs(attempts: number, options: BackoffOptions): number {
   const exponent = Math.min(Math.max(attempts - 1, 0), 30);
@@ -419,7 +429,9 @@ async function processJob(
           id: job.id,
           leaseVersion: job.leaseVersion,
           attempts: job.attempts,
-          nextAttemptAt: new Date(now.getTime() + deps.backoff.baseMs),
+          nextAttemptAt: new Date(
+            now.getTime() + authRetryDelayMs(now, job.createdAt, deps.backoff),
+          ),
           lastError,
         }),
       );

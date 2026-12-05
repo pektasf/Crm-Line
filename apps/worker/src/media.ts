@@ -51,6 +51,12 @@ export function mediaStorageKey(phoneNumberId: string, mediaId: string): string 
  * URL bu arada geçersizleşirse bir kez yeni URL çekilir. Kalıcı hata
  * `unavailable` döner; geçici hatalar yükselir (BullMQ yeniden dener).
  */
+/** Meta'dan gelen MIME güvenilmez: yalnızca `tip/alt-tip` (parametresiz, kontrol karakteri yok). */
+const MIME_PATTERN = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$/i;
+function safeMimeType(value: string | null): string | null {
+  return value !== null && MIME_PATTERN.test(value) ? value : null;
+}
+
 export async function transferMedia(
   deps: { meta: MetaMediaClient; storage: ObjectStorage },
   ref: MediaRef,
@@ -63,16 +69,17 @@ export async function transferMedia(
     throw error;
   }
 
+  const mimeType = safeMimeType(fetched.mimeType);
   const storageKey = mediaStorageKey(ref.phoneNumberId, ref.mediaId);
   await deps.storage.putObject({
     key: storageKey,
     body: fetched.bytes,
-    contentType: fetched.mimeType ?? "application/octet-stream",
+    contentType: mimeType ?? "application/octet-stream",
   });
   return {
     kind: "stored",
     storageKey,
-    mimeType: fetched.mimeType,
+    mimeType,
     sizeBytes: fetched.bytes.byteLength,
     sha256: createHash("sha256").update(fetched.bytes).digest("hex"),
     encrypted: deps.storage.encrypted,

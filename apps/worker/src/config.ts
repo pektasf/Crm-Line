@@ -65,7 +65,26 @@ function parseOrigin(value: string): URL | null {
   return url;
 }
 
-/** Zoho CRM API tabanı: https, userinfo ve port yok (yol serbest: /crm/v8). */
+/**
+ * Zoho CRM API host'ları (access token Authorization başlığıyla buraya gider).
+ * Doküman örnekleri: www.zohoapis.com, sandbox.zohoapis.{domain}, developer.zohoapis.{domain}
+ * (v8 access-refresh sayfası, okundu 2026-12-05). [DOĞRULANACAK] sa/ca/Türkiye
+ * alan adları; gerekirse ZOHO_API_ALLOWED_HOSTS ile açıkça eklenir.
+ */
+const ZOHO_API_DOMAINS = ["com", "eu", "in", "com.au", "jp", "com.cn", "sa", "ca"];
+const ZOHO_API_HOSTS: readonly string[] = ["www", "sandbox", "developer"].flatMap((prefix) =>
+  ZOHO_API_DOMAINS.map((d) => `${prefix}.zohoapis.${d}`),
+);
+
+/** Virgülle ayrılmış, joker içermeyen tam host adları (isteğe bağlı genişletme listesi). */
+function extraHosts(env: NodeJS.ProcessEnv, key: string): string[] {
+  return (env[key] ?? "")
+    .split(",")
+    .map((h) => h.trim().toLowerCase())
+    .filter((h) => /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(h));
+}
+
+/** Zoho CRM API tabanı: https, izinli host, userinfo yok (yol serbest: /crm/v8). */
 function zohoApiBase(env: NodeJS.ProcessEnv, key: string): string {
   const value = httpsUrl(env, key);
   let url: URL;
@@ -74,8 +93,16 @@ function zohoApiBase(env: NodeJS.ProcessEnv, key: string): string {
   } catch {
     throw new Error(`${key} geçerli bir URL olmalı.`);
   }
-  // Port yalnızca loopback'te serbest (yerel stub/smoke); gerçek Zoho adresinde yok.
+  // Loopback: yerel stub/smoke (token internete çıkmaz); port yalnızca orada serbest.
   const loopback = url.hostname === "127.0.0.1" || url.hostname === "localhost";
+  if (
+    !loopback &&
+    ![...ZOHO_API_HOSTS, ...extraHosts(env, "ZOHO_API_ALLOWED_HOSTS")].includes(url.hostname)
+  ) {
+    throw new Error(
+      `${key} izinli bir Zoho API adresi olmalı (ör. https://www.zohoapis.eu/crm/v8).`,
+    );
+  }
   if (
     url.username ||
     url.password ||
@@ -122,6 +149,32 @@ function zohoAccountsBase(env: NodeJS.ProcessEnv, key: string): string {
   return url.origin;
 }
 
+/** Joker tabanı olamayacak yaygın genel son ekler (tam liste değildir; Public Suffix List kapsam dışı). */
+const PUBLIC_SUFFIXES: ReadonlySet<string> = new Set([
+  "co.uk",
+  "org.uk",
+  "ac.uk",
+  "gov.uk",
+  "com.au",
+  "net.au",
+  "org.au",
+  "co.jp",
+  "or.jp",
+  "com.cn",
+  "net.cn",
+  "org.cn",
+  "com.tr",
+  "org.tr",
+  "net.tr",
+  "co.in",
+  "net.in",
+  "org.in",
+  "co.za",
+  "com.br",
+  "com.mx",
+  "co.nz",
+]);
+
 /** Virgülle ayrılmış host listesi: "host" veya "*.alanadi"; şema/yol/port yok. */
 function hostList(env: NodeJS.ProcessEnv, key: string): string[] {
   const hosts = required(env, key)
@@ -131,6 +184,18 @@ function hostList(env: NodeJS.ProcessEnv, key: string): string[] {
   const valid = /^(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
   if (hosts.length === 0 || !hosts.every((h) => valid.test(h))) {
     throw new Error(`${key} geçerli host listesi olmalı (ör. cdn.example.test,*.example.test).`);
+  }
+  // Token bu host'lara gider: IP adresleri (iç ağ/metadata) ve genel son ek jokerleri (*.com) yok.
+  // İstisna: 127.0.0.1 (yerel stub/smoke).
+  const bad = hosts.some((h) => {
+    if (h === "127.0.0.1") return false;
+    if (/^[0-9.]+$/.test(h)) return true;
+    if (h.startsWith("*."))
+      return h.slice(2).split(".").length < 2 || PUBLIC_SUFFIXES.has(h.slice(2));
+    return false;
+  });
+  if (bad) {
+    throw new Error(`${key} IP adresi veya genel son ek jokeri (ör. *.com) içeremez.`);
   }
   return hosts;
 }
@@ -205,6 +270,11 @@ function zohoAuth(env: NodeJS.ProcessEnv): ZohoAuthConfig {
       clientSecret: required(env, "ZOHO_CLIENT_SECRET"),
       refreshToken: required(env, "ZOHO_REFRESH_TOKEN"),
     };
+  }
+  if (env.NODE_ENV === "production") {
+    throw new Error(
+      "ZOHO_ACCESS_TOKEN production'da kullanılamaz; OAuth değişkenlerini (ZOHO_REFRESH_TOKEN vb.) tanımlayın.",
+    );
   }
   return { kind: "static", accessToken: required(env, "ZOHO_ACCESS_TOKEN") };
 }

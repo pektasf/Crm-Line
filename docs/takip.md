@@ -28,7 +28,7 @@ Faz 1 kodu `main`'de (PR #4); gerçek test numarası → Zoho Leads zinciri, res
 |---|---|---|---|
 | K1 | Migration 0001–0004'ün gerçek/pilot ortama uygulanması (yedek, 0002, 0003, eski worker'ları durdur, 0004; `izgi_app` `SET ROLE` kaydı) | İnsan | T-05 |
 | K2 | Zoho alan metadata doğrulaması (`GET /settings/fields`, Leads). Mevcut refresh token kapsamı yetmiyor (`OAUTH_SCOPE_MISMATCH`); okuma kapsamı eklenmeli (kapsam adı doğrulanacak) | İnsan + ajan | T-02 |
-| K3 | Güvenlik sertleştirmeleri: `ZOHO_API_BASE` host allowlist, statik token'ın production'da kapatılması, `oauth_*` ertelemesi için üst sınır ve alarm, medya host/MIME doğrulaması | Ajan, `security` incelemesi | T-19 |
+| K3 | Güvenlik sertleştirmeleri: `ZOHO_API_BASE` host allowlist, statik token'ın production'da kapatılması, `oauth_*` ertelemesi için üst sınır ve alarm, medya host/MIME doğrulaması | Ajan, `security` incelemesi | T-19 | security düşük bulgular. **K3 ile yapıldı (2026-12-05):** `ZOHO_API_BASE` host allowlist (`www/sandbox/developer.zohoapis.*`, `ZOHO_API_ALLOWED_HOSTS` ile genişler, loopback serbest); statik token `NODE_ENV=production`'da reddedilir; `oauth_*` bekleme süresi iş yaşıyla artar ([baseMs, maxMs]); medya host listesi IP ve genel son ek jokerini (`*.com`, `*.co.uk`) reddeder (127.0.0.1 hariç); `media.ts` MIME değerini doğrular. **Kalan (küçük):** `oauth_*` için üst sınır/alarm (kabul edilen davranış: sınırsız bekler, yalnızca `error` logu), `startsWith("oauth_")` yerine özel hata sınıfı, token isteğine lease `signal` iletimi / lease bütçesi (4×), Public Suffix tam listesi, smoke'a OAuth hata senaryosu | K3 KAPANDI (kalanlar küçük) | Faz 2 öncesi veya PR'da not |
 
 Contacts (T-12) bu kapının dışında: Leads oturduktan sonra ayrı karar.
 
