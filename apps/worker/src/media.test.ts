@@ -132,6 +132,38 @@ describe("transferMedia", () => {
     await expect(transferMedia({ meta, storage }, INPUT)).rejects.toThrow("s3 down");
   });
 
+  it.each([
+    "text/html; charset=utf-8",
+    "image/jpeg\r\nX-Evil: 1",
+    "<script>",
+    "image",
+    "image/",
+    "a".repeat(200) + "/png",
+  ])("K3: geçersiz mime (%j) güvenilmez: octet-stream ile yüklenir, mimeType null", async (bad) => {
+    const meta = fakeMeta();
+    meta.getMediaUrl.mockResolvedValue({ url: "https://cdn.example.test/u", mimeType: bad });
+    const { storage, objects } = fakeStorage(false);
+
+    const result = await transferMedia({ meta, storage }, INPUT);
+
+    expect(result).toMatchObject({ kind: "stored", mimeType: null });
+    expect([...objects.values()][0]?.contentType).toBe("application/octet-stream");
+  });
+
+  it("K3: geçerli mime (image/jpeg) olduğu gibi korunur", async () => {
+    const meta = fakeMeta();
+    meta.getMediaUrl.mockResolvedValue({
+      url: "https://cdn.example.test/u",
+      mimeType: "image/jpeg",
+    });
+    const { storage, objects } = fakeStorage(false);
+
+    const result = await transferMedia({ meta, storage }, INPUT);
+
+    expect(result).toMatchObject({ kind: "stored", mimeType: "image/jpeg" });
+    expect([...objects.values()][0]?.contentType).toBe("image/jpeg");
+  });
+
   it("mime türü yoksa application/octet-stream ile yükler, mimeType null döner", async () => {
     const meta = fakeMeta();
     meta.getMediaUrl.mockResolvedValue({ url: "https://cdn.example.test/u", mimeType: null });
