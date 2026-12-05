@@ -159,6 +159,7 @@ describe("readMediaConfig", () => {
 });
 
 const ZOHO_ENV = {
+  NODE_ENV: "test",
   ZOHO_API_BASE: "https://www.zohoapis.eu/crm/v8",
   ZOHO_ACCESS_TOKEN: "sahte-zoho-token",
   ZOHO_FIELD_LAST_CONTACT_AT: "Ornek_Zaman",
@@ -292,7 +293,25 @@ describe("readZohoFieldSyncConfig", () => {
       ).toMatchObject({ kind: "oauth" });
     });
 
-    it("geliştirmede (NODE_ENV yok/development) statik token çalışır", () => {
+    it.each([undefined, "", "Production", "PRODUCTION", " production ", "prod", "staging"])(
+      "K3/O1: NODE_ENV=%j iken statik token reddedilir (yalnızca development/test kabul; fail-closed)",
+      (nodeEnv) => {
+        expect(() => readZohoFieldSyncConfig({ ...ZOHO_ENV, NODE_ENV: nodeEnv })).toThrow(
+          "ZOHO_ACCESS_TOKEN",
+        );
+      },
+    );
+
+    it.each(["test", "Test", " development "])(
+      "K3/O1: NODE_ENV=%j (kırpılıp küçük harfe çevrilince development/test) statik token kabul",
+      (nodeEnv) => {
+        expect(readZohoFieldSyncConfig({ ...ZOHO_ENV, NODE_ENV: nodeEnv }).auth.kind).toBe(
+          "static",
+        );
+      },
+    );
+
+    it("geliştirmede (development) statik token çalışır", () => {
       expect(readZohoFieldSyncConfig({ ...ZOHO_ENV, NODE_ENV: "development" }).auth).toEqual({
         kind: "static",
         accessToken: "sahte-zoho-token",
@@ -404,10 +423,30 @@ describe("readZohoFieldSyncConfig", () => {
       );
     });
 
-    it.each(["https://127.0.0.1:8444/crm/vX", "https://localhost:8444/crm/vX"])(
-      "ZOHO_API_BASE loopback adreste (%s) port serbesttir (yerel stub/smoke)",
+    it("ZOHO_API_BASE 127.0.0.1'de port serbesttir (yerel stub/smoke, yalnızca development/test)", () => {
+      const value = "https://127.0.0.1:8444/crm/vX";
+      expect(readZohoFieldSyncConfig({ ...ZOHO_ENV, ZOHO_API_BASE: value }).apiBase).toBe(value);
+    });
+
+    it.each(["https://localhost:8444/crm/vX", "https://evil.localhost/crm/v8"])(
+      "K3/D1: localhost (%s) loopback istisnası değildir",
       (value) => {
-        expect(readZohoFieldSyncConfig({ ...ZOHO_ENV, ZOHO_API_BASE: value }).apiBase).toBe(value);
+        expect(() => readZohoFieldSyncConfig({ ...ZOHO_ENV, ZOHO_API_BASE: value })).toThrow(
+          "ZOHO_API_BASE",
+        );
+      },
+    );
+
+    it.each([undefined, "", "production", "Production", "prod", "staging"])(
+      "K3/O1: NODE_ENV=%j iken 127.0.0.1 istisnası kapalı (fail-closed)",
+      (nodeEnv) => {
+        expect(() =>
+          readZohoFieldSyncConfig({
+            ...ZOHO_ENV,
+            NODE_ENV: nodeEnv,
+            ZOHO_API_BASE: "https://127.0.0.1:8444/crm/vX",
+          }),
+        ).toThrow("ZOHO_API_BASE");
       },
     );
 

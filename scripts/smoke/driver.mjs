@@ -35,6 +35,7 @@ const baseEnv = {
   S3_ACCESS_KEY: "x",
   S3_SECRET_KEY: "x",
   S3_BUCKET: "izgi-media",
+  NODE_ENV: "test",
   ZOHO_API_BASE: "https://127.0.0.1:8444/crm/vX",
   ZOHO_ACCESS_TOKEN: "smoke-zoho-token",
   ZOHO_POLL_INTERVAL_MS: "1500",

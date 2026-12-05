@@ -76,6 +76,15 @@ const ZOHO_API_HOSTS: readonly string[] = ["www", "sandbox", "developer"].flatMa
   ZOHO_API_DOMAINS.map((d) => `${prefix}.zohoapis.${d}`),
 );
 
+/**
+ * Fail-closed: yalnızca NODE_ENV (kırpılıp küçük harfe çevrilmiş) development veya test ise true.
+ * Tanımsız/bilinmeyen değer = üretim gibi davranılır.
+ */
+function isDevOrTest(env: NodeJS.ProcessEnv): boolean {
+  const mode = (env.NODE_ENV ?? "").trim().toLowerCase();
+  return mode === "development" || mode === "test";
+}
+
 /** Virgülle ayrılmış, joker içermeyen tam host adları (isteğe bağlı genişletme listesi). */
 function extraHosts(env: NodeJS.ProcessEnv, key: string): string[] {
   return (env[key] ?? "")
@@ -94,7 +103,8 @@ function zohoApiBase(env: NodeJS.ProcessEnv, key: string): string {
     throw new Error(`${key} geçerli bir URL olmalı.`);
   }
   // Loopback: yerel stub/smoke (token internete çıkmaz); port yalnızca orada serbest.
-  const loopback = url.hostname === "127.0.0.1" || url.hostname === "localhost";
+  // Yalnızca development/test'te ve yalnızca 127.0.0.1 (localhost DNS ile başka IP'ye çözülebilir).
+  const loopback = isDevOrTest(env) && url.hostname === "127.0.0.1";
   if (
     !loopback &&
     ![...ZOHO_API_HOSTS, ...extraHosts(env, "ZOHO_API_ALLOWED_HOSTS")].includes(url.hostname)
@@ -271,9 +281,9 @@ function zohoAuth(env: NodeJS.ProcessEnv): ZohoAuthConfig {
       refreshToken: required(env, "ZOHO_REFRESH_TOKEN"),
     };
   }
-  if (env.NODE_ENV === "production") {
+  if (!isDevOrTest(env)) {
     throw new Error(
-      "ZOHO_ACCESS_TOKEN production'da kullanılamaz; OAuth değişkenlerini (ZOHO_REFRESH_TOKEN vb.) tanımlayın.",
+      "ZOHO_ACCESS_TOKEN yalnızca NODE_ENV=development veya test iken kullanılabilir; OAuth değişkenlerini (ZOHO_REFRESH_TOKEN vb.) tanımlayın.",
     );
   }
   return { kind: "static", accessToken: required(env, "ZOHO_ACCESS_TOKEN") };
