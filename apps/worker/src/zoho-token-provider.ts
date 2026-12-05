@@ -45,6 +45,12 @@ export interface ZohoTokenProviderOptions {
   refreshSkewMs?: number;
   /** Başarısız yenilemeden sonra bu süre yeniden istek atılmaz (10 dk / 10 token sınırı). */
   failureCooldownMs?: number;
+  /**
+   * Token alındıktan bu süre geçmeden 401 ile geçersiz kılma yok sayılır:
+   * kalıcı 401'de (yanlış kapsam/api domain) her işte yenileme yapılıp 10 dk / 10
+   * token sınırı aşılmasın.
+   */
+  invalidateMinAgeMs?: number;
   now?: () => Date;
   fetchImpl?: typeof fetch;
 }
@@ -52,6 +58,7 @@ export interface ZohoTokenProviderOptions {
 interface Cached {
   token: string;
   usableUntil: number;
+  issuedAt: number;
 }
 
 /** Zoho `error` değeri güvenli bir kod ise ("invalid_code"), değilse genel "rejected". */
@@ -67,6 +74,7 @@ export function createZohoTokenProvider(options: ZohoTokenProviderOptions): Zoho
   const timeoutMs = options.timeoutMs ?? 30_000;
   const skewMs = options.refreshSkewMs ?? 5 * 60_000;
   const cooldownMs = options.failureCooldownMs ?? 30_000;
+  const invalidateMinAgeMs = options.invalidateMinAgeMs ?? 60_000;
   const url = `${options.accountsBase.replace(/\/+$/, "")}/oauth/v2/token`;
 
   let cached: Cached | null = null;
@@ -93,6 +101,7 @@ export function createZohoTokenProvider(options: ZohoTokenProviderOptions): Zoho
       throw new ZohoTransientError("oauth_network");
     }
     if (res.status >= 300 && res.status < 400) {
+      await res.body?.cancel();
       throw new ZohoTransientError("oauth_redirect_blocked");
     }
 
@@ -115,7 +124,8 @@ export function createZohoTokenProvider(options: ZohoTokenProviderOptions): Zoho
       throw new ZohoTransientError("oauth_invalid_response");
     }
     const ttl = expiresIn * 1000;
-    cached = { token, usableUntil: now().getTime() + Math.max(ttl - skewMs, ttl / 2) };
+    const issuedAt = now().getTime();
+    cached = { token, issuedAt, usableUntil: issuedAt + Math.max(ttl - skewMs, ttl / 2) };
     return token;
   }
 
@@ -142,7 +152,12 @@ export function createZohoTokenProvider(options: ZohoTokenProviderOptions): Zoho
       return inFlight;
     },
     invalidate(rejectedToken) {
-      if (cached?.token === rejectedToken) cached = null;
+      if (
+        cached?.token === rejectedToken &&
+        now().getTime() - cached.issuedAt >= invalidateMinAgeMs
+      ) {
+        cached = null;
+      }
     },
   };
 }

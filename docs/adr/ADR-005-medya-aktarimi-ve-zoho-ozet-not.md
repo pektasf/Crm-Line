@@ -12,7 +12,7 @@ Durum: Önerildi (insan gözden geçirmesi bekler; kritik alan: Zoho, WhatsApp, 
 - `media_objects.encrypted` = S3 sunucu tarafı şifreleme (`S3_SSE`) ayarı. `retention_until` NULL (saklama süreleri [AÇIK]).
 
 ### Zoho özet alan güncellemesi (K5, geçerli karar — ürün sahibi, 2026-12-04)
-Zoho Notes kullanılmaz. Yalnızca Leads ve Contacts kaydında **iki alan** güncellenir (`write_fields` işi):
+Zoho Notes kullanılmaz. Yalnızca Leads ve Contacts kaydında **iki alan** güncellenir (`write_fields` işi). **Kapsam (ürün sahibi, 2026-12-05): şimdilik yalnızca Leads ile doğrulanır ve ilerlenir; Contacts sonra.** Kod Contacts'a da izin verir ama bu yol denenmedi:
 1. **Son iletişim zamanı:** sohbetin en yeni mesajının `sent_at` değeri (ISO 8601, açık ofsetli, saniye çözünürlüklü, ör. `2026-12-03T07:20:00+00:00`).
 2. **Son iletişim yönü:** o mesajın yönü (`in`/`out`) → yapılandırmadaki seçenek değeri (`ZOHO_DIRECTION_IN_VALUE` / `ZOHO_DIRECTION_OUT_VALUE`).
 
@@ -62,7 +62,7 @@ Zoho'ya **gitmez:** mesaj metni, caption, medya URL'si/içeriği/`storage_key`, 
 - **Meta (docs/dogrulama §8):** yanıt alanları, 5 dk URL / 7 gün webhook media ID ömrü, Bearer gereksinimi ve durum kodları (401 token, 404 süresi dolmuş) **onaylandı**. **[DOĞRULANACAK]** indirme CDN host'u (dokümanda yok; allowlist yapılandırmadan, sandbox'ta doğrulanarak), yönlendirme davranışı, 403/410 anlamı. Graph API tabanı/sürümü yapılandırmadan gelir, varsayılan yok.
 - **[DOĞRULANACAK]** Zoho (bkz. dogrulama §7): tek kayıt uç noktasında gövdede `id` gerekliliği, `Z`/milisaniye kabulü, picklist hata kodu, 429/Retry-After, workflow/cadence tetikleme, EU/TR API tabanı (K9). Alan adları ve seçenek değerleri tenant metadata'sından.
 - **Zoho OAuth yenileme (2026-12-05):** `zoho-token-provider.ts`. Refresh token ile `POST {accounts}/oauth/v2/token` (form gövdesi), önbellek (bitişten 5 dk önce yenile), tek uçuş, hata sonrası 30 sn bekleme (10 dk'da 10 token sınırı). 401'de reddedilen token geçersiz kılınır ve PUT bir kez tekrarlanır (idempotent). Statik `ZOHO_ACCESS_TOKEN` yalnızca yerel/smoke. **OAuth hatası iş tüketmez (T-17, ürün sahibi 2026-12-05):** `oauth_*` hata kodunda `attempts` artmaz, iş `dead` olmaz, 60 sn aralıkla ertelenir; `authBlocked` sayacı ve `error` logu uyarır. Hesaplar adresi allowlist'e bağlı (`ZOHO_ACCOUNTS_ALLOWED_HOSTS` ile genişletilir), token isteği ve PUT yönlendirme izlemez. **[DOĞRULANACAK]** hata gövdesi/HTTP kodu ve yenilemede yeni refresh_token dönüp dönmediği dokümanda yok; Türkiye hesaplar adresi.
-- **[AÇIK]** Modül başına ayrı alan eşlemesi (Leads ≠ Contacts) gerekir mi.
+- **ERTELENDİ (ürün sahibi, 2026-12-05):** Modül başına ayrı alan eşlemesi (Leads ≠ Contacts); önce yalnızca Leads, Contacts aşamasında karar (takip T-12/T-18).
 - **Şema:** `media_objects (organization_id, storage_key)` tekilliği `0002`; `lease_version` `0003`; `upsert_note` geçişi `0004`. Hepsi insan tarafından uygulanır, henüz uygulanmadı. `zoho_sync_jobs (chat_id, job_type, created_at)` dizini yok; yeni migration ve `architect` kararı ister.
 - **Zoho tarafı geç yazım:** yukarıdaki "Kalan risk".
 - **Workflow/cadence:** kayıt güncellemesi Zoho'da workflow veya cadence tetikleyebilir (dokümanda `skip_feature_execution` içinde `cadences` geçer); tetikleme davranışı ve kapatma biçimi **[DOĞRULANACAK]**; kod `trigger` göndermez.

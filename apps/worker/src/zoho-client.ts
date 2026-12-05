@@ -111,6 +111,7 @@ export function createZohoRecordsApi(options: ZohoRecordsApiOptions): ZohoRecord
         res = await send(await options.getAccessToken());
       }
 
+      if (res.status >= 300 && res.status < 400) await res.body?.cancel();
       if (res.status === 429)
         throw new ZohoRateLimitError(retryAfterMs(res.headers.get("retry-after")));
       if (res.status === 401 || res.status >= 500)

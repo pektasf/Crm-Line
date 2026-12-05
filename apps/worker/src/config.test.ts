@@ -306,6 +306,23 @@ describe("readZohoFieldSyncConfig", () => {
       ).toMatchObject({ kind: "oauth" });
     });
 
+    it.each([
+      String.raw`https://evil.example\@zoho.example.test/crm/vX`,
+      "https://zoho.example.test/crm/vX?x=1",
+      "https://zoho.example.test/crm/vX#frag",
+    ])("ZOHO_API_BASE ters eğik çizgi/sorgu/fragment içeriyorsa (%s) reddedilir", (value) => {
+      expect(() => readZohoFieldSyncConfig({ ...ZOHO_ENV, ZOHO_API_BASE: value })).toThrow(
+        "ZOHO_API_BASE",
+      );
+    });
+
+    it("ZOHO_API_BASE sondaki eğik çizgiyi atar ve ayrıştırılmış biçimi (origin+yol) döner", () => {
+      expect(
+        readZohoFieldSyncConfig({ ...ZOHO_ENV, ZOHO_API_BASE: "https://ZOHO.example.test/crm/v8/" })
+          .apiBase,
+      ).toBe("https://zoho.example.test/crm/v8");
+    });
+
     it.each(["https://user:pw@zoho.example.test/crm/vX", "https://zoho.example.test:8443/crm/vX"])(
       "ZOHO_API_BASE userinfo/port içeriyorsa (%s) reddedilir",
       (value) => {

@@ -108,6 +108,35 @@ describe("loglama", () => {
   });
 });
 
+describe("loglama: hata ayrıntısı", () => {
+  it("kayıt hatasında hata mesajı ve veritabanı ayrıntısı loglanmaz (yalnızca ad ve kod)", async () => {
+    const lines: string[] = [];
+    const logged = await buildApp(ctx.deps, {
+      logger: true,
+      logStream: { write: (line: string) => void lines.push(line) },
+    });
+    ctx.store.insertMetaEvent.mockRejectedValueOnce(
+      Object.assign(new Error("DETAY-MESAJ-SAHTE"), {
+        code: "22P05",
+        detail: "DETAY-ALAN-SAHTE",
+      }),
+    );
+    const res = await logged.inject({
+      method: "POST",
+      url: "/webhooks/meta",
+      headers: { "content-type": "application/json", "x-hub-signature-256": sign(BODY) },
+      payload: BODY,
+    });
+    await logged.close();
+
+    expect(res.statusCode).toBe(500);
+    const text = lines.join(" ");
+    expect(text).toContain("22P05");
+    expect(text).not.toContain("DETAY-MESAJ-SAHTE");
+    expect(text).not.toContain("DETAY-ALAN-SAHTE");
+  });
+});
+
 describe("POST /webhooks/meta (olay)", () => {
   it("geçerli imzada ham yükü kaydeder, kuyruğa atar ve 200 döner", async () => {
     const res = await postEvent(BODY, {

@@ -74,10 +74,11 @@ function zohoApiBase(env: NodeJS.ProcessEnv, key: string): string {
   } catch {
     throw new Error(`${key} geçerli bir URL olmalı.`);
   }
-  if (url.username || url.password || url.port) {
-    throw new Error(`${key} userinfo veya port içeremez.`);
+  if (url.username || url.password || url.port || url.search || url.hash || value.includes("\\")) {
+    throw new Error(`${key} userinfo, port, sorgu, fragment veya ters eğik çizgi içeremez.`);
   }
-  return value;
+  // Ham girdi değil ayrıştırılmış biçim döner (küçük harf host, sondaki eğik çizgi atılır).
+  return `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
 }
 
 /**

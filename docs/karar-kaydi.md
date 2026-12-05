@@ -7,7 +7,7 @@ Durumlar: VERİLDİ / VARSAYIM (onay bekler) / AÇIK (karar gerekli)
 | K1 | Bir numara, birden fazla hasta | VERİLDİ | Desteklenir; mesaj bazında patient_id |
 | K2 | Eski owner erişimi | VARSAYIM | Anında kapanır; süreli handover grant |
 | K3 | Yeni cloud sohbeti | VARSAYIM | Ekip kuyruğunda başlar |
-| K4 | Zoho hasta modülü | VERİLDİ | Değişken: `Leads` veya `Contacts` desteklenir (`zoho_module` esnek) |
+| K4 | Zoho hasta modülü | VERİLDİ | Değişken: `Leads` veya `Contacts` desteklenir (`zoho_module` esnek). **2026-12-05 (ürün sahibi): deneme Zoho sürümünde önce yalnızca Leads ile ilerlenir, Contacts sonra** (takip T-12/T-18) |
 | K5 | Mesajın Zoho karşılığı | VERİLDİ | Yalnızca özet alanlar (`write_fields`: son iletişim/yön/tarih); Notlar sekmesi kirletilmez |
 | K6 | Çok kiracılık | VARSAYIM | Şirket içi araç; organization_id şemada |
 | K7 | Silinemez kayıt ve KVKK imha | VERİLDİ | Denetimli imha/anonimleştirme; hukuk teyidi |

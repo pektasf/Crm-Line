@@ -12,7 +12,7 @@ Açık iş listesi: `docs/takip.md`.
 | Medya: Meta → S3/MinIO → `media_objects` | Kod var; host `lookaside.fbsbx.com` **doğrulandı**, yönlendirme yok (dogrulama §8.1, 2026-12-05); gerçek MinIO/SSE ve belge/ses/video yok |
 | Zoho K5: iki alan `write_fields` (Leads/Contacts) | Kod var; **Leads'te canlı doğrulandı** (Skype_ID, Industry Gelen/Giden); metadata (`GET /settings/fields`) ve Contacts **[AÇIK]** |
 | Lease çitleme (0003), `upsert_note` geçişi (0004) | Yerel boş PostgreSQL'de uygulandı (2026-12-05); gerçek/pilot DB'ye **uygulanmadı** |
-| Zoho OAuth yenileme | Kod var ve gerçek Zoho'da çalıştı (2026-12-05); kalıcı hata politikası **[AÇIK]** (takip T-17) |
+| Zoho OAuth yenileme | Kod var ve gerçek Zoho'da çalıştı (2026-12-05); kalıcı hata politikası **karara bağlandı** (T-17, seçenek A: `oauth_*` hatasında iş deneme tüketmez); üst sınır/alarm yok (T-19) |
 | Gerçek numara uçtan uca | Yapıldı (2026-12-05): Meta test numarası → webhook → DB → worker → Zoho Leads (sandbox değil: süresi dolmuş free org, sahte Lead). 30 dk gerçek bekleme ve Contacts yok |
 
 ## 2. Migration doğrulama prosedürü (insan çalıştırır; canlı DB yok)
@@ -62,14 +62,14 @@ Meta sandbox/test numarasıyla (canlı hesap değil): (a) gerçek `GET /{media-i
 - [ ] ADR-005 güncel (K5 write_fields, lease çitleme, `upsert_note` geçişi, host/redirect/401 kararları); karar sahibi onayı.
 - [ ] Depoda gerçek veri, token veya `.env` yok.
 - [ ] Kritik alanlar (şema, WhatsApp, Zoho) için insan incelemesi; `security` ajanı token/host konusunu, `reviewer` ajanı faz kapısını inceledi.
-- [ ] Açık riskler PR açıklamasında: Zoho OAuth yenileme (`[AÇIK]`), Zoho'ya gitmiş gecikmiş PUT riski (ADR-005 "Kalan risk"), modül başına alan eşlemesi (`[AÇIK]`), eski `upsert_note` işlerinin 0004 ile taşınması.
+- [ ] Açık riskler PR açıklamasında: OAuth hata davranışı (iş sınırsız bekleyebilir, T-17/T-19), Zoho'ya gitmiş gecikmiş PUT riski (ADR-005 "Kalan risk"), Contacts ve modül başına alan eşlemesi (şimdilik yalnızca Leads, T-12/T-18), eski `upsert_note` işlerinin 0004 ile taşınması.
 
 ## 6. G1 sonrası (Faz 2'ye geçmeden)
-OAuth yenileme görevi; gerçek iki oturumlu eşzamanlı claim entegrasyon testi (PostgreSQL kurulu ortam); medya akışla yükleme (bellek).
+OAuth yenileme tamamlandı (2026-12-05; kalan: T-19 sertleştirme); gerçek iki oturumlu eşzamanlı claim entegrasyon testi (PostgreSQL kurulu ortam); medya akışla yükleme (bellek).
 
 ## 7. Hatırlatıcılar (2026-12-05: bir kısmı tamamlandı)
 - [~] **Sandbox doğrulaması** (§4; Meta host ve Leads yazımı yapıldı, metadata ve Contacts kaldı): Meta CDN host'u ve yönlendirme, Zoho alan `api_name`/picklist. Sandbox hazır olunca yapılacak; o zamana dek `META_MEDIA_DOWNLOAD_HOSTS` ve `ZOHO_FIELD_*` sahte değerlerdir, dağıtım bloklanır.
-- [x] **Zoho OAuth yenileme** (kod ve canlı doğrulama 2026-12-05; politika T-17): şu an `ZOHO_ACCESS_TOKEN` elle verilir (~1 saat geçerli). Refresh token ile token alan, tek seferde tek yenileme yapan, 401'de bir kez yenileyip tekrar deneyen, token loglamayan sağlayıcı. Zoho token uç noktası/refresh ömrü/veri merkezi resmî kaynaktan doğrulanacak (tahmin yok). Sandbox kanıtından önce yapılmalı.
+- [x] **Zoho OAuth yenileme** (kod ve canlı doğrulama 2026-12-05; politika T-17): refresh token ile token alır, tek yenileme, 401'de bir kez yenile+tekrar, token loglanmaz; hesaplar adresi allowlist'te. Kalan: hata gövdesi/HTTP kodu, Türkiye adresi **[DOĞRULANACAK]** (dogrulama §7.1).
 - [ ] Son Codex incelemesi (sandbox sonuçları kodu değiştirdikten sonra, tek seferde): `sql.ts` ile `0003_zoho_lease_fencing.constraints.sql` kopya sorgularının senkronu, smoke kapsamı.
 - [ ] PR açılışı (§5 kriterleriyle).
 

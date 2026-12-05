@@ -96,9 +96,11 @@ describe("createZohoTokenProvider", () => {
       .fn<typeof fetch>()
       .mockResolvedValueOnce(ok("tok-1"))
       .mockResolvedValueOnce(ok("tok-2"));
-    const provider = createZohoTokenProvider({ ...BASE, fetchImpl });
+    const c = clock();
+    const provider = createZohoTokenProvider({ ...BASE, fetchImpl, now: c.now });
 
     await provider.getAccessToken();
+    c.advance(120_000);
     provider.invalidate("baska-eski-token"); // başkası zaten yeniledi: yenileme tetiklenmez
     await expect(provider.getAccessToken()).resolves.toBe("tok-1");
     expect(fetchImpl).toHaveBeenCalledTimes(1);
@@ -106,6 +108,25 @@ describe("createZohoTokenProvider", () => {
     provider.invalidate("tok-1");
     await expect(provider.getAccessToken()).resolves.toBe("tok-2");
     expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it("yeni alınmış token 401'le geçersiz kılınmaya çalışılırsa yenileme tetiklenmez (10 dk/10 token sınırı)", async () => {
+    const c = clock();
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(ok("tok-1"))
+      .mockResolvedValueOnce(ok("tok-2"));
+    const provider = createZohoTokenProvider({ ...BASE, fetchImpl, now: c.now });
+
+    await provider.getAccessToken();
+    c.advance(5_000);
+    provider.invalidate("tok-1"); // kalıcı 401 (ör. yanlış kapsam): her işte yenileme yapılmaz
+    await expect(provider.getAccessToken()).resolves.toBe("tok-1");
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+
+    c.advance(60_000);
+    provider.invalidate("tok-1");
+    await expect(provider.getAccessToken()).resolves.toBe("tok-2");
   });
 
   it.each([
@@ -203,9 +224,10 @@ describe("createZohoTokenProvider", () => {
           { status: 200 },
         ),
       );
-    const provider = createZohoTokenProvider({ ...BASE, fetchImpl });
-    provider.invalidate("x");
+    const c = clock();
+    const provider = createZohoTokenProvider({ ...BASE, fetchImpl, now: c.now });
     await provider.getAccessToken();
+    c.advance(120_000);
     provider.invalidate("tok-1");
     await provider.getAccessToken().catch(() => undefined);
     const second = new URLSearchParams(String(fetchImpl.mock.calls[1]![1]?.body));
