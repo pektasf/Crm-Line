@@ -21,6 +21,16 @@ export interface BuildAppOptions {
 }
 
 const META_PATH = "/webhooks/meta";
+/**
+ * Hata loguna yalnızca ad ve kod yazılır. pino'nun err serializer'ı mesajı ve
+ * pg hatasının detail/where alanlarını da yazar; ham Meta yükünden (telefon,
+ * mesaj) parça taşıyabilir.
+ */
+function errorFields(error: unknown): Record<string, unknown> {
+  if (!(error instanceof Error)) return { errName: typeof error };
+  const code = (error as { code?: unknown }).code;
+  return { errName: error.name, ...(typeof code === "string" ? { errCode: code } : {}) };
+}
 
 function sendError(
   reply: FastifyReply,
@@ -102,7 +112,7 @@ export async function buildApp(
     try {
       ({ id: eventId } = await deps.store.insertMetaEvent(rawJson));
     } catch (error) {
-      request.log.error({ err: error }, "webhook_events kaydı başarısız.");
+      request.log.error(errorFields(error), "webhook_events kaydı başarısız.");
       return sendError(reply, request, 500, "internal_error", "Olay kaydedilemedi.");
     }
 
@@ -110,7 +120,10 @@ export async function buildApp(
     try {
       await deps.queue.enqueueMetaEvent(eventId);
     } catch (error) {
-      request.log.error({ err: error, webhookEventId: eventId }, "Olay kuyruğa atılamadı.");
+      request.log.error(
+        { ...errorFields(error), webhookEventId: eventId },
+        "Olay kuyruğa atılamadı.",
+      );
     }
 
     return reply.code(200).send();
