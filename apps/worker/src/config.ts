@@ -1,3 +1,5 @@
+import type { ZohoFieldMapping } from "./zoho-field-sync.js";
+
 export interface WorkerConfig {
   databaseUrl: string;
   redisUrl: string;
@@ -32,5 +34,252 @@ export function readWorkerConfig(env: NodeJS.ProcessEnv = process.env): WorkerCo
     sweepIntervalMs: positiveInt(env, "SWEEP_INTERVAL_MS", 30_000),
     sweepGraceSeconds: positiveInt(env, "SWEEP_GRACE_SECONDS", 60),
     sweepBatchSize: positiveInt(env, "SWEEP_BATCH_SIZE", 100),
+  };
+}
+
+function bool(env: NodeJS.ProcessEnv, key: string, fallback: boolean): boolean {
+  const raw = env[key]?.trim();
+  if (!raw) return fallback;
+  if (raw === "true") return true;
+  if (raw === "false") return false;
+  throw new Error(`${key} true veya false olmalı.`);
+}
+
+/** Token taşıyan dış API tabanı yalnızca https olabilir. */
+function httpsUrl(env: NodeJS.ProcessEnv, key: string): string {
+  const value = required(env, key);
+  if (!value.startsWith("https://")) throw new Error(`${key} https ile başlamalı.`);
+  return value;
+}
+
+/** Yalnızca origin: https, userinfo/port/yol/sorgu yok. Geçersizse null. */
+function parseOrigin(value: string): URL | null {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return null;
+  }
+  const bare = url.pathname === "/" && url.search === "" && url.hash === "";
+  if (url.protocol !== "https:" || url.username || url.password || url.port || !bare) return null;
+  return url;
+}
+
+/** Zoho CRM API tabanı: https, userinfo ve port yok (yol serbest: /crm/v8). */
+function zohoApiBase(env: NodeJS.ProcessEnv, key: string): string {
+  const value = httpsUrl(env, key);
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error(`${key} geçerli bir URL olmalı.`);
+  }
+  // Port yalnızca loopback'te serbest (yerel stub/smoke); gerçek Zoho adresinde yok.
+  const loopback = url.hostname === "127.0.0.1" || url.hostname === "localhost";
+  if (
+    url.username ||
+    url.password ||
+    (url.port && !loopback) ||
+    url.search ||
+    url.hash ||
+    value.includes("\\")
+  ) {
+    throw new Error(`${key} userinfo, port, sorgu, fragment veya ters eğik çizgi içeremez.`);
+  }
+  // Ham girdi değil ayrıştırılmış biçim döner (küçük harf host, sondaki eğik çizgi atılır).
+  return `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
+}
+
+/**
+ * Dokümandaki hesaplar adresleri (access-refresh sayfası, okundu 2026-12-05).
+ * [DOĞRULANACAK] Türkiye veri merkezi dokümanda yok; gerekirse
+ * ZOHO_ACCOUNTS_ALLOWED_HOSTS ile açıkça eklenir (varsayılan listeyi genişletir).
+ */
+const ZOHO_ACCOUNTS_HOSTS: readonly string[] = [
+  "accounts.zoho.com",
+  "accounts.zoho.eu",
+  "accounts.zoho.in",
+  "accounts.zoho.com.au",
+  "accounts.zoho.jp",
+  "accounts.zoho.com.cn",
+  "accounts.zoho.sa",
+  "accounts.zohocloud.ca",
+];
+
+/** Client secret ve refresh token bu adrese gider: yalnızca izinli host. */
+function zohoAccountsBase(env: NodeJS.ProcessEnv, key: string): string {
+  const raw = required(env, key);
+  const url = parseOrigin(raw);
+  const extra = (env.ZOHO_ACCOUNTS_ALLOWED_HOSTS ?? "")
+    .split(",")
+    .map((h) => h.trim().toLowerCase())
+    .filter((h) => /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(h));
+  if (!url || ![...ZOHO_ACCOUNTS_HOSTS, ...extra].includes(url.hostname)) {
+    throw new Error(
+      `${key} izinli bir Zoho hesaplar adresi olmalı (https, port/userinfo/yol yok).`,
+    );
+  }
+  return url.origin;
+}
+
+/** Virgülle ayrılmış host listesi: "host" veya "*.alanadi"; şema/yol/port yok. */
+function hostList(env: NodeJS.ProcessEnv, key: string): string[] {
+  const hosts = required(env, key)
+    .split(",")
+    .map((h) => h.trim().toLowerCase())
+    .filter((h) => h.length > 0);
+  const valid = /^(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
+  if (hosts.length === 0 || !hosts.every((h) => valid.test(h))) {
+    throw new Error(`${key} geçerli host listesi olmalı (ör. cdn.example.test,*.example.test).`);
+  }
+  return hosts;
+}
+
+export interface MediaConfig {
+  /** [DOĞRULANACAK] Graph API tabanı ve sürümü; varsayılan yok. */
+  metaApiBase: string;
+  metaAccessToken: string;
+  /** [DOĞRULANACAK] Token'ın gidebileceği indirme hostları; varsayılan yok. */
+  metaDownloadHosts: string[];
+  maxBytes: number;
+  s3: {
+    endpoint: string;
+    region: string;
+    accessKeyId: string;
+    secretAccessKey: string;
+    bucket: string;
+    forcePathStyle: boolean;
+    serverSideEncryption: boolean;
+  };
+}
+
+/** Medya aktarımı (ADR-005): Meta Cloud API → S3/MinIO. */
+export function readMediaConfig(env: NodeJS.ProcessEnv = process.env): MediaConfig {
+  return {
+    metaApiBase: httpsUrl(env, "META_GRAPH_API_BASE"),
+    metaAccessToken: required(env, "META_ACCESS_TOKEN"),
+    metaDownloadHosts: hostList(env, "META_MEDIA_DOWNLOAD_HOSTS"),
+    maxBytes: positiveInt(env, "MEDIA_MAX_BYTES", 104_857_600),
+    s3: {
+      endpoint: required(env, "S3_ENDPOINT"),
+      // MinIO bölgeyi yok sayar; SDK bir değer ister.
+      region: env.S3_REGION?.trim() || "us-east-1",
+      accessKeyId: required(env, "S3_ACCESS_KEY"),
+      secretAccessKey: required(env, "S3_SECRET_KEY"),
+      bucket: required(env, "S3_BUCKET"),
+      forcePathStyle: bool(env, "S3_FORCE_PATH_STYLE", true),
+      serverSideEncryption: bool(env, "S3_SSE", false),
+    },
+  };
+}
+
+export type ZohoAuthConfig =
+  | { kind: "static"; accessToken: string }
+  | {
+      kind: "oauth";
+      /** Veri merkezine özgü hesaplar adresi (ör. https://accounts.zoho.eu). */
+      accountsBase: string;
+      clientId: string;
+      clientSecret: string;
+      refreshToken: string;
+    };
+
+const ZOHO_OAUTH_KEYS = [
+  "ZOHO_ACCOUNTS_BASE",
+  "ZOHO_CLIENT_ID",
+  "ZOHO_CLIENT_SECRET",
+  "ZOHO_REFRESH_TOKEN",
+] as const;
+
+/** OAuth değişkenlerinin dördü birlikte verilir; hiçbiri yoksa statik token. Karışık/eksik: hata. */
+function zohoAuth(env: NodeJS.ProcessEnv): ZohoAuthConfig {
+  const present = ZOHO_OAUTH_KEYS.filter((k) => env[k]?.trim());
+  if (present.length > 0) {
+    if (env.ZOHO_ACCESS_TOKEN?.trim()) {
+      throw new Error("ZOHO_ACCESS_TOKEN ile ZOHO_REFRESH_TOKEN birlikte tanımlanamaz.");
+    }
+    return {
+      kind: "oauth",
+      accountsBase: zohoAccountsBase(env, "ZOHO_ACCOUNTS_BASE"),
+      clientId: required(env, "ZOHO_CLIENT_ID"),
+      clientSecret: required(env, "ZOHO_CLIENT_SECRET"),
+      refreshToken: required(env, "ZOHO_REFRESH_TOKEN"),
+    };
+  }
+  return { kind: "static", accessToken: required(env, "ZOHO_ACCESS_TOKEN") };
+}
+
+export interface ZohoFieldSyncConfig {
+  /** [DOĞRULANACAK] Zoho CRM API tabanı (EU/TR veri merkezi, K9). */
+  apiBase: string;
+  /** OAuth (refresh token) veya statik erişim token'ı (yalnızca yerel/smoke). */
+  auth: ZohoAuthConfig;
+  pollIntervalMs: number;
+  batchSize: number;
+  maxAttempts: number;
+  backoffBaseMs: number;
+  backoffMaxMs: number;
+  leaseSeconds: number;
+  /** Zoho isteği zaman aşımı; lease süresinin küçük bir kesri olmalı (çitleme güvenliği). */
+  requestTimeoutMs: number;
+  noTargetRetryMs: number;
+  /** [DOĞRULANACAK] Alan API adları ve yön değerleri Zoho metadata'sından; varsayılan yok. */
+  fields: ZohoFieldMapping;
+}
+
+/** Zoho alan API adı: harf ile başlar; harf, rakam, alt çizgi. */
+function zohoFieldName(env: NodeJS.ProcessEnv, key: string): string {
+  const value = required(env, key);
+  if (!/^[A-Za-z][A-Za-z0-9_]{0,99}$/.test(value)) {
+    throw new Error(`${key} geçerli bir Zoho alan API adı olmalı.`);
+  }
+  return value;
+}
+
+/** Zoho alan değeri (ör. seçenek listesi değeri): boş olmayan, kontrol karakteri içermeyen kısa metin. */
+function zohoValue(env: NodeJS.ProcessEnv, key: string): string {
+  const value = required(env, key);
+  // eslint-disable-next-line no-control-regex
+  if (value.length > 100 || /[\u0000-\u001f]/.test(value)) {
+    throw new Error(`${key} geçerli bir alan değeri olmalı.`);
+  }
+  return value;
+}
+
+/** Zoho alan eşitleme işleyicisi (K5 revizyonu, ADR-005). */
+export function readZohoFieldSyncConfig(env: NodeJS.ProcessEnv = process.env): ZohoFieldSyncConfig {
+  const fields: ZohoFieldMapping = {
+    lastContactAt: zohoFieldName(env, "ZOHO_FIELD_LAST_CONTACT_AT"),
+    lastContactDirection: zohoFieldName(env, "ZOHO_FIELD_LAST_CONTACT_DIRECTION"),
+    directionIn: zohoValue(env, "ZOHO_DIRECTION_IN_VALUE"),
+    directionOut: zohoValue(env, "ZOHO_DIRECTION_OUT_VALUE"),
+  };
+  if (fields.lastContactAt === fields.lastContactDirection) {
+    throw new Error(
+      "ZOHO_FIELD_LAST_CONTACT_AT ve ZOHO_FIELD_LAST_CONTACT_DIRECTION farklı olmalı.",
+    );
+  }
+  if (fields.directionIn === fields.directionOut) {
+    throw new Error("ZOHO_DIRECTION_IN_VALUE ve ZOHO_DIRECTION_OUT_VALUE farklı olmalı.");
+  }
+  const requestTimeoutMs = positiveInt(env, "ZOHO_REQUEST_TIMEOUT_MS", 30_000);
+  const leaseSeconds = positiveInt(env, "ZOHO_LEASE_SECONDS", 600);
+  // Lease, en kötü durumda bir isteğin (zaman aşımı) birkaç katı olmalı; yoksa
+  // iş istek sürerken başka worker'a geçer.
+  if (leaseSeconds * 1000 < requestTimeoutMs * 4) {
+    throw new Error("ZOHO_LEASE_SECONDS, ZOHO_REQUEST_TIMEOUT_MS değerinin en az 4 katı olmalı.");
+  }
+  return {
+    apiBase: zohoApiBase(env, "ZOHO_API_BASE"),
+    auth: zohoAuth(env),
+    pollIntervalMs: positiveInt(env, "ZOHO_POLL_INTERVAL_MS", 60_000),
+    batchSize: positiveInt(env, "ZOHO_BATCH_SIZE", 20),
+    maxAttempts: positiveInt(env, "ZOHO_MAX_ATTEMPTS", 8),
+    backoffBaseMs: positiveInt(env, "ZOHO_BACKOFF_BASE_MS", 60_000),
+    backoffMaxMs: positiveInt(env, "ZOHO_BACKOFF_MAX_MS", 3_600_000),
+    leaseSeconds,
+    requestTimeoutMs,
+    noTargetRetryMs: positiveInt(env, "ZOHO_NO_TARGET_RETRY_MS", 1_800_000),
+    fields,
   };
 }

@@ -1,0 +1,4 @@
+# Doğrulanmış yanlış alarm (2026-12-05, ürün sahibi onayıyla): .env.example'da ZOHO_ACCESS_TOKEN= boş;
+# generic-api-key kuralı boş değerin altındaki sonraki satırı (ZOHO_POLL_INTERVAL_MS=60000) değer sanıyor.
+# Gerçek sır yok. Yalnızca bu tek parmak izi susturulur.
+f82e527b93d7516dc8b06450543628adac1493ed:.env.example:generic-api-key:32

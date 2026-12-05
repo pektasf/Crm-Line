@@ -16,7 +16,25 @@ export interface InboundMessage {
   profileName: string | null;
   messageType: string;
   sentAt: Date;
+  /**
+   * Medya mesajında messages[][type].id (Meta media_id; 7 gün geçerli).
+   * İndirme URL'si saklanmaz, işlenirken taze çekilir (docs/dogrulama §1).
+   */
+  mediaId: string | null;
 }
+
+/**
+ * media_id taşıyan mesaj türleri. [DOĞRULANACAK] Tür listesi ve
+ * `messages[][type].id` yolu docs/dogrulama'da henüz resmî kaynakla
+ * işaretlenmedi (ADR-005).
+ */
+export const MEDIA_MESSAGE_TYPES: ReadonlySet<string> = new Set([
+  "image",
+  "audio",
+  "video",
+  "document",
+  "sticker",
+]);
 
 /** Yük beklenen yapıda değil; yeniden denemek sonucu değiştirmez. */
 export class InvalidPayloadError extends Error {
@@ -58,6 +76,15 @@ function parseMessage(raw: unknown, path: string, phoneNumberId: string, contact
   if (!nonEmptyString(raw.type)) fail(`${path}.type`);
   if (raw.from !== undefined && !nonEmptyString(raw.from)) fail(`${path}.from`);
 
+  let mediaId: string | null = null;
+  if (MEDIA_MESSAGE_TYPES.has(raw.type)) {
+    const media = raw[raw.type];
+    if (isObj(media) && media.id !== undefined) {
+      if (!nonEmptyString(media.id)) fail(`${path}.${raw.type}.id`);
+      mediaId = media.id;
+    }
+  }
+
   const fromWaId = raw.from ?? null;
   return {
     phoneNumberId,
@@ -66,6 +93,7 @@ function parseMessage(raw: unknown, path: string, phoneNumberId: string, contact
     profileName: profileNameFor(contacts, fromWaId),
     messageType: raw.type,
     sentAt: new Date(Number(raw.timestamp) * 1000),
+    mediaId,
   } satisfies InboundMessage;
 }
 

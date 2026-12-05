@@ -1,0 +1,66 @@
+# Takip dosyası: ertelenen işler, eksikler, riskler
+
+Bu dosya "şimdi yapılmadı, sonra dönülecek" işlerin tek listesidir. Bir madde kapanınca
+**silinmez**; durumu `KAPANDI` yapılır ve kanıt (commit/belge) yazılır. Yeni bulgu en alta,
+sıradaki `T-nn` numarasıyla eklenir. Son güncelleme: 2026-12-05.
+
+Durum: `AÇIK` (yapılmadı) · `BLOK` (dış bağımlılık bekliyor) · `KABUL` (bilinçli risk) · `KAPANDI`.
+Kapı: bu iş G1'i (Faz 1 kapısı) engeller mi?
+
+## Proje neredeyiz
+Yol haritası (docs/yol-haritasi.md): Faz 0, Faz 1, Faz 2, Faz 3, Faz 4, Pilot = 6 aşama.
+
+| Aşama | Durum |
+|---|---|
+| Faz 0 (kararlar, ERD, doğrulamalar) | Tamam (G0 geçildi); kalan: karar-kaydi "Faz 0 açık maddeleri" (T-14) |
+| **Faz 1 (mesaj Meta → Zoho, kayıpsız)** | **Kod tamam; gerçek test numarası + gerçek Zoho Leads kanıtı alındı (2026-12-05). G1 KOŞULLU (reviewer):** kalan: 30 dk gerçek bekleme, Contacts/metadata, `security`+insan incelemesi, belge tutarlılığı |
+| Faz 2 (panel gönderim, widget) | Başlanmadı; G1 geçilmeden kod yazılmaz |
+| Faz 3 (devir, erişim, audit) | Başlanmadı |
+| Faz 4 (QR izleme, pentest, yedek, KVKK) | Başlanmadı |
+| Pilot | Başlanmadı |
+
+Özet: 6 aşamanın 1'i bitti (Faz 0), 2.'si (Faz 1) kod olarak bitti, kapı kanıtı bekliyor.
+
+## Faz 1 kapısını (G1) engelleyenler
+| # | Konu | Durum | Nasıl kapanır |
+|---|---|---|---|
+| T-01 | Meta medya indirme CDN host'u ve yönlendirme davranışı doğrulanmadı; HOST DOĞRULANDI (2026-12-05): `lookaside.fbsbx.com`, yönlendirme yok (dogrulama §8.1). Gerçek resim (image/jpeg, 1434 bayt) S3 taklidine indi, `media_objects` 1 kayıt (sha256 dolu), mesaja bağlandı (2026-12-05). Kalan: gerçek MinIO/S3 + SSE (T-11), belge/ses/video türleri | KAPANDI (resim için) | Sandbox'ta `GET /{media-id}` yanıtındaki `url` host'unu al, env'e yaz, yönlendirme var mı bak; sonucu `docs/dogrulama/` §8'e yaz. Ayrıntı: faz1-kapanis §4(a) |
+| T-02 | Zoho alan `api_name`'leri bildirildi (2026-12-05): zaman=`Skype_ID` (Tek Satır, ISO 8601), yön=`Industry`; `.env.example` güncellendi. **Leads'te canlı yazma doğrulandı (2026-12-05, sahte Lead):** PUT SUCCESS, `Skype_ID` ISO 8601 metni ve `Industry`=`Gelen` kayıtta görüldü; OAuth yenileme gerçek Zoho'da çalıştı. `Giden` de yazıldı ve kabul edildi. Kayıt Timeline'ında yalnızca iki alan güncellemesi var, workflow/cadence/bildirim tetiklenmedi (hesap: süresi dolmuş free edition; üretim planında yeniden bakılmalı). Henüz: Contacts denenmedi, metadata (`GET /settings/fields`) ile doğrulama yok. `Industry` picklist ise Gelen/Giden seçenekleri listede olmalı; Contacts'ta `Industry` standart alan değil, iki modülde de var mı bakılmalı | KISMEN KAPANDI | `GET /settings/fields?module=Leads\|Contacts`; workflow/cadence tetiklenmesine bak. faz1-kapanis §4(b,c) |
+| T-03 | Gerçek test numarasıyla uçtan uca: mesaj → webhook → DB → worker → Zoho Lead alanları DOĞRULANDI (2026-12-05, Gelen/Giden, Leads). Kalan: 30 dk gerçek bekleme, Contacts, workflow tetikleme (hesap free, süresi dolmuş) | KISMEN KAPANDI | faz1-kapanis §4; G1'in ikinci yarısı |
+| T-04 | Zoho OAuth yenileme: kod yazıldı (`zoho-token-provider.ts`, testli) ve **gerçek Zoho'da çalıştı** (2026-12-05: refresh token ile token alındı, Leads PUT SUCCESS). `ZOHO_ACCOUNTS_BASE` allowlist'e bağlandı, token isteği yönlendirme izlemez (security #1). Doğrulanacak: hata gövdesi/HTTP kodu, yenilemede yeni refresh_token, Türkiye hesaplar adresi (`ZOHO_ACCOUNTS_ALLOWED_HOSTS` ile eklenir). 401'de otomatik yenileme canlıda tetiklenmedi (birim testli) | KISMEN KAPANDI | OAuth kalıcı hata politikası için T-17 |
+| T-05 | Migration'lar 0001–0004 yalnızca yerel geçici Docker PostgreSQL'inde uygulandı (smoke ve `izgi-dev-pg`, 2026-12-05, temiz, 25 tablo); gerçek geliştirme/üretim veritabanına uygulanmadı. `izgi_app` ile `SET ROLE` (§2 adım 7) kayıt altına alınmadı | AÇIK (insan) | faz1-kapanis §2 prosedürü, yedek alındıktan sonra; eski worker'ları durdurup 0004 |
+| T-06 | PR açılmadı. `security` (2026-12-05: kritik/yüksek yok; #1 ve #2 düzeltildi) ve `reviewer` (G1 koşullu) ajan incelemeleri yapıldı; insan incelemesi ve PR kabul kutuları (faz1-kapanis §5) bekliyor | AÇIK | PR açıklamasına açık riskleri yaz |
+
+## Kod / test eksikleri
+| # | Konu | Durum | Not |
+|---|---|---|---|
+| T-07 | Gerçek eşzamanlı (iki oturumlu) claim yarışı testi yok; SQL fencing testi sıralı, smoke S12 farklı işleri dağıtır | AÇIK | İki bağlantıdan aynı anda claim sorgusu; her iş yalnızca birine gitmeli. Docker ile yapılabilir (kod değişikliği gerekmez). Codex 2 kez işaret etti |
+| T-08 | Medya indirmede tepe bellek ~2×maxBytes (chunk birleştirme); eşzamanlı indirmelerde toplam concurrency×maxBytes×2 | AÇIK | Kısa yama: `Content-Length` varsa tek seferde ayır/doldur. Kalıcı: akışla S3'e yükleme (`media.ts`, `s3-storage.ts`). Faz 2 öncesi |
+| T-09 | `sql.ts` sorguları ile `packages/database/tests/0003_zoho_lease_fencing.constraints.sql` içindeki kopya sorgular elle senkron | AÇIK | Sapma riski; başlıktaki uyarı var. İdeal: testin sorguyu `sql.ts`'ten üretmesi veya CI'da fark kontrolü |
+| T-10 | `scripts/smoke/` yeniden koşuldu (2026-12-05, OAuth/redirect/allowlist kodundan sonra): **31/31 geçti**, kayıp 0, çift 0 (iki worker, 6 iş, 6 PUT). Windows'ta 59000 portu sistem tarafından ayrılmıştı, smoke S3 portu 19000'e alındı. Bulgu: `ZOHO_API_BASE` port yasağı yerel stub'ı (127.0.0.1:8444) kırdı; port yalnızca loopback'te serbest bırakıldı. OAuth hata senaryosu smoke'ta yok (T-19) | KAPANDI | — |
+| T-11 | `minio/minio` imajı çekilemedi; S3 yolu `adobe/s3mock` ile denendi, gerçek MinIO ile denenmedi | AÇIK | `docker-compose.yml` imaj adını/erişimi kontrol et; S3 SSE ve path-style gerçek MinIO'da dene |
+| T-12 | Modül başına (Leads vs Contacts) ayrı alan eşlemesi: **ŞİMDİLİK YALNIZCA LEADS (2026-12-05, ürün sahibi).** Contacts'a Leads oturunca geçilir; o zaman karar verilir | ERTELENDİ (karar verildi) | Contacts aşamasında `config.ts` ve `zoho-field-sync.ts` |
+| T-13 | CRLF/LF uyarısı: Windows çalışma kopyası CRLF, git LF'ye çevirir | AÇIK (küçük) | `.gitattributes`/editor ayarını gözden geçir |
+
+## Bilinçli kabul edilen riskler
+| # | Konu | Durum | Not |
+|---|---|---|---|
+| R-01 | Lease kaybından önce Zoho'ya gitmiş gecikmiş PUT, yeni değeri eski değerle ezebilir | KABUL | Zoho koşullu güncelleme/ETag sunmuyor; yerelde kapatılamaz. ADR-005 "Kalan risk". Sandbox'ta gerçek gecikme ölçülüp lease süresi ayarlanabilir; ZOHO_LEASE ≥ 4× timeout zaten zorunlu |
+| R-02 | Statik `ZOHO_ACCESS_TOKEN` kipi hâlâ mevcut (yalnızca yerel/smoke; production'da kapatılmadı) | KABUL (geçici) | OAuth kipi canlıda çalıştı; production'da statik token kapatma T-19 |
+
+## Faz 1 sonrası / diğer
+| # | Konu | Durum | Not |
+|---|---|---|---|
+| T-14 | karar-kaydi "Faz 0 açık maddeleri": başlangıç tarihi (H0), build-vs-buy sonucu, saklama süreleri, geçmiş mesaj göçü, Direkt Cloud API / BSP | AÇIK (karar) | Karar sahibi |
+| T-15 | Varsayım olarak duran kararlar onay bekliyor: K2 (eski owner erişimi), K3 (yeni cloud sohbeti), K6 (çok kiracılık), K11 (ekip) | AÇIK (karar) | Faz 3 öncesi kapanmalı (K2, K3) |
+| T-16 | Saklanan mesaj gövdesi yok kararı (ADR-004) ile Faz 2 panel gönderim/görüntüleme ihtiyacı birlikte ele alınmadı | AÇIK | Faz 2 tasarımında ADR ile |
+| T-17 | OAuth kalıcı hata politikası: **KAPANDI (2026-12-05, ürün sahibi: seçenek A).** `oauth_*` hatasında iş deneme hakkı tüketmez, `dead` olmaz; `backoff.baseMs` (60 sn) aralıkla ertelenir; `authBlocked` sayacı ve worker'da `error` logu uyarır. Test: `zoho-field-sync.test.ts` | KAPANDI | — |
+| T-18 | Standart alanları (`Skype_ID`, `Industry`) yeniden kullanma riski. **Karar (2026-12-05, ürün sahibi): bu bir deneme Zoho sürümü, içi boş; riskli değil. Önce yalnızca Leads ile her şey oturur, sonra Contacts ve diğer alanlara geçilir.** Üretim organizasyonunda özel alan değerlendirilir | KABUL (deneme ortamı) | Contacts aşamasında `GET /settings/fields` ve T-12 |
+| T-19 | security düşük bulgular: medya host allowlist'inde IP/`*.com` jokeri reddi, `getMediaUrl` ham URL notu, statik token'ın production'da kapatılması, `media.ts` MIME doğrulaması, token isteğine lease `signal` iletimi/lease bütçesi (4×); `ZOHO_API_BASE` için host allowlist (zohoapis.*, sandbox dahil); `oauth_*` ertelemesi için üstel artış, üst sınır (24–72 sa) ve bekleme yaşı alarmı (kabul edilen davranış: sınırsız bekler, yalnızca `error` logu); `startsWith("oauth_")` yerine özel hata sınıfı (`ZohoAuthError`); `ZOHO_ACCOUNTS_ALLOWED_HOSTS` yalnızca resmî Zoho hostu uyarısı; smoke'a OAuth hata senaryosu |AÇIK (küçük) | Faz 2 öncesi veya PR'da not |
+
+## Doğrulananlar (kapanmış, kanıtlı)
+- Medya sertleştirme (akış sınırı, host allowlist, redirect engeli, 401 geçici): birim testleri + smoke S4–S7.
+- `storage_key` yarışı: 0002 + `ON CONFLICT`; gerçek PG'de rol yetkisiyle doğrulandı.
+- K5 `write_fields`, içerik sızmaması, bayat iş koruması: birim testleri + smoke S9–S11.
+- Lease çitleme (0003), `upsert_note` geçişi (0004, tablo kilidi dahil): gerçek PostgreSQL 16'da SQL testleri.
+- `ioredis` eksikliği: smoke testte bulundu, düzeltildi.

@@ -1,4 +1,9 @@
-import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
+import Fastify, {
+  type FastifyError,
+  type FastifyInstance,
+  type FastifyReply,
+  type FastifyRequest,
+} from "fastify";
 
 import type { WebhookConfig } from "./config.js";
 import type { WebhookQueue } from "./queue.js";
@@ -21,6 +26,16 @@ export interface BuildAppOptions {
 }
 
 const META_PATH = "/webhooks/meta";
+/**
+ * Hata loguna yalnızca ad ve kod yazılır. pino'nun err serializer'ı mesajı ve
+ * pg hatasının detail/where alanlarını da yazar; ham Meta yükünden (telefon,
+ * mesaj) parça taşıyabilir.
+ */
+function errorFields(error: unknown): Record<string, unknown> {
+  if (!(error instanceof Error)) return { errName: typeof error };
+  const code = (error as { code?: unknown }).code;
+  return { errName: error.name, ...(typeof code === "string" ? { errCode: code } : {}) };
+}
 
 function sendError(
   reply: FastifyReply,
@@ -47,6 +62,14 @@ export async function buildApp(
           serializers: {
             // Sorgu dizesi loglanmaz: GET doğrulamasında hub.verify_token taşır.
             req: (req) => ({ id: req.id, method: req.method, path: req.url.split("?")[0] }),
+            // Varsayılan err serializer mesajı ve stack'i yazar (pg detail/where ham yükten parça taşıyabilir).
+            err: (err: FastifyError) => ({
+              type: err.name,
+              // Mesaj ve stack bilerek boş: kişisel veri taşıyabilir.
+              message: "",
+              stack: "",
+              ...(typeof err.code === "string" ? { code: err.code } : {}),
+            }),
           },
         }
       : false,
@@ -102,7 +125,7 @@ export async function buildApp(
     try {
       ({ id: eventId } = await deps.store.insertMetaEvent(rawJson));
     } catch (error) {
-      request.log.error({ err: error }, "webhook_events kaydı başarısız.");
+      request.log.error(errorFields(error), "webhook_events kaydı başarısız.");
       return sendError(reply, request, 500, "internal_error", "Olay kaydedilemedi.");
     }
 
@@ -110,7 +133,10 @@ export async function buildApp(
     try {
       await deps.queue.enqueueMetaEvent(eventId);
     } catch (error) {
-      request.log.error({ err: error, webhookEventId: eventId }, "Olay kuyruğa atılamadı.");
+      request.log.error(
+        { ...errorFields(error), webhookEventId: eventId },
+        "Olay kuyruğa atılamadı.",
+      );
     }
 
     return reply.code(200).send();
