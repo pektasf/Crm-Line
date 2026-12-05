@@ -167,6 +167,11 @@ export interface RunFieldSyncJobsResult {
   waiting: number;
   /** Lease'i kaybedilen (başka worker'a geçen) işler; sonuçları yazılmadı. */
   leaseLost: number;
+  /**
+   * OAuth/kimlik bilgisi hatası nedeniyle denemesiz ertelenen işler. >0 ise
+   * kimlik bilgisi (refresh token, client secret, hesaplar adresi) incelenmeli.
+   */
+  authBlocked: number;
 }
 
 /** last_error'a yalnızca kod yazılır; hata mesajı kişisel veri taşıyabilir. */
@@ -273,6 +278,7 @@ export async function runFieldSyncJobs(
     dead: 0,
     waiting: 0,
     leaseLost: 0,
+    authBlocked: 0,
   };
   const leases = new Map<string, LeaseGuard>();
   for (const job of jobs) leases.set(job.id, startLease(deps, job));
@@ -318,7 +324,7 @@ async function commit(lease: LeaseGuard, write: () => Promise<boolean>): Promise
 }
 
 type JobOutcome =
-  | { kind: "ok"; counter: "done" | "retried" | "dead" | "waiting" }
+  | { kind: "ok"; counter: "done" | "retried" | "dead" | "waiting" | "authBlocked" }
   | { kind: "rate_limited"; counter: "retried" | "dead"; until: Date };
 
 async function processJob(
@@ -402,8 +408,25 @@ async function processJob(
     // Lease kaybedildiyse (iptal edilen çağrı dahil) bu worker artık hiçbir durum yazmaz.
     if (error instanceof LeaseLostError) throw error;
     lease.throwIfLost();
-    const attempts = job.attempts + 1;
     const lastError = errorCode(error);
+
+    // OAuth/kimlik bilgisi hatası (iptal edilmiş refresh token, yanlış secret,
+    // ağ): işin suçu değildir. Deneme hakkı tüketilmez, iş dead olmaz; sabit
+    // aralıkla yeniden denenir ve sorun giderilince kendiliğinden akar (T-17).
+    if (error instanceof ZohoTransientError && error.code.startsWith("oauth_")) {
+      await commit(lease, () =>
+        store.rescheduleJob({
+          id: job.id,
+          leaseVersion: job.leaseVersion,
+          attempts: job.attempts,
+          nextAttemptAt: new Date(now.getTime() + deps.backoff.baseMs),
+          lastError,
+        }),
+      );
+      return { kind: "ok", counter: "authBlocked" };
+    }
+
+    const attempts = job.attempts + 1;
     const rateLimited = error instanceof ZohoRateLimitError;
 
     if (error instanceof ZohoPermanentError || attempts >= deps.maxAttempts) {

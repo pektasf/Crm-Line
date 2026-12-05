@@ -18,6 +18,7 @@ import { createFieldSyncJobStore, createWorkerStore } from "./store.js";
 import { startSweeper } from "./sweeper.js";
 import { createZohoRecordsApi } from "./zoho-client.js";
 import { runFieldSyncJobs } from "./zoho-field-sync.js";
+import { createZohoTokenProvider } from "./zoho-token-provider.js";
 
 /**
  * Yalnızca kimlik, durum ve sayılar loglanır. Hata mesajı loglanmaz:
@@ -102,9 +103,17 @@ const sweeper = startSweeper({
   onError: (error) => log("error", "Süpürücü turu başarısız.", errorFields(error)),
 });
 
+const zohoAuth = zohoConfig.auth;
+const zohoTokens =
+  zohoAuth.kind === "oauth"
+    ? createZohoTokenProvider({ ...zohoAuth, timeoutMs: zohoConfig.requestTimeoutMs })
+    : null;
 const zoho = createZohoRecordsApi({
   apiBase: zohoConfig.apiBase,
-  getAccessToken: async () => zohoConfig.accessToken,
+  getAccessToken: zohoTokens
+    ? () => zohoTokens.getAccessToken()
+    : async () => (zohoAuth.kind === "static" ? zohoAuth.accessToken : ""),
+  ...(zohoTokens ? { onUnauthorized: (token: string) => zohoTokens.invalidate(token) } : {}),
   timeoutMs: zohoConfig.requestTimeoutMs,
 });
 const fieldSyncJobs = startPeriodic(
@@ -125,6 +134,15 @@ const fieldSyncJobs = startPeriodic(
     intervalMs: zohoConfig.pollIntervalMs,
     onResult: (result) => {
       if (result.claimed > 0) log("info", "Zoho alan eşitleme turu.", { ...result });
+      if (result.authBlocked > 0) {
+        log(
+          "error",
+          "Zoho kimlik doğrulama hatası: işler beklemede (deneme tüketilmiyor). OAuth ayarlarını kontrol edin.",
+          {
+            authBlocked: result.authBlocked,
+          },
+        );
+      }
     },
     onError: (error) => log("error", "Zoho alan eşitleme turu başarısız.", errorFields(error)),
   },

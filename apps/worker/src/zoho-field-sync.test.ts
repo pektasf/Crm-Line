@@ -130,6 +130,7 @@ describe("runFieldSyncJobs", () => {
       dead: 0,
       waiting: 0,
       leaseLost: 0,
+      authBlocked: 0,
     });
 
     expect(store.claimDueJobs).toHaveBeenCalledExactlyOnceWith({ limit: 10, leaseSeconds: 600 });
@@ -294,6 +295,54 @@ describe("runFieldSyncJobs", () => {
     );
   });
 
+  it.each([
+    "oauth_invalid_code",
+    "oauth_invalid_client",
+    "oauth_network",
+    "oauth_redirect_blocked",
+  ])(
+    "OAuth hatasında (%s) deneme hakkı tüketilmez, iş dead olmaz; sabit aralıkla ertelenir",
+    async (code) => {
+      // maxAttempts sınırındaki iş bile: kimlik bilgisi sorunu işin suçu değildir.
+      store.claimDueJobs.mockResolvedValue([job({ attempts: 7 })]);
+      zoho.updateFields.mockRejectedValue(new ZohoTransientError(code));
+
+      await expect(run({ maxAttempts: 8 })).resolves.toMatchObject({
+        authBlocked: 1,
+        dead: 0,
+        retried: 0,
+      });
+
+      expect(store.killJob).not.toHaveBeenCalled();
+      expect(store.rescheduleJob).toHaveBeenCalledExactlyOnceWith({
+        id: JOB_1,
+        leaseVersion: 1,
+        attempts: 7,
+        nextAttemptAt: new Date(NOW.getTime() + 60_000),
+        lastError: code,
+      });
+    },
+  );
+
+  it("OAuth hatası sürerken peş peşe turlarda attempts hiç artmaz", async () => {
+    store.claimDueJobs.mockResolvedValue([job({ attempts: 0 })]);
+    zoho.updateFields.mockRejectedValue(new ZohoTransientError("oauth_invalid_code"));
+
+    for (let i = 0; i < 20; i++) await run({ maxAttempts: 3 });
+
+    expect(store.killJob).not.toHaveBeenCalled();
+    for (const [arg] of store.rescheduleJob.mock.calls) {
+      expect(arg).toMatchObject({ attempts: 0 });
+    }
+  });
+
+  it("Zoho API'den gelen geçici hata (oauth_ ile başlamayan) hâlâ hak tüketir", async () => {
+    store.claimDueJobs.mockResolvedValue([job({ attempts: 7 })]);
+    zoho.updateFields.mockRejectedValue(new ZohoTransientError("http_503"));
+
+    await expect(run({ maxAttempts: 8 })).resolves.toMatchObject({ dead: 1, authBlocked: 0 });
+  });
+
   it("son denemede de başarısızsa işi dead yapar", async () => {
     store.claimDueJobs.mockResolvedValue([job({ attempts: 4 })]);
     zoho.updateFields.mockRejectedValue(new ZohoTransientError("network"));
@@ -350,6 +399,7 @@ describe("runFieldSyncJobs", () => {
       dead: 0,
       waiting: 0,
       leaseLost: 0,
+      authBlocked: 0,
     });
     expect(zoho.updateFields).not.toHaveBeenCalled();
   });

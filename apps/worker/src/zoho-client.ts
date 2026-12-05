@@ -57,8 +57,13 @@ export interface ZohoRecordsApi {
 
 export interface ZohoRecordsApiOptions {
   apiBase: string;
-  /** [AÇIK] OAuth yenileme akışı; şimdilik yapılandırmadan statik token. */
+  /** Erişim token'ı (OAuth sağlayıcısı veya statik token). */
   getAccessToken: () => Promise<string>;
+  /**
+   * Verilirse 401'de reddedilen token bildirilir ve istek yeni token'la BİR kez
+   * tekrarlanır (PUT idempotent). Verilmezse (statik token) yeniden denenmez.
+   */
+  onUnauthorized?: (rejectedToken: string) => void;
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
 }
@@ -76,24 +81,34 @@ export function createZohoRecordsApi(options: ZohoRecordsApiOptions): ZohoRecord
   return {
     async updateFields({ module, recordId, fields, signal }) {
       const url = `${apiBase}/${encodeURIComponent(module)}/${encodeURIComponent(recordId)}`;
-      const token = await options.getAccessToken();
+      const requestBody = JSON.stringify({ data: [{ ...fields, id: recordId }] });
+      const send = async (token: string): Promise<Response> => {
+        try {
+          return await fetchImpl(url, {
+            method: "PUT",
+            headers: {
+              Authorization: `Zoho-oauthtoken ${token}`,
+              "Content-Type": "application/json",
+            },
+            // Doküman kayıt nesnesinde id ister; alanlar id'yi ezemez.
+            body: requestBody,
+            // Token ve gövde yönlendirmeyle başka hosta gitmesin; 3xx kalıcı hata sayılır.
+            redirect: "manual",
+            signal: signal
+              ? AbortSignal.any([AbortSignal.timeout(timeoutMs), signal])
+              : AbortSignal.timeout(timeoutMs),
+          });
+        } catch {
+          throw new ZohoTransientError("network");
+        }
+      };
 
-      let res: Response;
-      try {
-        res = await fetchImpl(url, {
-          method: "PUT",
-          headers: {
-            Authorization: `Zoho-oauthtoken ${token}`,
-            "Content-Type": "application/json",
-          },
-          // Doküman kayıt nesnesinde id ister; alanlar id'yi ezemez.
-          body: JSON.stringify({ data: [{ ...fields, id: recordId }] }),
-          signal: signal
-            ? AbortSignal.any([AbortSignal.timeout(timeoutMs), signal])
-            : AbortSignal.timeout(timeoutMs),
-        });
-      } catch {
-        throw new ZohoTransientError("network");
+      const token = await options.getAccessToken();
+      let res = await send(token);
+      if (res.status === 401 && options.onUnauthorized) {
+        options.onUnauthorized(token);
+        // Yenileme başarısızsa o hata iletilir; ikinci PUT atılmaz.
+        res = await send(await options.getAccessToken());
       }
 
       if (res.status === 429)

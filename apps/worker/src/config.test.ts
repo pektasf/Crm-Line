@@ -149,7 +149,7 @@ describe("readZohoFieldSyncConfig", () => {
   it("varsayılanlarla geçerli ayarı döner", () => {
     expect(readZohoFieldSyncConfig(ZOHO_ENV)).toEqual({
       apiBase: "https://zoho.example.test/crm/vX",
-      accessToken: "sahte-zoho-token",
+      auth: { kind: "static", accessToken: "sahte-zoho-token" },
       pollIntervalMs: 60_000,
       batchSize: 20,
       maxAttempts: 8,
@@ -176,11 +176,14 @@ describe("readZohoFieldSyncConfig", () => {
     );
   });
 
-  it.each(Object.keys(ZOHO_ENV))("%s yoksa hata verir", (key) => {
-    const without: Record<string, string> = { ...ZOHO_ENV };
-    delete without[key];
-    expect(() => readZohoFieldSyncConfig(without)).toThrow(key);
-  });
+  it.each(Object.keys(ZOHO_ENV).filter((k) => k !== "ZOHO_ACCESS_TOKEN"))(
+    "%s yoksa hata verir",
+    (key) => {
+      const without: Record<string, string> = { ...ZOHO_ENV };
+      delete without[key];
+      expect(() => readZohoFieldSyncConfig(without)).toThrow(key);
+    },
+  );
 
   it.each([
     ["ZOHO_FIELD_LAST_CONTACT_AT", "1gecersiz"],
@@ -213,5 +216,109 @@ describe("readZohoFieldSyncConfig", () => {
     expect(() => readZohoFieldSyncConfig({ ...ZOHO_ENV, ZOHO_API_BASE: "http://x.test" })).toThrow(
       "ZOHO_API_BASE",
     );
+  });
+
+  describe("kimlik doğrulama", () => {
+    const BASE_ENV: Record<string, string> = { ...ZOHO_ENV };
+    delete BASE_ENV.ZOHO_ACCESS_TOKEN;
+    const OAUTH_ENV = {
+      ...BASE_ENV,
+      ZOHO_ACCOUNTS_BASE: "https://accounts.zoho.eu",
+      ZOHO_CLIENT_ID: "sahte-id",
+      ZOHO_CLIENT_SECRET: "sahte-sir",
+      ZOHO_REFRESH_TOKEN: "sahte-yenileme",
+    };
+
+    it("ZOHO_ACCESS_TOKEN yoksa ve OAuth da yoksa ZOHO_ACCESS_TOKEN hatası verir", () => {
+      expect(() => readZohoFieldSyncConfig(BASE_ENV)).toThrow("ZOHO_ACCESS_TOKEN");
+    });
+
+    it("OAuth değişkenleri tam ise oauth kipi", () => {
+      expect(readZohoFieldSyncConfig(OAUTH_ENV).auth).toEqual({
+        kind: "oauth",
+        accountsBase: "https://accounts.zoho.eu",
+        clientId: "sahte-id",
+        clientSecret: "sahte-sir",
+        refreshToken: "sahte-yenileme",
+      });
+    });
+
+    it.each(["ZOHO_ACCOUNTS_BASE", "ZOHO_CLIENT_ID", "ZOHO_CLIENT_SECRET", "ZOHO_REFRESH_TOKEN"])(
+      "OAuth kipinde %s eksikse hata verir (değer yazmaz)",
+      (key) => {
+        const env: Record<string, string> = { ...OAUTH_ENV };
+        delete env[key];
+        expect(() => readZohoFieldSyncConfig(env)).toThrow(
+          expect.objectContaining({
+            message: expect.stringContaining(key),
+          }),
+        );
+        expect(() => readZohoFieldSyncConfig(env)).toThrow(
+          expect.objectContaining({ message: expect.not.stringContaining("sahte-sir") }),
+        );
+      },
+    );
+
+    it("hesaplar adresi https değilse reddedilir", () => {
+      expect(() =>
+        readZohoFieldSyncConfig({ ...OAUTH_ENV, ZOHO_ACCOUNTS_BASE: "http://x.test" }),
+      ).toThrow("ZOHO_ACCOUNTS_BASE");
+    });
+
+    it.each([
+      "https://accounts.zoho.eu.evil.example",
+      "https://evil.example",
+      "https://accounts.zoho.eu@evil.example",
+      "https://user:pw@accounts.zoho.eu",
+      "https://accounts.zoho.eu:8443",
+      "https://accounts.zoho.eu/oauth",
+      "https://accounts.z0ho.eu",
+    ])("ZOHO_ACCOUNTS_BASE geçersiz/şüpheli adres (%s) reddedilir", (value) => {
+      expect(() => readZohoFieldSyncConfig({ ...OAUTH_ENV, ZOHO_ACCOUNTS_BASE: value })).toThrow(
+        "ZOHO_ACCOUNTS_BASE",
+      );
+    });
+
+    it.each([
+      "https://accounts.zoho.com",
+      "https://accounts.zoho.eu",
+      "https://accounts.zoho.in",
+      "https://accounts.zoho.com.au",
+      "https://accounts.zoho.jp",
+      "https://accounts.zoho.com.cn",
+      "https://accounts.zoho.sa",
+      "https://accounts.zohocloud.ca",
+      "https://accounts.zoho.eu/",
+    ])("belgelenmiş hesaplar adresi (%s) kabul edilir", (value) => {
+      expect(
+        readZohoFieldSyncConfig({ ...OAUTH_ENV, ZOHO_ACCOUNTS_BASE: value }).auth,
+      ).toMatchObject({ kind: "oauth" });
+    });
+
+    it("ZOHO_ACCOUNTS_ALLOWED_HOSTS ile belgelenmemiş veri merkezi (ör. TR) açıkça eklenebilir", () => {
+      const env = { ...OAUTH_ENV, ZOHO_ACCOUNTS_BASE: "https://accounts.zoho.example-dc.test" };
+      expect(() => readZohoFieldSyncConfig(env)).toThrow("ZOHO_ACCOUNTS_BASE");
+      expect(
+        readZohoFieldSyncConfig({
+          ...env,
+          ZOHO_ACCOUNTS_ALLOWED_HOSTS: "accounts.zoho.example-dc.test",
+        }).auth,
+      ).toMatchObject({ kind: "oauth" });
+    });
+
+    it.each(["https://user:pw@zoho.example.test/crm/vX", "https://zoho.example.test:8443/crm/vX"])(
+      "ZOHO_API_BASE userinfo/port içeriyorsa (%s) reddedilir",
+      (value) => {
+        expect(() => readZohoFieldSyncConfig({ ...ZOHO_ENV, ZOHO_API_BASE: value })).toThrow(
+          "ZOHO_API_BASE",
+        );
+      },
+    );
+
+    it("statik token ile OAuth birlikte verilirse belirsizliği reddeder", () => {
+      expect(() =>
+        readZohoFieldSyncConfig({ ...OAUTH_ENV, ZOHO_ACCESS_TOKEN: "sahte-zoho-token" }),
+      ).toThrow("birlikte");
+    });
   });
 });
