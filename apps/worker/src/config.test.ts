@@ -316,6 +316,13 @@ describe("readZohoFieldSyncConfig", () => {
       );
     });
 
+    it.each(["https://127.0.0.1:8444/crm/vX", "https://localhost:8444/crm/vX"])(
+      "ZOHO_API_BASE loopback adreste (%s) port serbesttir (yerel stub/smoke)",
+      (value) => {
+        expect(readZohoFieldSyncConfig({ ...ZOHO_ENV, ZOHO_API_BASE: value }).apiBase).toBe(value);
+      },
+    );
+
     it("ZOHO_API_BASE sondaki eğik çizgiyi atar ve ayrıştırılmış biçimi (origin+yol) döner", () => {
       expect(
         readZohoFieldSyncConfig({ ...ZOHO_ENV, ZOHO_API_BASE: "https://ZOHO.example.test/crm/v8/" })

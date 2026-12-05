@@ -73,7 +73,7 @@ OAuth yenileme tamamlandı (2026-12-05; kalan: T-19 sertleştirme); gerçek iki 
 - [ ] Son Codex incelemesi (sandbox sonuçları kodu değiştirdikten sonra, tek seferde): `sql.ts` ile `0003_zoho_lease_fencing.constraints.sql` kopya sorgularının senkronu, smoke kapsamı.
 - [ ] PR açılışı (§5 kriterleriyle).
 
-## 8. Yerel smoke test sonucu (2026-12-04)
+## 8. Yerel smoke test sonucu (2026-12-04; yeniden koşu 2026-12-05: 31/31 geçti, OAuth/redirect/allowlist sonrası; S3 portu 19000)
 PostgreSQL 16 + Redis 7 + S3 taklidi + sahte Meta/Zoho ile `scripts/smoke/` sürücüsü: 31/31 kontrol geçti (kayıp 0, çift 0; iki worker, 6 iş, 6 PUT). Migration 0001–0004 ve SQL testleri gerçek PostgreSQL'de geçti. Bulgu: BullMQ `ioredis`'i isteğe bağlı bağımlılık sayar; eksikti, eklendi. BullMQ worker bağlantısında `maxRetriesPerRequest`'i kendisi `null` yapar (kodda ayrıca ayar gerekmez). Gerçek eşzamanlı iki oturumlu claim ve gerçek Meta/Zoho hâlâ kanıtlanmadı.
 
 ## 9. Son Codex incelemesi (2026-12-04) ve sonuç

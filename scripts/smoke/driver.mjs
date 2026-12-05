@@ -31,7 +31,7 @@ const baseEnv = {
   META_ACCESS_TOKEN: "smoke-meta-token",
   META_MEDIA_DOWNLOAD_HOSTS: "127.0.0.1",
   MEDIA_MAX_BYTES: String(1024 * 1024),
-  S3_ENDPOINT: "http://127.0.0.1:59000",
+  S3_ENDPOINT: "http://127.0.0.1:19000",
   S3_ACCESS_KEY: "x",
   S3_SECRET_KEY: "x",
   S3_BUCKET: "izgi-media",
@@ -210,7 +210,7 @@ check(
   "S2 resim: media_objects bağlı, storage_key meta-media/…",
   m2 && m2[0]?.storage_key?.slice(0, 24),
 );
-const s3list = await fetch("http://127.0.0.1:59000/izgi-media?list-type=2&prefix=meta-media/")
+const s3list = await fetch("http://127.0.0.1:19000/izgi-media?list-type=2&prefix=meta-media/")
   .then((r) => r.text())
   .catch(() => "");
 check(m2 && s3list.includes(m2[0].storage_key), "S2 resim: nesne S3'te (bucket listesinde)");

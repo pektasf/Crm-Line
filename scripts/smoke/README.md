@@ -19,8 +19,8 @@ openssl req -x509 -newkey rsa:2048 -nodes -keyout $SMOKE_DIR/key.pem \
 docker run -d --name izgi-smoke-pg -e POSTGRES_USER=izgi -e POSTGRES_PASSWORD=smoke-local-only \
   -e POSTGRES_DB=izgi_smoke -p 127.0.0.1:55432:5432 postgres:16
 docker run -d --name izgi-smoke-redis -p 127.0.0.1:56379:6379 redis:7
-docker run -d --name izgi-smoke-s3 -p 127.0.0.1:59000:9090 adobe/s3mock   # minio/minio çekilemedi
-curl -X PUT http://127.0.0.1:59000/izgi-media                              # kova
+docker run -d --name izgi-smoke-s3 -p 127.0.0.1:19000:9090 adobe/s3mock   # minio/minio çekilemedi; Windows 58863-59262 aralığını ayırabilir, 19000 kullanılır
+curl -X PUT http://127.0.0.1:19000/izgi-media                              # kova
 
 docker cp packages/database izgi-smoke-pg:/work
 docker exec izgi-smoke-pg psql -U izgi -d izgi_smoke -c "CREATE ROLE izgi_app NOLOGIN"

@@ -74,7 +74,16 @@ function zohoApiBase(env: NodeJS.ProcessEnv, key: string): string {
   } catch {
     throw new Error(`${key} geçerli bir URL olmalı.`);
   }
-  if (url.username || url.password || url.port || url.search || url.hash || value.includes("\\")) {
+  // Port yalnızca loopback'te serbest (yerel stub/smoke); gerçek Zoho adresinde yok.
+  const loopback = url.hostname === "127.0.0.1" || url.hostname === "localhost";
+  if (
+    url.username ||
+    url.password ||
+    (url.port && !loopback) ||
+    url.search ||
+    url.hash ||
+    value.includes("\\")
+  ) {
     throw new Error(`${key} userinfo, port, sorgu, fragment veya ters eğik çizgi içeremez.`);
   }
   // Ham girdi değil ayrıştırılmış biçim döner (küçük harf host, sondaki eğik çizgi atılır).
