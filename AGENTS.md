@@ -3,7 +3,8 @@
 Bu dosya tüm ajanların ve geliştiricilerin tek kural kaynağıdır. `CLAUDE.md` ve diğer araç kural dosyaları buraya işaret eder, kural kopyalamaz.
 
 ## Mevcut durum
-- **Faz: 1** (G0 geçildi). Hedef ve kapı: `docs/yol-haritasi.md`. Faz kapısı G1 geçilene kadar Faz 2 kodu yazılmaz.
+- **Faz: 2** (G0 geçildi; **G1 KOŞULLU geçildi, 2026-12-05, ürün sahibi onayı**). Hedef ve kapı: `docs/yol-haritasi.md`.
+- **Faz 2 koduna, G1 koşulları kapanana kadar başlanmaz** (kural 5): K1 migration'ların gerçek ortama insan eliyle uygulanması (T-05), K2 Zoho alan metadata doğrulaması (T-02), K3 güvenlik sertleştirmeleri (T-19). Ayrıntı: `docs/takip.md` "G1 kararı". Tasarım, ADR ve araştırma paralel sürer.
 - Kaynak belgeler: `docs/rapor/` (rapor v2.1), `docs/karar-kaydi.md`, `docs/yol-haritasi.md`, `docs/adr/`.
 
 ## Sert kurallar

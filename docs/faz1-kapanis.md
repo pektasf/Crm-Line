@@ -82,3 +82,6 @@ PostgreSQL 16 + Redis 7 + S3 taklidi + sahte Meta/Zoho ile `scripts/smoke/` sür
 - **Reddedildi (hatalı bulgu):** "smoke S7a farklı port aynı hostname'i kanıtlamıyor" — senaryo `127.0.0.1:8443` ile allowlist'teki `127.0.0.1`'i kullanır; yani aynı hostname, farklı port. Birim testleri de (`cdn.example.test:8443`) kapsar.
 - **Bilinen açık, kabul edildi:** gerçek iki oturumlu aynı-işi-devralma yarışı (§6); Zoho'ya gitmiş gecikmiş PUT (ADR-005 "Kalan risk").
 - **Bilinen açık, sonra:** medya indirmede tepe bellek (chunk birleştirme ~2x, eşzamanlı indirmeler); akışla S3 yüklemesi §6'da. Sınır bayt sayısını uygular, bellek tavanı concurrency × maxBytes × ~2 olarak planlanmalı.
+
+## 10. G1 kararı (2026-12-05)
+Ürün sahibi **koşullu geçiş** seçti. Faz 1 kodu `main`'de (PR #4). Koşullar K1 (gerçek ortam migration, T-05), K2 (Zoho metadata, T-02) ve K3 (güvenlik sertleştirmeleri, T-19) kapanana kadar Faz 2 kodu yazılmaz; ayrıntı `docs/takip.md` "G1 kararı".

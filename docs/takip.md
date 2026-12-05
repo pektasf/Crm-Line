@@ -14,12 +14,23 @@ Yol haritası (docs/yol-haritasi.md): Faz 0, Faz 1, Faz 2, Faz 3, Faz 4, Pilot =
 |---|---|
 | Faz 0 (kararlar, ERD, doğrulamalar) | Tamam (G0 geçildi); kalan: karar-kaydi "Faz 0 açık maddeleri" (T-14) |
 | **Faz 1 (mesaj Meta → Zoho, kayıpsız)** | **Kod tamam; gerçek test numarası + gerçek Zoho Leads kanıtı alındı (2026-12-05). G1 KOŞULLU (reviewer):** kalan: 30 dk gerçek bekleme, Contacts/metadata, `security`+insan incelemesi, belge tutarlılığı |
-| Faz 2 (panel gönderim, widget) | Başlanmadı; G1 geçilmeden kod yazılmaz |
+| Faz 2 (panel gönderim, widget) | Başlanmadı; **G1 koşulları (K1–K3) kapanana kadar kod yazılmaz**, tasarım/ADR paralel sürer |
 | Faz 3 (devir, erişim, audit) | Başlanmadı |
 | Faz 4 (QR izleme, pentest, yedek, KVKK) | Başlanmadı |
 | Pilot | Başlanmadı |
 
 Özet: 6 aşamanın 1'i bitti (Faz 0), 2.'si (Faz 1) kod olarak bitti, kapı kanıtı bekliyor.
+
+## G1 kararı (2026-12-05, ürün sahibi: KOŞULLU GEÇİŞ)
+Faz 1 kodu `main`'de (PR #4); gerçek test numarası → Zoho Leads zinciri, resim indirme, OAuth ve smoke 31/31 kanıtlandı. Kapı, aşağıdaki koşullarla geçildi sayılır. Koşullar kapanana kadar Faz 2 kodu yazılmaz (AGENTS.md kural 5):
+
+| Koşul | Ne | Sahibi | Takip |
+|---|---|---|---|
+| K1 | Migration 0001–0004'ün gerçek/pilot ortama uygulanması (yedek, 0002, 0003, eski worker'ları durdur, 0004; `izgi_app` `SET ROLE` kaydı) | İnsan | T-05 |
+| K2 | Zoho alan metadata doğrulaması (`GET /settings/fields`, Leads). Mevcut refresh token kapsamı yetmiyor (`OAUTH_SCOPE_MISMATCH`); okuma kapsamı eklenmeli (kapsam adı doğrulanacak) | İnsan + ajan | T-02 |
+| K3 | Güvenlik sertleştirmeleri: `ZOHO_API_BASE` host allowlist, statik token'ın production'da kapatılması, `oauth_*` ertelemesi için üst sınır ve alarm, medya host/MIME doğrulaması | Ajan, `security` incelemesi | T-19 |
+
+Contacts (T-12) bu kapının dışında: Leads oturduktan sonra ayrı karar.
 
 ## Faz 1 kapısını (G1) engelleyenler
 | # | Konu | Durum | Nasıl kapanır |
