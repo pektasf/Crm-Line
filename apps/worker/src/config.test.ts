@@ -61,7 +61,7 @@ describe("readWorkerConfig", () => {
 });
 
 const MEDIA_ENV = {
-  META_GRAPH_API_BASE: "https://graph.example.test/vX",
+  META_GRAPH_API_BASE: "https://graph.facebook.com/vX",
   META_ACCESS_TOKEN: "sahte-meta-token",
   META_MEDIA_DOWNLOAD_HOSTS: "cdn.example.test, *.media.example.test",
   S3_ENDPOINT: "http://127.0.0.1:9000",
@@ -73,7 +73,7 @@ const MEDIA_ENV = {
 describe("readMediaConfig", () => {
   it("varsayılanlarla geçerli ayarı döner", () => {
     expect(readMediaConfig(MEDIA_ENV)).toEqual({
-      metaApiBase: "https://graph.example.test/vX",
+      metaApiBase: "https://graph.facebook.com/vX",
       metaAccessToken: "sahte-meta-token",
       metaDownloadHosts: ["cdn.example.test", "*.media.example.test"],
       maxBytes: 104_857_600,
@@ -112,9 +112,55 @@ describe("readMediaConfig", () => {
 
   it("Meta API tabanı https değilse reddedilir (token düz metin gitmez)", () => {
     expect(() =>
-      readMediaConfig({ ...MEDIA_ENV, META_GRAPH_API_BASE: "http://graph.example.test" }),
+      readMediaConfig({ ...MEDIA_ENV, META_GRAPH_API_BASE: "http://graph.facebook.com" }),
     ).toThrow("META_GRAPH_API_BASE");
   });
+
+  it.each([
+    "https://graph.example.test/vX",
+    "https://graph.facebook.com.evil.example/vX",
+    "https://evil.example/graph.facebook.com",
+    "https://user:pw@graph.facebook.com/vX",
+    "https://graph.facebook.com:8443/vX",
+    "https://graph.facebook.com/vX?x=1",
+    "https://graph.facebook.com/vX#f",
+    String.raw`https://evil.example\@graph.facebook.com/vX`,
+    "https://127.0.0.1:8445/vX",
+  ])("T-19: izinsiz Meta API tabanı (%s) reddedilir (token oraya gider)", (value) => {
+    expect(() => readMediaConfig({ ...MEDIA_ENV, META_GRAPH_API_BASE: value })).toThrow(
+      "META_GRAPH_API_BASE",
+    );
+  });
+
+  it("T-19: graph.facebook.com büyük harf ve sondaki eğik çizgiyle kabul edilir, normalize döner", () => {
+    expect(
+      readMediaConfig({ ...MEDIA_ENV, META_GRAPH_API_BASE: "https://Graph.Facebook.com/v21.0/" })
+        .metaApiBase,
+    ).toBe("https://graph.facebook.com/v21.0");
+  });
+
+  it.each(["development", "test"])("T-19: NODE_ENV=%s iken 127.0.0.1 (port dahil) serbest", (n) => {
+    expect(
+      readMediaConfig({
+        ...MEDIA_ENV,
+        NODE_ENV: n,
+        META_GRAPH_API_BASE: "https://127.0.0.1:8445/vX",
+      }).metaApiBase,
+    ).toBe("https://127.0.0.1:8445/vX");
+  });
+
+  it.each([undefined, "production", "prod", ""])(
+    "T-19: NODE_ENV=%j iken 127.0.0.1 reddedilir (fail-closed)",
+    (n) => {
+      expect(() =>
+        readMediaConfig({
+          ...MEDIA_ENV,
+          ...(n === undefined ? {} : { NODE_ENV: n }),
+          META_GRAPH_API_BASE: "https://127.0.0.1/vX",
+        }),
+      ).toThrow("META_GRAPH_API_BASE");
+    },
+  );
 
   it.each([
     "*.com",
@@ -269,6 +315,45 @@ describe("readZohoFieldSyncConfig", () => {
           .apiBase,
       ).toBe("https://www.zohoapis.example-dc.test/crm/v8");
     });
+
+    it("T-19: ZOHO_API_ALLOWED_HOSTS içinde 127.0.0.1 yalnızca dev/test'te serbest", () => {
+      expect(() =>
+        readZohoFieldSyncConfig({ ...ZOHO_ENV, ZOHO_API_ALLOWED_HOSTS: "127.0.0.1" }),
+      ).not.toThrow();
+      expect(() =>
+        readZohoFieldSyncConfig({
+          ...ZOHO_ENV,
+          NODE_ENV: "production",
+          ZOHO_API_ALLOWED_HOSTS: "127.0.0.1",
+        }),
+      ).toThrow("ZOHO_API_ALLOWED_HOSTS");
+    });
+
+    it.each(["evil_host.test", "tek-etiket", "a..b.test", "-x.example.test", "host.test/yol"])(
+      "T-19: ZOHO_API_ALLOWED_HOSTS içinde biçimi geçersiz %s sessizce atılmaz",
+      (value) => {
+        expect(() =>
+          readZohoFieldSyncConfig({
+            ...ZOHO_ENV,
+            ZOHO_API_ALLOWED_HOSTS: `www.zohoapis.example-dc.test,${value}`,
+          }),
+        ).toThrow("ZOHO_API_ALLOWED_HOSTS");
+      },
+    );
+
+    it.each([
+      "10.0.0.5",
+      "169.254.169.254",
+      "*.zohoapis.eu",
+      "*.com",
+      "com.au",
+      "co.uk",
+      "www.zohoapis.example-dc.test,192.168.1.10",
+    ])("T-19: ZOHO_API_ALLOWED_HOSTS içinde %s reddedilir", (value) => {
+      expect(() => readZohoFieldSyncConfig({ ...ZOHO_ENV, ZOHO_API_ALLOWED_HOSTS: value })).toThrow(
+        "ZOHO_API_ALLOWED_HOSTS",
+      );
+    });
   });
 
   describe("K3: statik token production'da kapalı", () => {
@@ -411,6 +496,32 @@ describe("readZohoFieldSyncConfig", () => {
           ZOHO_ACCOUNTS_ALLOWED_HOSTS: "accounts.zoho.example-dc.test",
         }).auth,
       ).toMatchObject({ kind: "oauth" });
+    });
+
+    it.each(["evil_host.test", "tek-etiket", "a..b.test", "host.test/yol"])(
+      "T-19: ZOHO_ACCOUNTS_ALLOWED_HOSTS içinde biçimi geçersiz %s sessizce atılmaz",
+      (value) => {
+        expect(() =>
+          readZohoFieldSyncConfig({
+            ...OAUTH_ENV,
+            ZOHO_ACCOUNTS_ALLOWED_HOSTS: `accounts.zoho.example-dc.test,${value}`,
+          }),
+        ).toThrow("ZOHO_ACCOUNTS_ALLOWED_HOSTS");
+      },
+    );
+
+    it.each([
+      "10.0.0.5",
+      "169.254.169.254",
+      "*.zoho.eu",
+      "*.com",
+      "com.au",
+      "co.uk",
+      "accounts.zoho.example-dc.test,192.168.1.10",
+    ])("T-19: ZOHO_ACCOUNTS_ALLOWED_HOSTS içinde %s reddedilir", (value) => {
+      expect(() =>
+        readZohoFieldSyncConfig({ ...OAUTH_ENV, ZOHO_ACCOUNTS_ALLOWED_HOSTS: value }),
+      ).toThrow("ZOHO_ACCOUNTS_ALLOWED_HOSTS");
     });
 
     it.each([
