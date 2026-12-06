@@ -11,11 +11,22 @@ Son güncelleme: 2026-12-05 (akşam). Bu dosya, ertesi gün işe hızlı dönmek
 ## 2. G1 koşulları: durum ve sıradaki işler
 | Koşul | Durum | Sıradaki iş | Kim |
 |---|---|---|---|
-| **K3** güvenlik sertleştirmeleri (T-19) | Kod yazıldı, dalda `feat/g1-k3-sertlestirme`; `security` 3. tur: engelleyici O1 (NODE_ENV fail-open) düzeltildi, D1 kapandı; D2–D6 düşük (takip.md T-19). PR açık, birleştirme sizde. Ajan O1 düzeltmesini yeniden incelemeye sunabilir | PR'ı gözden geçirip birleştir | Ajan + siz (birleştirme) |
+| **K3** güvenlik sertleştirmeleri (T-19) | **KAPANDI** (PR #8 birleşti, 2026-12-05). `security` 3. tur: O1 düzeltildi, D1 kapandı; D2–D6 düşük, takip.md T-19'da | Yok (kalanlar küçük) | — |
+| **T-20** Meta token + `subscribed_apps` doğrulaması (inceleme 2026-12-05) | **BLOK (T-21).** Meta uygulamayı kısıtladı (2026-12-06); itiraz iletildi. Salt okunur inceleme bu durumları bilinmiyor bırakmıştı | Kısıt kalkana kadar Meta'ya istek yok. Yerel smoke 31/31 ve gerçek sunucuda GET 403/POST 401 doğrulandı (2026-12-06). Kısıt kalkınca token/izin/`subscribed_apps` GET kontrolü | Meta + siz |
 | **K2** Zoho alan metadata (T-02) | **Açık.** Refresh token kapsamı yetmiyor: `GET /settings/fields` → `OAUTH_SCOPE_MISMATCH` | Self Client'ta yeni grant kodu üret, kapsama `ZohoCRM.settings.fields.READ` ekle (kapsam adı doğrulanacak), kodu ajana ver; ajan `.env`'ye yazıp Leads alanlarını (`Skype_ID`, `Industry`: tür, uzunluk, picklist) doğrular | Siz + ajan |
 | **K1** migration'ların gerçek ortama uygulanması (T-05) | **Açık, insan işi.** Yalnızca yerel Docker DB'lerde uygulandı | Gerçek/pilot DB'de: yedek → 0002 → 0003 → eski worker'ları durdur → 0004; `izgi_app` ile `SET ROLE` kaydı. Ajan komutları hazırlar, çalıştırmaz | Siz |
 
 K1–K3 kapanınca: `AGENTS.md` Faz 2 koduna başlama notu güncellenir (`takip.md` "G1 kararı" tablosundaki satırlar KAPANDI yapılır), sonra Faz 2 planı.
+
+## 2a. Yön kararı (2026-12-06, K12)
+Hedef ürün QR/bağlı cihaz (TimelinesAI benzeri). Resmî Cloud API ikincil. Önce T-23 doğrulamaları ve QR ADR'si; kod yok. Meta kısıtı çözülmeden aynı Meta hesabına bağlı hiçbir WhatsApp bağlantısı denenmez.
+
+Kapsam (K13): sohbetler Zoho'ya aktarılmaz; platformda izlenir/yazılır, her sohbet bir Zoho `record_id`'ye bağlı, Zoho'da widget, owner değişince sohbet owner'ı da değişebilir. Mevcut Faz 1 hattı (Zoho'ya özet alan yazma) bu hedefe göre yeniden değerlendirilecek (T-16, T-24).
+
+## 2b. Meta kısıtlaması (2026-12-06) — önce bunu oku
+- Uygulama kısıtlandı (T-21). **Meta'ya istek atma, tünel açma, yeni uygulama/hesap deneme** (şartlar 7.e.i.3). İtiraz formu ürün sahibi tarafından iletildi; yanıt bekleniyor.
+- Gerçek Meta kanıtı gerektiren işler (T-03 kalanı, T-20, §4'teki tünel/token adımları) kısıt kalkana kadar askıda. Zoho tarafı (K1, K2) Meta'dan bağımsız sürer.
+- Ham payload metin içerebilir (T-22); Meta'ya "metin hiç saklanmaz" denmedi.
 
 ## 3. Yarın ilk 15 dakika
 1. `git checkout main && git pull`; `docs/takip.md` ve bu dosyayı oku. `gh pr list` ile açık PR'lara bak (K3 PR'ı, varsa diğerleri).
@@ -24,6 +35,7 @@ K1–K3 kapanınca: `AGENTS.md` Faz 2 koduna başlama notu güncellenir (`takip.
 4. K1 için ne zaman yedek alıp uygulayacağınıza karar verin; ajandan komut listesini isteyin (`docs/faz1-kapanis.md` §2 prosedürü).
 
 ## 4. Yerel ortamı yeniden ayağa kaldırmak (gerçek denemeler için)
+**Meta kısıtı kalkana kadar tünel, Callback URL ve token adımları uygulanmaz (T-21).** Yerel smoke (sahte stub) serbest.
 Hiçbir ayar silinmedi: `.env` (gizli, git dışında), Zoho refresh token, Meta WABA aboneliği, yerel DB ve kanal/hasta kayıtları duruyor.
 - **Docker:** `docker start izgi-dev-pg izgi-dev-redis izgi-dev-s3`. S3 kovası kaybolmuşsa: `curl -X PUT http://127.0.0.1:9000/izgi-media`.
 - **Derleme:** `npx tsc -p apps/worker/tsconfig.json && npx tsc -p apps/webhook/tsconfig.json`.

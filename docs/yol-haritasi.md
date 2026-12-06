@@ -10,3 +10,5 @@
 | Pilot | H15–20 | ≥%99,5 aktarım, kayıp 0, yetkisiz erişim 0 |
 
 Faz kapısı geçilmeden sonraki faza kod yazılmaz.
+
+**Yön kararı (2026-12-06, ürün sahibi, K12):** nihai ürün QR/bağlı cihaz üzerinden sohbet izleyen TimelinesAI benzeri bir platformdur. Faz sırası ve içeriği, T-23 doğrulamaları ve QR kanal ADR'si tamamlanınca yeniden planlanır (şimdilik "Faz 4: QR izleme" satırı değişmedi; öne alma kararı ADR sonrası). Faz kapısı kuralı geçerlidir.
