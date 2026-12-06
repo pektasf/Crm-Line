@@ -29,7 +29,9 @@ Durum: Taslak (2026-12-06). **`security` incelemesi ve insan onayı gerekli.** K
 **K5. İç tehdit ve dışa aktarma kontrolü** (ADR-006 açık noktası 1)
 - Toplu dışa aktarma, kopyalama veya tüm geçmişi indirme varsayılan olarak yoktur. Dışa aktarma ayrı yetki + ikinci kişi onayı + gerekçe + log gerektirir; çıktı imzalı, süreli ve kullanıcıya bağlı.
 - İçerik görüntülemeye hız sınırı ve anormallik alarmı: kısa sürede çok sayıda farklı sohbet açma, normal dışı saat, sahibi olmadığı hat. [ÖNERİ: kullanıcı başına saatte N farklı sohbet eşiği, pilotta belirlenir]
-- Ekranda izlenebilir filigran (kullanıcı kimliği + zaman). Medya bağlantıları kullanıcıya bağlı ve kısa ömürlü.
+- **Filigran (ürün sahibi onayı, 2026-12-06):** görünür filigran (kullanıcı kimliği + zaman, sohbet alanı üstünde silik ve çapraz) ve görünmez, kullanıcıya özgü işaret (metinde ve medyada); sızan içeriğin kaynağını bulmaya yarar, tek başına kanıt sayılmaz. Yazdırma stilinde içerik gizlenir; kopyalama/dışa aktarma ayrı yetki ve log. Sekme arka plana geçince bulanıklaştırma isteğe bağlı kullanışlılık önlemidir, güvenlik sınırı değildir.
+- **Ekran görüntüsü engeli yok (bilinçli):** web panelinde ve Zoho widget'ında tarayıcı işletim sisteminin ekran görüntüsünü engelleyemez; PrintScreen/sağ tık engelleri kolay aşılır ve fiziksel kamera ile fotoğraf engellenemez. Yerel mobil uygulamada kısmen mümkün olabilir (doğrulanmadı); web ürünü için geçerli değil. Bu nedenle strateji caydırma + izlenebilirliktir.
+- Medya bağlantıları kullanıcıya bağlı ve kısa ömürlü.
 - Alarm alıcıları: güvenlik/uyum sorumlusu ve CEO'lar; CEO kendi eylemine alarm gelirse diğer CEO'lara da bildirilir.
 - Sınırı kabul: yetkili biri ekranı fotoğraflayabilir. Bunu teknik olarak engelleyemeyiz; caydırıcılık = log + filigran + hukuki taahhüt (çalışan gizlilik sözleşmesi).
 
