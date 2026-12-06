@@ -24,3 +24,11 @@ Kapsam: ADR-006/007/008/009 (K17–K21 revizyonu), çapraz kontrol ADR-010 ve `0
 
 ## Durum
 Bu bulgular ADR revizyon turuna girdi (T-30). Düzeltmeden sonra `security` yeniden inceleyecek.
+
+---
+# 2. tur (security, 2026-12-06, ADR-006..010 T-30 revizyonu sonrası)
+Yeni KRİTİK yok. K-1/K-2 KISMEN (doğrulama yöntemi AÇIK). Kapanan (tasarım): Y-2, Y-3, Y-6, O-1, O-3, O-5, O-6, O-9, O-10, D-3. KISMEN: Y-1, Y-4, Y-5, O-2, O-4, O-7, O-8, O-11, D-1, D-2, D-4.
+**Yüksek:** N-1 bağımsız bildirim kanalı/custodian havuzu/kurtarılan hesap sahibi tenant kontrolünde, 72 saat kısıtı için şema yok; N-2 crypto-shredding ham payload ve yedekte eksik (sealed payload anahtarı sohbet anahtarına bağlı değil, ADR-009 C-2 yedek satırı yanıltıcı); N-3 ADR-007 K3 ile ADR-009 farklı anahtar modeli; N-4 kota/Lead kotası dışarıdan tüketilebilir, aşım davranışı çelişkili; N-5 şirket başına WAHA: ingest kimliği tenant'a bağlı değil.
+**Orta:** N-6 operatör imha geri alma yetkisi ↔ KMS yasağı; N-7 Lead tetiği izgi'nin kendi bağına/`internal_numbers`'a bakmıyor; N-8 migration çift tanımlar ve bağımlılık sırası; N-9 CEO çıkarma yolu yok, dondurma kötüye kullanılabilir; N-10 ADR-010 PII tabloları şifreleme kapsamı dışında; N-11 giriş e-posta araması tenant haritası sızdırır; N-12 izin adları ADR-006 ↔ ADR-009 farklı; N-13 küçük tutarsızlıklar (TOTP/WebAuthn, varsayılan Admin tavanı); N-14 bekleme kuyruğuna elle müdahale = fiilen onay kuyruğu.
+**Düşük:** N-15 Zoho yankı döngüsü; N-16 mesaj tekilliği/sözlük kenarları; N-17 bayat atıflar (karar-kaydi K8/K15/K19 dahil).
+Önerilen sıra: N-1/N-3/N-2 → N-4/N-5 (ürün kararı) → N-8/N-12/N-17 (tek sözlük + tek migration çizelgesi) → kalanlar.
