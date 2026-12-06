@@ -79,6 +79,8 @@ Contacts (T-12) bu kapının dışında: Leads oturduktan sonra ayrı karar.
 
 | T-24 | K13 özellik tasarımı (ADR'ler, kod yok): (a) sohbet ↔ Zoho `record_id` bağı (tek kayıt, çoklu sohbet, kayıt silinme/birleşme), (b) Zoho widget kimlik doğrulama ve gösterim (K10, kural 4), (c) Zoho owner değişimini algılama ve sohbet owner'ına yansıtma (kaynak: Zoho Notification API/webhook, gecikme, hata; **doğrulanacak**), (d) platformdan mesaj gönderme (QR kanalında gönderim riski T-23), (e) mesaj gövdesi saklama (T-16) | AÇIK | `architect`; K2 (eski owner erişimi) ve K3 (yeni sohbet) varsayımları onaylanmalı (T-15) |
 
+| T-25 | **Ek özellik havuzu (ürün sahibi onayıyla eklendi, 2026-12-06; sırası ADR/faz planında):** gelen kutusu (atama, kuyruk, okunmadı, iç not, etiket); devir/escalasyon ve ekip lideri görünümü; medya önizleme (imzalı, süreli link); arama (hasta, kayıt, tarih); denetçi için audit/erişim raporu; QR sağlık panosu (hat durumu, son senkron, kopma uyarısı ve boşluk işareti); Zoho widget'tan yazma; Zoho kayıt owner senkronu. Resmî API açılırsa: şablon yönetimi. Rapor Faz 5 adayları: Zoho Desk ticket bağı, SLA, workflow ile otomatik mesaj, raporlama panoları. Kapsam dışı (rapor §4.2): AI otomatik yanıt, toplu/kampanya, çeviri | AÇIK (planlama) | `architect`; faz kapısı kuralı (kural 5) |
+
 ## Doğrulananlar (kapanmış, kanıtlı)
 - Medya sertleştirme (akış sınırı, host allowlist, redirect engeli, 401 geçici): birim testleri + smoke S4–S7.
 - `storage_key` yarışı: 0002 + `ON CONFLICT`; gerçek PG'de rol yetkisiyle doğrulandı.
