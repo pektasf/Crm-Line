@@ -10,6 +10,10 @@ export const testDatabaseUrl = process.env.IZGI_TEST_DATABASE_URL;
 
 export function assertSafeTarget(value: string): void {
   const parsed = new URL(value);
+  // `?host=` / `?port=` gibi sorgu parametreleri pg tarafından hostname'in yerine geçer; yasak.
+  if (parsed.search !== "") {
+    throw new Error("IZGI_TEST_DATABASE_URL sorgu parametresi (?...) içeremez.");
+  }
   const local = parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost";
   // Dar ad kalıbı: yalnızca izgi_<ad>_test (ör. izgi_t07_test); "test" içeren her ad kabul edilmez.
   const name = parsed.pathname.replace(/^\//, "");
