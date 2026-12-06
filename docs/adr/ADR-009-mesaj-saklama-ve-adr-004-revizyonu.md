@@ -1,150 +1,137 @@
-# ADR-009: Mesaj saklama (kalıcı), alan düzeyinde şifreleme, crypto-shredding, ham payload TTL, imha ve ADR-004 revizyonu
-Durum: Taslak, K17–K24 ve `security` yeniden inceleme bulgularına (T-30) göre revize edildi (2026-12-06). **`security` yeniden incelemesi, hukuk teyidi ve insan onayı gerekli.** Kod ve migration yazılmaz (kural 3, 5). Kaynak kararlar: K5, K7, K13, K14, K15, K17, K18, K22, K23, K24; takip T-14, T-16, T-22, T-28 (f, g), T-29 (b), T-30. Bağlı ADR'ler: ADR-002, ADR-004, ADR-006, ADR-007, ADR-008, ADR-010. Rapor v2.1 §13.2, §13.4, §13.5.
+# ADR-009: Mesaj saklama (kalıcı), alan şifreleme, sadeleştirilmiş imha, ham payload TTL ve ADR-004 revizyonu
+Durum: Taslak, **dördüncü revizyon (2026-12-06): K25 sade imha modeli; security 2. tur N-2, N-3, N-10, N-12.** `security` yeniden incelemesi, hukuk teyidi ve insan onayı gerekli. Kod ve migration yazılmaz (kural 3, 5). Kaynak: K5, K7, K13, K14, K15, K17, K18, K22, K23, K24, **K25**; T-14, T-16, T-22, T-28 (f, g), T-29 (b), T-30. Bağlı: ADR-002, 004, 006, 007, 008, 010. Rapor v2.1 §13.2, §13.4, §13.5.
 
-Sayısal süreler [ÖNERİ]'dir. **Saklama süreleri politika konusudur** (K22: değer sonra); bu ADR mekanizmayı kurar ve süreyi ayarlanabilir kılar. **[doğrulanacak]** teyitsizdir; **[AÇIK]**'ta varsayım yapılmaz.
+Sayısal süreler [ÖNERİ]; saklama süreleri politikadır (K22). **[doğrulanacak]** teyitsiz; **[AÇIK]**'ta varsayım yok. **İddia "anında her kopya yok" değil, "en geç X gün içinde"dir (A-2f, C-5).**
 
-## Ortak sözlük (ADR-008 ile aynı)
-Migration aralıkları: ADR-008 `0005–0011`, ADR-009 `0012–0016`, ADR-006 `0017–0020`, ADR-007 `0021–0025`, ADR-010 `0026–0031`. `messages.origin ∈ platform|device|unknown` ve `chats.chat_kind ∈ direct|group` **yalnızca ADR-008'de tanımlıdır** (`0011`); bu ADR atıf yapar. `zoho_owner_events` TTL/arındırma alanları **yalnızca burada** (B-6, `0014`) tanımlıdır; ADR-008 atıf yapar. Mesaj tekilliği `(channel_id, channel_message_id)`.
+## Ortak sözlük
+Migration aralıkları: ADR-008 `0005–0011`, ADR-009 `0012–0016`, ADR-006 `0017–0020`, ADR-007 `0021–0025`, ADR-010 `0026–0031`. `messages.origin`, `chats.chat_kind` yalnızca ADR-008'de (`0011`). `zoho_owner_events` TTL alanları yalnızca burada (B-6, `0014`). Mesaj tekilliği `(channel_id, channel_message_id)`. **İzin adları ADR-006 1a/14a sözlüğüdür;** bu ADR yeni ad tanımlamaz (C-4).
 
 ## Revizyon notu
-| Kaynak | Değişiklik | Durum |
-|---|---|---|
-| Y-4, O-6 | Crypto-shredding **tek modele** bağlandı (A-2..A-4): anahtar DB dışında, yedek/WAL'da yalnızca şifreli bayt + opak referans; imha defteri DB dışında object lock; DEK kapsamı `chat` (kalıcı `chat_id`), bağ değişiminden etkilenmez; kişi/yanlış bağ için yeniden şifreleme prosedürü | Tasarım düzeyinde |
-| Y-4 | İmha kapsamı tablosu (C-2): mesaj+medya, telefon/ad, blind index, audit referansları, Zoho kopyası | Tasarım düzeyinde |
-| O-7 | Redakte orijinal `audit.view` ile okunmaz: ayrı izin (C-2, C-4) | Tasarım düzeyinde |
-| O-8 | Erasure/retention/hold izinleri; tenant kapanış imhasında 7 gün bekleme (C-4, C-6) | Tasarım düzeyinde |
-| K22 | Saklama süreleri ayarlanabilir politika, değer ertelendi (C-8) | Tasarım düzeyinde |
-| O-4 | Gelen trafik/depolama/KMS çağrı kotası (A-10) | Tasarım düzeyinde |
-| Codex | `zoho_owner_events` TTL (B-6), O-2 tenant kapsamlı UNIQUE'ler ADR-008 D'de | Tasarım düzeyinde |
-| K19, K24 | izgi'de CRM onay kuyruğu yok; `chat_link_reviews` kalktı (C-9, F-3) | Tasarım düzeyinde |
-| K18, K17, K20 | Kalıcı saklama, tenant KEK, history retention korundu | Önceki kararlar |
+| Kaynak | Değişiklik |
+|---|---|
+| K25, N-3 | Model: tenant KEK → **sohbet başına tek DEK (`K_scope`)**; mesaj başına HKDF yok. ADR-007 K3 buraya atıf yapar |
+| K25, N-3 | **Sarılı DEK tek yerde: DB'de sarılı blob**, KEK dışarıda. Yedekte sarılı DEK, KEK yaşadığı sürece açılır (dürüst sınır); yedek penceresi ve KEK sürüm politikası yazıldı (A-2) |
+| N-2 | Ham payload anahtarı (zaman-epoch'lu) sohbet anahtarına bağlı değildir; epoch bitince imha (B-2, B-7); C-2 yedek satırı istisnayı belirtir |
+| K25 | Yedekler 35 gün sonra düşer; iddia "en geç X gün" |
+| N-10 | ADR-010 PII tabloları şifreleme/blind index ve imha kapsamında (A-8, C-2) |
+| N-12 | `erasure.*` kalktı; ADR-006 adlarına atıf (C-4) |
+| Önceki turlar | İmha defteri DB dışı, kapsam `chat`, tenant kapanış beklemesi, kota, ayarlanabilir saklama korundu |
 
 ## Bağlam
-ADR-004 `messages.content` yazmama kararı verdi; K13/K18 gövdenin saklanmasını zorunlu kılar (T-16). Bugün gövde fiilen `webhook_events.payload` içinde düz jsonb durur (T-22). Saklanan şey sağlık verisi, grup üyesi üçüncü kişi verisi ve çalışanın olası kişisel yazışmasıdır (K14: yasak politikadır, teknik denetim değil). Şifreleme/imha mekanizmaları güçlü, süre ve hukuki dayanak politika/hukuktur.
-
-Mevcut şema: `messages.content text NULL`, `content_hash`, `media_objects.encrypted/retention_until`, `message_revisions.action IN ('redact','correct','legal_erase')`, `webhook_events` (güncellenebilir); `messages`/`message_revisions`/`audit_logs` UPDATE/DELETE'e kapalı (kural 2).
+ADR-004 `messages.content` yazmama dedi; K13/K18/K25 gövdeyi kalıcı saklamayı zorunlu kılar (WhatsApp Web'de kopya kullanıcı cihazındadır, izgi'de bağlı cihaz sunucudur). Bugün gövde `webhook_events.payload` içinde düz jsonb durur (T-22). Saklanan şey sağlık verisi, grup üyesi üçüncü kişi verisi ve olası kişisel yazışmadır (K14: yasak politikadır). Mevcut şema: `messages.content text NULL`, `message_revisions.action IN ('redact','correct','legal_erase')`, `webhook_events` güncellenebilir; `messages`/`message_revisions`/`audit_logs` UPDATE/DELETE'e kapalı (kural 2).
 
 ## Karar
 
-### A. Gövde saklanır, yalnızca şifreli; tek anahtar modeli
-1. `messages.content` doldurulur; **düz metin hiçbir kalıcı tabloya yazılmaz.** Değer uygulamada üretilmiş AEAD zarfıdır (ör. AES-256-GCM; algoritma `security`'de **doğrulanacak**). Veritabanı düz metin ve anahtar görmez.
-2. **Anahtar modeli (tek model).** Platform KMS/HSM kökü → **tenant KEK** → **kapsam anahtarı `K_scope`** → **mesaj DEK'i**.
-   - `K_scope` KMS/HSM'de (veya DB dışı anahtar kasasında) **rastgele üretilir** ve tenant KEK ile sarılı olarak **DB dışında** durur; düz hâli yalnızca KMS/HSM içinde veya worker belleğinde kısa ömürlüdür.
-   - **Mesaj DEK'i** `HKDF(K_scope, message_id ‖ nonce)` ile türetilir; mesaj başına anahtar saklanmaz (milyonlarca anahtar yönetimi yok).
-   - **DB'de yalnızca**: şifreli bayt, `alg`, `nonce`, opak `scope_ref` ve anahtar sürüm işaretçisi bulunur. DB, yedekleri ve **WAL**; sarılı DEK, `K_scope`, türetilebilir değer veya KEK **taşımaz**. Yedek/WAL'da bulunabilecek tek şey, anahtarsız hiçbir anlamı olmayan şifreli bayt ve opak referanstır.
-   - **KEK:** tenant başına; başka tenant'ı çözemez; tenant kapanışında KEK imhası tüm tenant verisini kullanılamaz kılar. KEK döndürme `K_scope`'ları yeniden sarar (veri yeniden şifrelenmez). KMS/hosting: Açık 4.
-3. **DEK kapsamı = `chat` (sabit).** Kapsam `chat_id`'dir: kalıcıdır, yazım anında bellidir, **kayıt bağı, merge, convert, bağ düzeltmesi ve `patient_id` değişiminden etkilenmez** (bağ sonrası kapsam değişme sorunu yoktur). Kapsam satır yazılırken belirlenir, sonradan değişmez. Gruplar da `chat` kapsamıdır.
-   - **Kişi/kayıt imhası** = o kişiye ait sohbetlerin kümesi (bağ tarihçesinden ve `messages.patient_id`'den hesaplanır; **yanlış bağ düzeltmesi bu hesabı değiştirir, anahtarı değiştirmez**). Sohbetin tamamı o kişiye aitse `K_scope` imhası. Sohbette başkalarının da mesajı varsa (K1 paylaşılan numara, grup) **yeniden şifreleme prosedürü**: (i) saklanacak mesajlar yeni `K_scope'` altında `correct` revizyonuyla (`message_revisions`, şifreli yeni içerik) yeniden yazılır; (ii) görünür gövde en son revizyon olduğundan okuma kesilmez; (iii) doğrulama sonrası eski `K_scope` imha edilir; (iv) süreç audit'e ve defterine yazılır. Maliyetli ve nadirdir; alternatif seçenekler Açık 2.
-4. **`content_hash` çıplak özet olmaz:** tenant başına ayrı anahtarlı HMAC (DEK'ten ayrı, KMS'te) veya hiç tutulmaz (Açık 6). `previous_content_hash` aynı kurala tabidir.
-5. **Giden mesajlar:** panelden yazılan gövde gönderimden önce şifrelenerek yazılır (`client_message_id` idempotency). Cihazdan yazılan yansıma (K18) aynı yoldan yazılır; `origin` ADR-008 A-9'daki sözlüktür. Taslak sunucuda saklanmaz (Açık 7).
-6. **Okuma:** yalnızca `packages/access` onayından sonra sunucuda çözülür; çözülmüş gövde loglara, hatalara, kuyruğa (işler yalnızca kimlik taşır) ve Zoho'ya gitmez. Çözme her çağrıda `content.view` ve görüntüleme audit'ine bağlıdır (audit çözmeden önce).
-7. **Medya:** `media_objects.encrypted=true` zorunlu, aynı `chat` kapsamı, `retention_until` doldurulur. Nesne deposunda sürümleme/yedek kapalı veya imhada sürümler de silinir (ADR-005/ADR-010 ile hizalı).
-8. **Kişisel tanımlayıcılar (Y-4):** telefon ve ad (`contacts`, `patients`, `chats.peer_*`) düz saklanmaz; şifreli kolon + arama için **blind index** (tenant HMAC anahtarı KMS'te, DB dışında; telefon E.164 normalleştirilmiş). Kapsam: kişi bazlı `K_scope` (contact/patient scope) değil, sohbet kapsamıyla uyumlu `contact` kapsamı; imhası C-2'dedir.
-9. **Arama:** şifreli gövde tam metin aramayı imkânsız kılar (T-25); arama kayıt/tarih/meta üzerinde; içerik arama Açık 8.
-10. **Secret materyali DB'ye konmaz:** KEK/`K_scope`/HMAC anahtarı, OAuth refresh token, Zoho webhook token'ı, QR oturum sırları, MFA sırları DB'de düz veya geri çözülebilir saklanmaz; yalnızca `secret_ref`/`key_ref`. Şema incelemesinde "materyal içeren kolon yok" kontrolü yapılır.
-11. **Kota (O-4):** tenant başına (i) **gelen trafik** (mesaj/saniye, medya bayt/gün), (ii) **depolama** (paket/boyut, K22), (iii) **KMS çağrı bütçesi** (şifreleme, çözme, türetme; bellek içi `K_scope` önbelleği kısa TTL'li, düz diske yazılmaz) uygulanır. Aşımda ham olay **yine kaydedilir** (webhook kaybetmez), işleme yavaşlatılır/ertelenir (backpressure), tenant CEO/Admin ve operatöre alarm gider; sınır gaspı (bir tenant'ın KMS'i tüketip diğerlerini etkilemesi) önlenir. Değerler paket/pilot [ÖNERİ].
+### A. Gövde yalnızca şifreli; iki katmanlı anahtar modeli (K25)
+1. `messages.content` doldurulur; **düz metin hiçbir kalıcı tabloya yazılmaz.** Değer uygulamada üretilmiş AEAD zarfıdır (ör. AES-256-GCM, **doğrulanacak**).
+2. **Anahtar modeli:**
+   a. **Tenant KEK** (şirket başına) KMS/HSM'de; uygulamada/DB'de materyal yok; başka tenant'ı açmaz. **Şirket kapanışında KEK imha planı** (bekleme penceresi C-7); imhadan sonra tenant'ın tüm sarılı DEK'leri açılamaz.
+   b. **Sohbet başına tek DEK `K_scope`:** sohbet açılınca rastgele üretilir, KEK ile sarılır. **Mesaj başına türetme yok;** sohbetin mesajları, revizyonları ve medyası aynı `K_scope` ile, rastgele nonce'la şifrelenir (nonce sınırı **doğrulanacak**; gerekirse GCM-SIV/XChaCha).
+   c. **Sarılı DEK konumu tek yer:** DB'de `data_keys` içinde **sarılı blob** (+ `scope_ref`, `kek_version`, durum). KEK dışarıda. Açık DEK yalnızca KMS çağrısıyla, bellekte, kısa ömürlü (diske/loga/kuyruğa yazılmaz).
+   d. **Dürüst sınır:** sarılı blob DB yedeğinde ve WAL'da da vardır; **yedekte sarılı DEK, KEK'in o sürümü yaşadığı sürece açılır.** İmha sonrası yedek kopyası kendiliğinden anlamsız değildir; güvence (i) servis çözme yolunun defterle kapanması, (ii) yedek ve eski KEK sürümünün zamanla yok edilmesidir. Yedek+KEK erişimi olan taraf için pencere kalır (A-2f).
+   e. **Geri yükleme:** servis **açılmadan** DB dışı imha defteri (C-6) yeniden uygulanır (`destroyed` `scope_ref`'in blob'u silinir, çözme yolu defter uygulanana dek kapalı). Geri yükleme imhayı geri alamaz.
+   f. **Yedek penceresi ve KEK sürüm politikası [ÖNERİ]:** yedekler ve WAL/PITR **35 gün** sonra düşer. KEK **R = 30 günde bir** yeni sürüme döner, blob'lar yeniden sarılır (veri yeniden şifrelenmez). **Eski KEK sürümü, yeni sürüme geçişten en geç 35 gün sonra yok edilir.** `K_scope` imhasında: (i) canlı DB'de blob anında silinir, servis çözemez; (ii) kendi yedeklerimiz en geç **35 gün** içinde düşer; (iii) çıkarılmış/saklanmış yedek kopyası eski KEK sürümü imhasıyla en geç **R+35 = 65 gün** içinde açılamaz olur. **X = 65 gün;** hukuk teyidi gerekir (Açık 5). KMS silme/bekleme yeteneği **doğrulanacak** (Açık 4).
+3. **DEK kapsamı = `chat` (sabit):** kalıcı `chat_id`; kayıt bağı, merge, convert, bağ düzeltmesi, `patient_id` değişiminden etkilenmez. Gruplar da `chat`.
+   - **Kişi silme talebi:** kişiye ait sohbetler (bağ tarihçesi ve `messages.patient_id`'den hesaplanır) bulunur; **o sohbetlerin `K_scope`'ları imha edilir** (C-3). Sohbet yalnızca o kişiye aitse bu yeterlidir.
+   - **Paylaşılan/grup sohbet:** başkalarının mesajı da varsa sohbeti imha etmek onların verisini yok eder; kişinin içeriği **`redact`/`correct` revizyonuyla** işlenir (görünür gövde en son revizyon; orijinal şifreli kalır, `audit.view` ile okunmaz, C-4). **Bu silme değil erişim kısıtıdır;** orijinal aynı `K_scope` altında durur. Gerçek silme için kalan mesajları yeni `K_scope'` altına yeniden yazıp eskisini imha etmek mümkündür (maliyetli, hata riskli). Hangisi yasal silme sayılır: **Açık 2**.
+4. **`content_hash` çıplak özet olmaz:** tenant başına anahtarlı HMAC (KMS) veya hiç (Açık 6); `previous_content_hash` aynı.
+5. **Giden mesajlar** gönderimden önce şifrelenerek yazılır (`client_message_id` idempotency); cihaz yansıması aynı yoldan; taslak sunucuda saklanmaz (Açık 7).
+6. **Okuma:** yalnızca `packages/access` onayından sonra sunucuda çözülür; çözülmüş gövde log/hata/kuyruk/Zoho'ya gitmez; çözmeden önce `content.view` ve görüntüleme audit'i.
+7. **Medya:** `encrypted=true` zorunlu, aynı `K_scope`, `retention_until` dolu. Nesne deposunda sürümleme/yedek kapalı veya imhada sürümler de silinir; depo yedeği de 35 gün penceresindedir.
+8. **Kişisel tanımlayıcılar (Y-4, N-10).** Bu tablolar değiştirilebilirdir; imha anahtar imhasıyla değil **satır silme/anonimleştirme + blind index silme** ile yapılır, yedek penceresi geçerlidir. Alanlar tenant **PII DEK'i (`K_pii`**, KEK ile sarılı, `data_keys`'te) ile şifrelenir; arama tenant HMAC anahtarlı **blind index** ile (anahtar KMS'te; telefon E.164):
+   | Tablo.kolon | Koruma | İmha |
+   |---|---|---|
+   | `contacts` telefon/ad, `patients` ad, `chats.peer_*` | `K_pii` şifreli + `*_bidx` | Satır anonimleştirme, bidx silme |
+   | `contact_identities` (`wa_id`/`lid`/`jid`/`phone`) | `K_pii` şifreli + bidx; düz değer yok | Satır + bidx silme |
+   | `chat_group_participants` (üye telefon/ad) | `K_pii` şifreli + bidx; üyeden contact türetilmez (ADR-010 4.3) | Üye talebinde satır silme; grup imhasında toptan |
+   | `zoho_record_requests` | Kalıcı: yalnızca idempotency anahtarı, durum, `record_id`, zaman; **ad/telefon tutulmaz**; ham gövde B-6 (sealed, TTL) | Gövde TTL ile |
+   | `lead_creation_log` | Yalnızca opak kimlik + zaman + sayaç; PII yok (test) | Politika |
+   | `channels.phone_e164` | `K_pii` şifreli + bidx; tenant kapsamlı UNIQUE bidx üzerinde (ADR-010 küresel UNIQUE notu) | Kanal silme / tenant kapanışı |
+   Kapsam dışı bırakılan alan gerekçeyle `security`'ye yazılır (ADR-007 S5). Kişi bazlı crypto-shredding yoktur (K25).
+9. **Arama:** şifreli gövde tam metin aramayı kapatır (T-25); arama meta ve blind index üzerinde; içerik arama Açık 8.
+10. **Secret DB'ye konmaz:** KEK, HMAC anahtarı, OAuth/Zoho token, QR oturum ve MFA sırları yalnızca `secret_ref`/`key_ref`. **İstisna:** `data_keys`'teki **sarılı** blob (KEK'siz açılmaz). Şema incelemesinde "açık materyal kolonu yok" kontrolü.
+11. **Kota (O-4):** tenant başına gelen trafik, depolama, KMS çağrı bütçesi (`K_scope` önbelleği kısa TTL, diske yazılmaz). Aşımda ham olay yine kaydedilir, işleme ertelenir, alarm; komşu tenant korunur. Değerler [ÖNERİ].
 
-### B. Ham payload TTL ve içerikten arındırma
-1. Ham payload geçici tampondur, arşiv değildir. Kalıcı içerik yalnızca şifreli `messages`'tadır.
-2. **Yazarken koruma:** sıcak yol KMS'e bağımlı olmasın diye ham gövde tenant'a özel **kamu anahtarıyla (sealed zarf)** şifrelenir; özel anahtar yalnızca worker'dadır (DB dışı). Düz jsonb kalkar; geçişe kadar istisna riskidir (T-22). Dağıtım **doğrulanacak**.
-3. **Arındırma tetikleyicisi:** olay `processed` ve türetilen şifreli `messages` commit edildikten sonra. Kişisel/içerik alanları (metin, ad, telefon/`wa_id`, konum, medya açıklaması) çıkarılır; iskelet kalır (tür, `channel_message_id`, zaman, durum).
-4. **TTL [ÖNERİ]:** `processed` 7 gün; `failed/orphan` çözülene kadar, üst sınır 30 gün. Değerler politikadır (Açık 3). K18 kalıcı saklama mesaj içindir, ham payload için değil.
-5. **Arındırma işi:** `apps/worker`, idempotent, parti halinde; içeriksiz loglar; toplu olay olarak audit.
-6. **`zoho_owner_events` (tek tanım burada):** Zoho bildirim ham gövdesi (kayıt kimlikleri, `affected_fields`, olası ad/e-posta) B-2..B-5 kurallarına **aynen** tabidir: sealed zarf `payload_enc`, `processed` sonrası 7 gün, `failed` en çok 30 gün, `payload_scrubbed_at`. Tablonun kendisi ADR-008 `0008`'dedir; TTL kolonları bu ADR `0014`'tedir. Geçersiz token'lı gövde kalıcı yazılmaz. Aynı kural QR ham olayları ve Zoho kayıt isteği/yanıt gövdeleri için de geçerlidir.
-7. **UPDATE ile arındırmanın izi:** `UPDATE` eski satır sürümünü dead tuple/WAL/yedekte bırakır; ham gövde sealed zarfla şifreli olduğundan eski sürüm de şifrelidir ve yedek penceresine (C-5) tabidir; kısa ömürlü partition'ı DROP etmek (UPDATE yerine) [ÖNERİ, `security`]; `VACUUM` ve yedek süresi TTL ile uyumlu seçilir.
-8. Test yalnızca sahte veriyle (kural 1); arındırılmış payload'da telefon/ad/metin deseni kalmadığı doğrulanır.
+### B. Ham payload TTL, epoch anahtarı, arındırma
+1. Ham payload geçici tampondur; kalıcı içerik yalnızca şifreli `messages`'tadır.
+2. **Yazarken koruma (N-2):** ham gövde **zaman-epoch'lu** kamu anahtarıyla sealed zarfa konur: her epoch (**E = 7 gün** [ÖNERİ]) ayrı anahtar çifti, özel anahtar worker/KMS'te. **Dürüst not:** bu anahtar **sohbet anahtarına bağlı değildir;** `K_scope` imhası ham payload'ı okunamaz kılmaz. Ham kopyanın imhası TTL + epoch anahtarı imhasıdır (B-7). Dağıtım **doğrulanacak**.
+3. **Arındırma:** olay `processed` ve şifreli `messages` commit edildikten sonra kişisel/içerik alanları (metin, ad, telefon/`wa_id`, konum, medya açıklaması) çıkarılır; iskelet kalır.
+4. **TTL [ÖNERİ]:** `processed` 7 gün; `failed/orphan` üst sınır 30 gün (Açık 3).
+5. Arındırma `apps/worker`'da, idempotent, parti; içeriksiz log; toplu audit.
+6. **`zoho_owner_events` (tek tanım):** ham gövde B-2..B-5'e aynen tabidir (`payload_enc`, 7/30 gün, `payload_scrubbed_at`); tablo ADR-008 `0008`, TTL kolonları `0014`. Geçersiz token'lı gövde yazılmaz. QR ham olayları ve Zoho kayıt isteği/yanıt gövdeleri de aynı.
+7. **Epoch anahtarı imhası:** epoch bitip en uzun TTL (30 gün) dolunca epoch özel anahtarı imha edilir; ham kopya (yedek/WAL'daki eski UPDATE sürümleri dahil) en geç **E+30 = 37 gün** içinde okunamaz olur. Kısa ömürlü partition DROP [ÖNERİ, `security`]. Kişi talebinde bu pencere hızlandırılamaz (iddiaya dahil, C-5). `failed` olay 30 günü aşarsa yeniden işlenemez (Açık 3).
+8. Test yalnızca sahte veriyle; arındırılmış payload'da telefon/ad/metin deseni kalmaz.
 
-### C. Append-only, imha, yedek ve izinler
-1. **Append-only:** `messages`, `message_revisions`, `audit_logs`, `chat_owner_history` UPDATE/DELETE'e kapalı (kural 2). Düzeltme/redaksiyon yeni satırdır; revizyon şifreli yeni içerik + `scope_ref` taşır. Görünür gövde = en son `correct`/`redact` revizyonu, yoksa `messages.content`.
-2. **İmha kapsamı tablosu** (bir talep neleri etkiler):
-   | Veri | Konum | İmha yöntemi | Not |
-   |---|---|---|---|
-   | Mesaj gövdesi + revizyonlar | `messages`, `message_revisions` | `K_scope` (chat) imhası; kişi talebinde A-3 prosedürü | Satır ve şifreli bayt kalır, okunamaz |
-   | Medya | `media_objects` + nesne deposu | Aynı `K_scope`; nesne ve **sürümleri** ayrıca silinir | Depo yedeği C-5 |
-   | Telefon, ad | şifreli kolonlar (A-8) | `contact` kapsam anahtarı imhası | Düz kopya yok |
-   | Blind index | `*_bidx` | **Satır/değer silinir** (aranabilir tablo; append-only değil); HMAC anahtarı KMS'te kalır, yedekteki kopya yedek penceresiyle ölür | Artık risk: yedek + HMAC anahtarı birlikte ele geçirilirse eşitlik doğrulanabilir; HMAC anahtarı DB dışı |
-   | Audit referansları | `audit_logs.chat_id/patient_id` (FK'siz UUID) | **Silinmez**; içerik/telefon taşımaz (kontrol testi) | Takma kimlik niteliği; hukuk teyidi Açık 5 |
-   | `chat_owner_history`, geçmiş kimlikleri | çalışan kimliği | Silinmez; kullanıcı anonimleştirilir (C-9) | |
-   | Zoho kopyası | tenant'ın Zoho'su | **izgi silmez** (tenant veri sorumlusu Zoho'da kendisi siler); izgi `zoho_record_requests` ve K5 özet kayıtlarından "Zoho'ya ne gitti" listesini imha raporuna verir | Kapsam dışı olduğu açıkça bildirilir |
-   | Ham payload | `webhook_events`, `zoho_owner_events` | TTL (B) | |
-   | Yedekler/WAL | DB ve depo yedekleri | Yalnızca şifreli bayt; `K_scope` imhasıyla okunamaz; pencere C-5 | |
-3. **`legal_erase` = crypto-shredding (ADR-002):** ilgili `K_scope` ve gerekiyorsa HMAC/blind index değeri imha edilir; `message_revisions` (`legal_erase`) + audit oluşur; KVKK sorumlusu onayı (`approved_by`) zorunludur.
-4. **İzinler (ADR-006'ya eklenir, [ÖNERİ] adlar):** `erasure.request`, `erasure.approve`, `retention.manage`, `legal_hold.manage`, `content.view_redacted`. Hiçbiri varsayılan Admin tavanında değildir; CEO açıkça ekler; hepsi step-up + audit. **Redakte içerik:** `redact` yalnızca görünür maskedir; maskelenmiş orijinal **`audit.view` ile okunmaz** (audit.view yalnızca kayıtları gösterir). Orijinal yalnızca `content.view_redacted` ile, step-up + audit + ikinci CEO bildirimiyle okunur. `erasure.approve` talep edenden farklı kişidir (iki kişi).
-5. **Yedek ve WAL:** (a) `K_scope`/DEK/KEK DB yedeğine ve WAL'a asla girmez (A-2); (b) anahtar kasası yedeği ayrı döngüdedir ve **imha anahtar yedeklerinden de uygulanır**, anahtar yedeği saklaması veri yedeğinden kısa/aynıdır; (c) veri yedeği saklama penceresi açıkça yazılır (ör. 35 gün [ÖNERİ]); (d) **geri yükleme sonrası** servis açılmadan önce imha defteri anahtar kasasına ve DB'ye yeniden uygulanır (çözme yolu defter uygulanana dek kapalı); eski bir yedekten anahtar canlanamaz çünkü defter yeniden uygulanır; (e) WAL arşivi şifreli ve süre sınırlıdır; PITR penceresi hukuka bildirilir. Yedekleme/kurtarma sınavı rapor Faz 4.
-6. **İmha defteri DB dışındadır:** otorite DB'deki `data_key_refs` değil, **DB dışı, object lock (WORM) açık depoda imzalı** defterdir (`scope_ref`, tür, talep/onay kimlikleri, KMS yok-etme olay kimliği, zaman). DB'deki `data_key_refs.state` yalnızca önbellektir ve geri yüklemede defterden yeniden kurulur. Defter yalnızca opak referans taşır, kişisel veri taşımaz. **Silme kanıtı:** (a) KMS'te anahtar sürümü yok etme planı + bekleme sonrası kesin silme olayı (sağlayıcı günlüğü [doğrulanacak]); (b) defter kaydı; (c) doğrulama testi: imha sonrası örnek mesajın çözülemediği kaydı (hash'li, içeriksiz); (d) yedek penceresi dolana dek **kısmi imha** durumu izlenir (`backups_expired_at`). Anahtar silme geri alınamaz.
-7. **Bekleme ve iki kişi:** kapsam imhası (`K_scope`) için iki kişi onayı (KVKK sorumlusu + CEO/yetkili) ve **7 gün** bekleme [ÖNERİ]. **Tenant kapanış/ayrılış imhası (KEK)** için 7 gün bekleme **ve tenant dışı doğrulama** (platform operatörü ayrı kimlikle + tenant CEO'larına bağımsız kanaldan bildirim); bekleme süresinde iptal edilebilir. [yorum: "tenant dışı 7 gün bekleme" bu şekilde yorumlandı; Açık 11.]
-8. **Legal hold:** `legal_holds` (tenant, kapsam, neden, açan, bitiş). Hold varken `legal_erase`, süre dolum imhası ve B-4 payload imhası o kapsamda durur. Açma/kaldırma `legal_hold.manage` + step-up, ikinci CEO bildirimi, audit. Hold–talep çatışmasında ilgili kişiye hukuk yoluyla yanıt (Açık 5).
-9. **`audit_logs`, `chat_owner_history`:** içerik taşımaz, imhadan sağ çıkar; saklama audit politikasına bağlı. Kullanıcı hesabı silinirse kayıt anonimleştirilir (`users` pasif, ad maskelenir), history satırları referansla kalır. (`chat_link_reviews` yoktur: K19.)
-10. **Saklama süresi (K18/K22):** varsayılan **süresiz**; süre **tenant politikasıdır** (`retention_policies`: mesaj, medya, audit; kapsam: hat, sohbet türü, etiket; **değer sonradan, kolay değiştirilebilir**, `retention.manage` + step-up + audit). Süre dolunca sessiz imha yok: onaylı imha kuyruğu (C-3, C-7 yolu). Değerler **[AÇIK, T-29 b]**.
+### C. Append-only, imha, yedek, izinler
+1. **Append-only:** `messages`, `message_revisions`, `audit_logs`, `chat_owner_history` UPDATE/DELETE'e kapalı. Revizyon aynı `K_scope` altında şifreli yeni içerik taşır; görünür gövde = en son `correct`/`redact`, yoksa `messages.content`.
+2. **İmha kapsamı:**
+   | Veri | İmha yöntemi | Not |
+   |---|---|---|
+   | Mesaj + revizyonlar | `K_scope` imhası; paylaşılan/grup A-3 | Satır kalır, okunamaz |
+   | Medya (`media_objects` + depo) | Aynı `K_scope`; nesne ve sürümler ayrıca silinir | Depo yedeği 35 gün |
+   | PII kolonları, ADR-010 tabloları | Satır silme/anonimleştirme + bidx silme (A-8) | Yedek 35 gün |
+   | Blind index | Satırla silinir; HMAC anahtarı KMS'te | Artık risk: yedek + HMAC anahtarı ele geçerse eşitlik doğrulanır |
+   | Audit referansları (`chat_id/patient_id` UUID) | **Silinmez**; içerik/telefon taşımaz (test) | Takma kimlik; Açık 5 |
+   | `chat_owner_history` | Silinmez; kullanıcı anonimleşir (C-9) | |
+   | Zoho kopyası | **izgi silmez** (tenant kendisi); `zoho_record_requests`/K5 özetinden "Zoho'ya ne gitti" raporu | Kapsam dışı bildirilir |
+   | **Ham payload** (`webhook_events`, `zoho_owner_events`) | TTL + **epoch anahtarı imhası (B-7); `K_scope` imhasıyla okunamaz olmaz** | **İstisna:** en geç 37 gün |
+   | **Yedekler/WAL** | 35 gün sonra düşer; sarılı blob KEK sürümü yaşadığı sürece açılabilir (A-2d); geri yüklemede defter uygulanır; eski KEK sürümü ≤ 65 gün (A-2f); **ham payload istisnası: epoch anahtarı, ≤ 37 gün** | "En geç X gün" |
+3. **`legal_erase` / kişi silme = `K_scope` imhası:** blob silinir (`data_keys`), `message_revisions` (`legal_erase`) + audit + defter kaydı; talep KVKK sorumlusu, onay CEO 7d (ADR-006 14c, `approved_by`). Paylaşılan/grup: A-3.
+4. **İzinler (ADR-006 1a/14a sözlüğü esastır):** `data.export`, **`data.erase`** (imha talebi/onayı), `retention.manage`, `legal_hold.manage`. Önceki `erasure.request/approve` adları kaldırıldı: talep = KVKK sorumlusu rolünün `data.erase` eylemi; onay = ADR-006 7d CEO onayı (başlatandan farklı, yaşlanmış, WebAuthn). Ayrı onay izni gerekirse **[ÖNERİ, ADR-006'da yok] `data.erase_approve`** (Açık 11). Hiçbiri CEO/Admin tavanında örtük değil (ADR-006 1c); hepsi step-up + audit. **Redakte orijinal** `audit.view` ile okunmaz; okuma için **[ÖNERİ, ADR-006'da yok] `content.view_redacted`** (step-up, audit, ikinci CEO bildirimi); ADR-006'daki `content.view_restricted` (kısıtlı işaretli sohbet) ile karıştırılmaz (Açık 11).
+5. **Yedek ve WAL:** (a) açık `K_scope`/KEK yedeğe girmez, **sarılı blob girer** (A-2d); (b) KEK sürümü imhası anahtar yedeklerinden de uygulanır; (c) veri yedeği **35 gün**; (d) geri yüklemede servis açılmadan defter yeniden uygulanır; (e) WAL arşivi şifreli, 35 günü aşmaz, PITR penceresi hukuka bildirilir; (f) **iddia: kendi yedeklerimiz en geç 35 gün, saklanmış yedek kopyası anahtarla en geç 65 gün, ham payload en geç 37 gün;** hukuk teyidi (K25). Kurtarma sınavı Faz 4.
+6. **İmha defteri DB dışında:** otorite, **object lock (WORM) açık depoda imzalı** defterdir (`scope_ref`, tür, talep/onay kimlikleri, KMS olay kimliği, zaman; yalnızca opak referans). `data_keys.state` önbellektir, geri yüklemede defterden kurulur. **Kanıt:** (a) blob silme + KEK sürümü yok etme olayı (sağlayıcı günlüğü [doğrulanacak]); (b) defter kaydı; (c) imha sonrası örnek mesajın çözülemediği test kaydı (içeriksiz); (d) yedek penceresi dolana dek **kısmi imha** izlenir (`backups_expired_at`). Silme geri alınamaz.
+7. **Bekleme ve iki kişi:** `K_scope` imhası KVKK sorumlusu talebi + CEO onayı + **7 gün** bekleme [ÖNERİ]; operatör geri alma penceresi ADR-006 14c. **Tenant kapanış (KEK) imhası:** 7 gün bekleme + tenant dışı doğrulama (operatör ayrı kimlik + tenant CEO'larına bağımsız bildirim), bekleme süresinde iptal edilebilir; KMS bekleme penceresi ayrıca işler. [yorum: Açık 11]
+8. **Legal hold:** `legal_holds` (tenant, kapsam, neden, açan, bitiş). Hold varken `K_scope` imhası, süre dolum imhası ve B-4/B-7 payload imhası o kapsamda durur (ham payload epoch anahtarı da korunur [ÖNERİ]). Açma/kaldırma `legal_hold.manage` + step-up + ikinci CEO bildirimi + audit. Çatışma: Açık 5.
+9. **`audit_logs`, `chat_owner_history`** içerik taşımaz, imhadan sağ çıkar; kullanıcı silinirse anonimleştirilir.
+10. **Saklama (K18/K22/K25):** varsayılan **süresiz**; süre tenant politikasıdır (`retention_policies`: mesaj, medya, audit; kapsam hat/tür/etiket; `retention.manage` + step-up + audit). Süre dolunca sessiz imha yok: onaylı kuyruk (C-3, C-7). Değerler **[AÇIK, T-29 b]**.
 
 ### D. ADR-004'ün neyi değiştirdiği
-ADR-004 silinmez; üstüne insan onayıyla şu not eklenir:
-> **Revize edildi (2026-12-06): "messages.content yazılmaz" ve "Risk / açık işler" ilk maddesi ADR-009 ile değişmiştir.** K13/K18 gövde saklamayı zorunlu kılar. Diğer maddeler geçerlidir.
+ADR-004 silinmez; insan onayıyla üstüne not: "**Revize edildi (2026-12-06): 'messages.content yazılmaz' ve 'Risk / açık işler' ilk maddesi ADR-009 ile değişmiştir.** Diğer maddeler geçerlidir." `content` şifreli yazılır (A); payload sealed, TTL'li, epoch anahtarıyla imha (B); Zoho'ya yalnızca K5 özet alanları (ADR-008 A-3). Değişmeyenler: iş sözleşmesi (yalnızca `webhook_events.id`), logda içerik yok, `ON CONFLICT DO NOTHING`, tek transaction; anahtar erişilemezse geri alınır, düz yazılmaz.
 
-| ADR-004 | ADR-009 sonrası |
-|---|---|
-| `content` yazılmaz | `content` şifreli yazılır (A); düz metin yok |
-| Risk 1: şifreleme AÇIK, içerik `payload`'da düz | Şifreleme karara bağlandı; payload şifreli, TTL'li, arındırılır (B) |
-| "Gövde saklanmaz" (K5 gerekçesi) | Kalktı; Zoho'ya yalnızca K5 özet alanları ve ADR-008 A-3 sabit alanları |
-Değişmeyenler: iş sözleşmesi (yalnızca `webhook_events.id`), logda içerik yok, `ON CONFLICT DO NOTHING`, tek transaction. Worker: insert şifrelemeyi aynı transaction'da yapar; anahtar erişilemezse geri alınır, düz yazılmaz.
+### E. Mevcut veri
+Faz 1 `messages.content` NULL (sahte veri); geçmişe dönük doldurulmaz; payload TTL dolmuşsa kaynak yok (Açık 9).
 
-### E. Mevcut verinin durumu
-Faz 1'de yazılan `messages.content` NULL'dur (sahte veri, kural 1); geçmişe dönük doldurulmaz. Gerekirse `correct` ile eklenir, payload TTL dolmuşsa kaynak yoktur (Açık 9).
-
-### F. İçeride filtre/gizleme için veri modeli yeri (uygulanmaz)
-1. Şahsi konuşma yasağı politikadır; yansıyan her şey saklanır. Çalışan aydınlatması/onayı ve filtre/gizleme hukuk teyidine bağlıdır (K14, T-29 b).
-2. **Model (sonraki faz):** `chats.peer_cc`, `peer_prefix`, `visibility_state` (`normal|hidden|restricted`), `chat_filter_rules` (tenant, hat, koşul, eylem `hide|restrict_view`). Filtre silmez, görünürlüğü daraltır. `chat_kind` ADR-008'de tanımlıdır.
-3. Spam sayılan (Zoho'da karar, K19/K24) veya gizlenmiş sohbet silinmez; `visibility_state` ile listeden çıkar; saklama kuralları geçerlidir.
-4. Grup üyesi üçüncü kişi: sohbet `chat` kapsamındadır; talepte A-3 yeniden şifreleme veya `redact`; hukuki dayanak Açık 5.
+### F. Filtre/gizleme veri modeli yeri (uygulanmaz)
+Şahsi konuşma yasağı politikadır; yansıyan her şey saklanır; aydınlatma/onay ve filtre hukuk teyidine bağlıdır (K14, T-29 b). Sonraki faz: `chats.peer_cc`, `peer_prefix`, `visibility_state` (`normal|hidden|restricted`), `chat_filter_rules`; filtre silmez, görünürlüğü daraltır. Grup üyesi üçüncü kişi: talepte A-3; hukuki dayanak Açık 5.
 
 ## Neden
-- K13/K18 gövdeyi zorunlu kılar; geri alınamaz hatayı önleyen yol şifreleme + crypto-shredding'dir.
-- Kapsamı kalıcı `chat_id`'ye bağlamak, bağ düzeltmesi/merge gibi kaçınılmaz olaylarla anahtar kapsamının bozulmasını önler; kişi bazlı talep yeniden şifrelemeyle çözülür.
-- Anahtarı ve imha defterini DB dışına almak, yedek/WAL geri yüklemesinin imhayı geri almasını önler; "imha yapıldı" iddiasını doğrulanabilir kılar.
-- Tenant KEK, çok kiracılı izolasyonun kriptografik sınırıdır (K17). Süreyi politika yapmak hukuk kararından önce kod kararı dayatmaz (K22).
-- Düz payload şifreli `messages`'ı anlamsızlaştırır; güvenlik zayıf halkaya göre ölçülür (T-22).
+- K25 iki gerçek ihtiyacı karşılar: şirket kapanışı (KEK) ve kişi talebi (sohbet DEK'i); mesaj başına türetme ve kişi bazlı anahtar ek karmaşıklıktır.
+- Sarılı DEK'i DB'de tutmak işletmeyi basitleştirir; bedeli yedekte KEK yaşadığı sürece açılabilmesidir; yedek penceresi, KEK sürümü, defter ve "en geç X gün" iddiasıyla sınırlanır.
+- Ham payload'ı `K_scope`'a bağlamak sıcak yolu KMS'e bağlar; epoch anahtarı bunu önler, bedeli ayrı kısa pencere (37 gün).
 
 ## Alternatifler
-- Gövdeyi saklamamak: K13/K18 ile uyumsuz. Yalnızca TDE: yedek/yetkili DB erişimine yetmez; ek olarak kullanılır.
-- UPDATE ile maskeleme/silme: kural 2/ADR-002 ihlali. 14 gün karantina: K18 reddetti.
-- Sarılı DEK'i DB'de tutmak: yedek/WAL'dan KEK ile birlikte geri kazanılabilir; reddedildi (Y-4).
-- Kişi/kayıt bazlı DEK (önceki taslak): bağ değiştikçe kapsam kayması; reddedildi. Mesaj bazlı saklanan DEK: milyonlarca anahtar; HKDF ile türetme seçildi.
-- İmha defterini DB'de tutmak: geri yükleme imhayı siler; reddedildi. Tek global KEK: izolasyon yok.
-- Payload'ı hiç saklamamak (yeniden işleme kaybolur) veya sonsuza dek saklamak (ikinci kontrolsüz depo).
+Gövdeyi saklamamak (K13/K18 ile uyumsuz); yalnızca TDE; UPDATE ile silme (kural 2); 14 gün karantina (K18/K25 reddetti); mesaj başına HKDF'li üç katman ve kişi bazlı DEK (K25 reddetti); sarılı DEK'i DB dışında tutmak (işletme maliyeti); imha defterini DB'de tutmak (geri yükleme imhayı siler); tek global KEK; ham payload'ı sohbet DEK'iyle şifrelemek.
 
 ## Riskler
-- Anahtar/defter kaybı = veri kaybı; kasa yedeği ve kurtarma şart. KMS/hosting belirsiz (ADR-007); onaysız kod başlamaz.
-- Yeniden şifreleme prosedürü karmaşık ve hata riskli; yanlışsa saklanacak mesaj kaybolur. Test ve ikinci kişi onayı şart.
-- Kalıcı saklama + grup + olası kişisel yazışma: KVKK maruziyeti; politika yasağı teknik güvence değildir. Gerçek veriyle çalışmadan hukuk teyidi (kural 1).
-- Yedek/WAL penceresi içinde imha tam değildir (kısmi imha izlenir). Blind index artık riski (C-2).
-- Zoho kopyası izgi tarafından silinmez; tenant yükümlülüğü açıkça bildirilmelidir.
-- Kota (A-11) yanlış ayarlanırsa meşru trafik gecikir; ham kayıt kaybolmaz.
-- Çözme maliyeti; çözülmüş içerik önbelleğe konmaz. Arama sınırlı.
-- Geçiş penceresinde düz payload riski (T-22): Faz 2 koduna kadar gerçek veri yok.
+- Anahtar/defter kaybı = veri kaybı; KMS/hosting belirsiz (ADR-007).
+- **Yedek + KEK sürümü erişimi olan taraf imha sonrası 35 güne (sızmış kopya için 65 güne) kadar sarılı DEK'i açabilir;** hukuk "en geç X gün" iddiasını reddederse model değişir (Açık 5).
+- Ham payload penceresi (37 gün) sohbet imhasından bağımsız.
+- Paylaşılan/grup sohbette `redact` silme değildir; yeniden şifreleme hata riskli (ikinci kişi onayı, test).
+- PII silme satır düzeyinde, yedek penceresi geçerli; blind index artık riski.
+- Kalıcı saklama + grup + kişisel yazışma: KVKK maruziyeti (kural 1). Zoho kopyası izgi tarafından silinmez; geçiş penceresinde düz payload (T-22).
 
-## Açık noktalar (ürün sahibi / hukuk)
-1. **[AÇIK]** Saklama süreleri (mesaj, medya, audit, history; hat/grup/tekil) ve dolum imhası (K22: ertelendi). Ham payload 7/30 gün onay bekler.
-2. **[AÇIK]** Kişi ve grup üyesi üçüncü kişi talebi: yeniden şifreleme prosedürü mü, `redact` mi, mesaj bazlı saklanan DEK mi.
+## Açık noktalar
+1. **[AÇIK]** Saklama süreleri ve dolum imhası (K22); ham payload 7/30 gün ve E=7.
+2. **[AÇIK]** Paylaşılan/grup sohbette kişi talebi: `redact`/`correct` (orijinal şifreli kalır) yeterli mi, yoksa kalanın yeni `K_scope'` altına yeniden şifrelenmesi mi gerekir; hangisi KVKK silme sayılır.
 3. **[AÇIK]** `failed/orphan` payload üst yaşı ve yeniden işleme.
-4. **[AÇIK]** KMS/HSM veya gizli yönetici, hosting (Türkiye K9), silme bekleme süresi/yeteneği **[doğrulanacak]**; imha defteri için object lock'lı depo.
-5. **[AÇIK]** Hukuk: geniş içerik erişimi (K15), grup/üçüncü kişi, çalışan aydınlatma/onay, filtre, yurt dışı aktarım, legal hold ve yanıt süreci, yedek penceresi, audit referanslarının takma kimlik sayılması.
+4. **[AÇIK]** KMS/HSM, hosting (Türkiye K9), anahtar sürümü silme bekleme/geri alma yeteneği **[doğrulanacak]**; defter için object lock'lı depo.
+5. **[AÇIK]** Hukuk: **"en geç X gün" iddiası (yedek 35, saklanmış kopya 65, ham payload 37) KVKK'ya uygun mu (K25)**; geniş içerik erişimi (K15), grup/üçüncü kişi, çalışan aydınlatma/onay, filtre, yurt dışı aktarım, legal hold yanıtı, audit referanslarının takma kimlik sayılması.
 6. **[AÇIK]** `content_hash`: HMAC mı, hiç mi.
-7. **[AÇIK]** Gönderilmemiş taslak sunucuda şifreli tutulsun mu.
-8. **[AÇIK]** İçerik arama gerekli mi, yöntem.
-9. **[AÇIK]** Faz 1 test mesajları ve geçmiş mesaj göçü.
-10. **[AÇIK, T-29 b]** K14 ile K18 çelişkisi: hukuki dayanak ve azaltma.
-11. **[AÇIK]** Tenant kapanış imhasında "tenant dışı doğrulama" ve 7 gün bekleme yorumunun teyidi; erasure/retention/hold izin adları ve ADR-006'ya işlenmesi.
-12. **Doğrulanacak:** AEAD/asimetrik zarf, HKDF girdileri, KMS gecikmesi/silme olayları, partition DROP ve yedek davranışı, nesne deposu sürüm/yedek, Meta/Zoho saklama süreleri.
+7. **[AÇIK]** Gönderilmemiş taslak sunucuda tutulsun mu.
+8. **[AÇIK]** İçerik arama gerekli mi.
+9. **[AÇIK]** Faz 1 test mesajları ve geçmiş göçü.
+10. **[AÇIK, T-29 b]** K14 ile K18 çelişkisi.
+11. **[AÇIK]** Kapanış imhasında "tenant dışı doğrulama" ve 7 gün yorumu; ADR-006'da olmayan iki ad (`content.view_redacted`, gerekirse `data.erase_approve`) eklensin mi; ADR-006 14c'deki "ADR-009 C-4" atfı legal hold için C-8 olmalı.
+12. **[AÇIK]** R=30 gün, yedek 35 gün değerleri; `K_pii` ve `channels.phone_e164` şifreleme kapsamı onayı.
+13. **Doğrulanacak:** AEAD/nonce sınırı, asimetrik zarf, KMS gecikmesi/silme olayları, partition DROP ve yedek davranışı, nesne deposu sürüm/yedek, Meta/Zoho saklama süreleri.
 
 ## Etkilenen dosyalar ve tablolar
-- Belge: `docs/adr/ADR-004-...md` ("revize edildi" notu, onay sonrası ayrı commit), `docs/karar-kaydi.md` (K5, K7, K18, K22), `docs/takip.md`, `docs/adr/ADR-002` (crypto-shredding notu), `docs/adr/ADR-006` (yeni izinler), `docs/adr/ADR-010` (telefon/ad şifreleme + blind index; `origin` atfı), `docs/api/openapi.yaml` (çözülmüş içerik yalnızca yetkili yanıtta).
-- Mevcut, değişmeden: `messages`, `message_revisions`, `audit_logs`, `media_objects`, `webhook_events`.
-- **Taslak migration listesi (yazılmadı; ADR-009 aralığı `0012–0016`; insan onayı):**
-  - `0012_message_encryption_columns`: `messages.scope_ref`, `content_alg`, anahtar sürümü; `content_hash` yorumu. (`origin` burada **yok**, ADR-008 `0011`.)
+- Belge: ADR-004 (onay sonrası not), `docs/karar-kaydi.md` (K25), `docs/takip.md`, ADR-002 (crypto-shredding notu), ADR-006 (14c atfı, iki öneri ad), ADR-007 (K3 bu ADR'ye atıf yapar), ADR-010 (PII şifreleme, `channels.phone_e164`), `docs/api/openapi.yaml` (çözülmüş içerik yalnızca yetkili yanıtta).
+- **Taslak migration (yazılmadı; `0012–0016`; insan onayı):**
+  - `0012_message_encryption_columns`: `messages.scope_ref`, `content_alg`, `kek_version`.
   - `0013_message_revisions_content`: şifreli `new_content`, `new_scope_ref`, `new_content_alg`; CHECK: `legal_erase` içerik taşımaz.
-  - `0014_payload_protection_ttl`: `webhook_events.payload_enc`, `payload_scrubbed_at`; `payload` NOT NULL gevşetilir; **`zoho_owner_events` aynı TTL kolonları (tek tanım)**; `(status, received_at)` dizini; partition kararı ayrı.
-  - `0015_encryption_keys_retention_quotas`: `tenant_keks` (`kms_key_ref`, durum; materyal yok), `data_key_refs` (kapsam türü/kimliği, opak `scope_ref`, durum önbelleği; **otorite DB dışı defter**), `legal_holds`, `retention_policies`, `erasure_requests` (birim, durum, iki onay, bekleme), `tenant_ingest_quotas`.
-  - `0016_pii_encryption_and_chat_filter`: telefon/ad şifreli kolonlar + blind index (ADR-010 `contacts` ile eşgüdümlü); `chats.peer_cc`, `peer_prefix`, `visibility_state`; `chat_filter_rules`.
-  - Owner history, tenant kolonları, `zoho_connections`, `chat_kind`, `origin`: ADR-008 `0005–0011`.
-  - `izgi_app` yetkileri dar; `messages`/`message_revisions`/`audit_logs`/`chat_owner_history` için UPDATE/DELETE yasağı korunur; anahtar/retention tabloları dar kimlikle yazılır (ADR-007 K-3). İmha defteri `izgi_app`'in yazamayacağı ayrı kimlikle, DB dışı depoya yazılır.
-- Kod (yazılmaz, Faz 2): `packages/crypto` (zarf, HKDF, KMS arayüzü; yeni paket onayı), `apps/worker`, `apps/webhook`, `packages/access`, `packages/database`.
+  - `0014_payload_protection_ttl`: `webhook_events.payload_enc`, `payload_epoch`, `payload_scrubbed_at`; `payload` NOT NULL gevşer; `zoho_owner_events` aynı kolonlar; `payload_epochs` (epoch, `key_ref`, imha zamanı; materyal yok); `(status, received_at)` dizini.
+  - `0015_encryption_keys_retention_quotas`: `tenant_keks` (`kms_key_ref`, `kek_version`, durum), **`data_keys`** (tür `chat|pii`, opak `scope_ref`, **sarılı blob**, `kek_version`, durum önbelleği; otorite DB dışı defter), `legal_holds`, `retention_policies`, `erasure_requests`, `tenant_ingest_quotas`.
+  - `0016_pii_encryption_and_chat_filter`: A-8 kolonlarının şifreli + `*_bidx` hâli (ADR-010 `0027/0028/0031` ile eşgüdüm); `chats.peer_cc`, `peer_prefix`, `visibility_state`; `chat_filter_rules`.
+  - `izgi_app` yetkileri dar; append-only tablolarda UPDATE/DELETE yasağı korunur; `data_keys`/retention dar kimlikle yazılır (ADR-007 K0); defter ayrı kimlikle DB dışına yazılır.
+- Kod (yazılmaz, Faz 2): `packages/crypto` (yeni paket onayı), `apps/worker`, `apps/webhook`, `packages/access`, `packages/database`.

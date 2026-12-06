@@ -1,5 +1,5 @@
 # ADR-007: Güvenlik katmanları (çok kiracılı), iç tehdit, operatör erişimi ve denetim zinciri
-Durum: Taslak, **üçüncü revizyon (2026-12-06; T-30 güvenlik bulguları, K19 sadeleştirme, K23, K24)**. `security` yeniden incelemesi, hukuk teyidi ve insan onayı gerekli. Kod ve migration yazılmaz (kural 3, 5). Bağlı: K12–K24, ADR-002, ADR-006 (kim neyi yapar), ADR-008, ADR-009, ADR-010 (QR mimarisi), rapor v2.1 §13.5; `docs/inceleme/2026-12-06-adr-006-009-yeniden-inceleme.md`; takip T-27..T-30.
+Durum: Taslak, **üçüncü revizyon (2026-12-06; T-30 güvenlik bulguları, K19 sadeleştirme, K23, K24); K3 K25/N-3'e göre güncellendi.** `security` yeniden incelemesi, hukuk teyidi ve insan onayı gerekli. Kod ve migration yazılmaz (kural 3, 5). Bağlı: K12–K25, ADR-002, ADR-006 (kim neyi yapar), ADR-008, ADR-009, ADR-010 (QR mimarisi), rapor v2.1 §13.5; `docs/inceleme/2026-12-06-adr-006-009-yeniden-inceleme.md`; takip T-27..T-30.
 
 Etiketler: **[KARAR Kn]** ürün sahibi kararı. **[ÖNERİ]** onay bekler (sayılar pilotta ayarlanır). **[AÇIK]** varsayım yapılmaz. **[doğrulanacak]** resmî kaynakla teyit edilmemiş dış bilgi (kural 9). "Kapatıldı" ifadeleri **tasarım düzeyindedir**.
 
@@ -7,7 +7,7 @@ Etiketler: **[KARAR Kn]** ürün sahibi kararı. **[ÖNERİ]** onay bekler (say�
 | Kaynak | Değişiklik | Durum |
 |---|---|---|
 | security O-3, O-4 | K0 bağlam öncesi arama fonksiyonları + imza sırrı kapsamı; K11 giriş/depolama/KMS kotası | Tasarım |
-| security Y-4 | K3 tek anahtar modeli (DEK DB dışı, imha defteri DB dışı); ADR-009 hizalanır | Tasarım; ADR-009 bekler |
+| K25, security N-3 | **K3 tek model: tenant KEK → sohbet başına tek DEK; tanım yalnızca ADR-009 A-2/A-3'te, K3 atıf yapar.** Önceki "sarılı DEK DB'de yok" ifadesi kalktı | Tasarım; ADR-009 ile hizalı |
 | security O-1, O-6 | K6 onay kanıtı çapaya; "tenant doğrulayabilir" iddiası HMAC ile tutarlı daraltıldı (asimetrik çapa/Merkle) | Tasarım |
 | security O-5, O-7 | K10 break-glass (b) izin izin, KMS politika/unwrap yasağı; K5 `audit.view` içerik çözmez | Tasarım |
 | security O-8, O-11 | K5/K7: veri hakları izinleri, imha bekleme; kayıt/davet kötüye kullanımı | Tasarım; hukuk |
@@ -35,12 +35,11 @@ Etiketler: **[KARAR Kn]** ürün sahibi kararı. **[ÖNERİ]** onay bekler (say�
 
 **K2. Yetkilendirme:** ADR-006. Her istekte sunucuda (izin ∩ kapsam ∩ tenant), varsayılan ret, IDOR ve çapraz tenant testleri.
 
-**K3. Veri koruma (tek anahtar modeli, K24-4)**
-- `messages.content` ve medya alan düzeyinde **zarf şifreli** (ADR-009): **tenant başına KEK** (KMS/HSM veya gizli yöneticisi, uygulama ortamı dışında) → DEK. DEK kapsamı ADR-009'dadır (kişi/kayıt, hastasız sohbette sohbet); kapsam yazarken sabittir, kayıt bağı sonradan kurulunca değişmez (sonuç ADR-009 [AÇIK]). Tenant KEK'i başka tenant'ı açmaz; KEK imhası tenant verisini okunamaz kılar.
-- **Tek model:** sarılı DEK **veritabanında ve yedeğinde/WAL'da bulunmaz**; anahtar deposunda (KMS/gizli yönetici) durur, DB'de yalnızca `key_ref` işaretçisi. **İmha defteri** (`destroyed` kayıtları) de DB dışındadır: yazma-bir-kez, tenant `authz` çapasına bağlı; DB geri yüklenince defter yeniden uygulanır. İmhanın kanıtı KMS silme olayı + defter + çözme-başarısızlığı testidir (ADR-009 C). ADR-009 A-2/A-9/C-5 bu modele hizalanır.
-- **Çözme önce audit'e yazılır:** unwrap/çözme, kimlik/karar/kapsamla önce `access` zincirine yazılır; yazılamazsa çözülmez (fail-closed). Çözme yalnızca `packages/access` onayından sonra ayrı `crypto` modülünden; kimlik başına unwrap hız sınırı, toplu çözme alarmı. Çözülmüş içerik loga/kuyruğa/önbelleğe/Zoho'ya gitmez.
-- `content_hash` düz özet olmaz: ayrı anahtarlı HMAC veya hiç (ADR-009). Telefon/ad şifresizdir; [ÖNERİ] alan şifreleme + blind index (S5); o zamana dek "korumasız" risk kayıtlı. **Zoho'ya giden kopya imha kapsamı dışıdır** (tenant'a bildirilir; Zoho'da silme tenantın işi).
-- Zoho'ya içerik gitmez (K13). Loglarda içerik/telefon/token maskeli. Ham payload şifreli, kısa TTL (ADR-009; WAL izi, imha DEK ile). Yedekler şifreli, geri yükleme testi. Nesne yolları tenant önekli.
+**K3. Veri koruma (K25 sade imha modeli; tek tanım ADR-009 A-2/A-3, burada tekrarlanmaz)**
+- Gövde ve medya alan düzeyinde zarf şifreli: **tenant KEK (KMS/HSM) → sohbet başına tek DEK**, mesaj başına türetme yok. Sarılı DEK konumu (DB'de sarılı blob, KEK dışarıda), yedek penceresi (35 gün), KEK sürüm politikası, defterin geri yüklemede yeniden uygulanması ve "en geç X gün" iddiası ADR-009 A-2, A-3, C-5, C-6'dadır. Kişi talebi = sohbet DEK imhası; şirket kapanışı = KEK imhası.
+- **Çözme önce audit'e yazılır:** unwrap/çözme, kimlik/karar/kapsamla önce `access` zincirine yazılır; yazılamazsa çözülmez (fail-closed). Çözme yalnızca `packages/access` onayından sonra ayrı `crypto` modülünden; kimlik başına unwrap hız sınırı, toplu çözme alarmı. Çözülmüş içerik loga/kuyruğa/önbelleğe/Zoho'ya gitmez (Zoho'ya içerik gitmez, K13).
+- `content_hash` düz özet olmaz (ADR-009 A-4). Telefon/ad ve ADR-010 PII tabloları ADR-009 A-8'e göre şifreli + blind index (S5); Zoho'ya giden kopya imha kapsamı dışıdır (tenant'a bildirilir).
+- Ham payload zaman-epoch'lu sealed zarf, kısa TTL; sohbet anahtarına bağlı değildir, epoch anahtarı imhasıyla biter (ADR-009 B-2, B-7). Loglarda içerik/telefon/token maskeli. Yedekler şifreli, geri yükleme testi. Nesne yolları tenant önekli.
 
 **K4. QR kanalı (K12–K14, K16, K18, K19, K23, K24)**
 - **Tüm trafik yansır [KARAR K18]:** eşleşmesiz sohbetler ve **gruplar dahil** alınır, kalıcı saklanır; **WhatsApp Status alınmaz (K23)**. Şahsi konuşma yasağı politikadır (K14). **Telafi kontrolleri:** (i) hat bağlamadan önce aydınlatma/onay kaydı (ADR-006 9c); (ii) "kısıtlı" işaretiyle filtre/gizleme, silinmez (ADR-006 9d); (iii) gruplar işaretli, Zoho'ya gitmez; (iv) erişim izin ∩ kapsam ∩ tenant; (v) eşleşmesiz/kısıtlı erişim loglanır. **Hukuk teyidi:** m.6, çalışan izleme, grup üyesi üçüncü kişiler, aydınlatma, m.9, ilgili kişi hakları, saklama/imha (T-29b).
@@ -107,17 +106,17 @@ Satır değişmezliği tetikleyicisi imhayı (`legal_erase`) imkânsızlaştır�
 - `izgi_authz`, `izgi_lookup`, imzalama servisi, break-glass yolu yüksek değerli hedeflerdir. Eşikler öneridir.
 
 ## Açık sorular (ürün sahibi; varsayım yapılmaz)
-- **S1** Hosting ve anahtar yönetimi (KMS/HSM, WORM depo, TSA); BYOK/HYOK (ADR-006 S6).
+- **S1** Hosting ve anahtar yönetimi (KMS/HSM, WORM depo, TSA); BYOK/HYOK (ADR-006 S6). KEK silme bekleme/geri alma yeteneği ve yedek penceresi (ADR-009 Açık 4, 12).
 - **S2** Bağımsız doğrulayıcı kimin işletmesinde (ayrı ekip/dış denetçi); tenant "uyum kişisi" kim.
 - **S3** Çapa sıklığı (öneri saatlik + olay) ve alarm alıcıları; `channel.link` ikinci kişi onayı.
-- **S4** Lead sınırı değerleri (öneri 25/8/100); aşım davranışı (ADR-008); saklama/imha ve grup üyesi politikası (hukuk).
-- **S5** Telefon/ad şifreleme (blind index) kapsamı.
+- **S4** Lead sınırı değerleri (öneri 25/8/100); aşım davranışı (ADR-008); saklama/imha ve grup üyesi politikası (hukuk; ADR-009 Açık 2, 5).
+- **S5** Telefon/ad şifreleme (blind index) kapsamı: ADR-009 A-8 tablosu (ADR-010 tabloları dahil) önerilir, onay bekler.
 - **S6** Worker ingest yolu: dar DB rolü mü, ingest uç noktası mı.
 - **S7** Kota değerleri ve depolama dolunca davranış.
 - **Doğrulanacak:** KMS/HSM MAC ve asimetrik imza, KMS silme planlaması geri alma, TSA, pgaudit, JSON kanonikleştirme, WhatsApp QR yenileme, bağlı cihaz denetimi, medya filigran, KVKK ihlal süresi, Meta imza sırrı kapsamı.
 
 ## Etkilenen dosyalar ve tablolar (yazılmadı)
-Belge: ADR-002 (roller, RLS, zincir, `izgi_lookup`), ADR-006, ADR-008, ADR-009 (tek anahtar modeli, `audit.view` ifadesi), ADR-010; `docs/karar-kaydi.md` K8 notu; `docs/takip.md` T-27..T-30.
+Belge: ADR-002 (roller, RLS, zincir, `izgi_lookup`), ADR-006, ADR-008, ADR-009 (K25 modeli, `audit.view` ifadesi), ADR-010; `docs/karar-kaydi.md` K8 notu; `docs/takip.md` T-27..T-30.
 Taslak migration (**yazılmadı**, insan onayı sonrası; ortak sözlük: ADR-008 0005–0011, ADR-009 0012–0016, ADR-006 0017–0020, **ADR-007 0021–0025**, ADR-010 0026–0031):
 - `0021_db_roles_grants_authz_events`: kolon düzeyi GRANT/REVOKE (`izgi_app` daraltma), `BYPASSRLS`'siz roller, `FORCE RLS`, `authz_events` (INSERT-only), SECURITY DEFINER iskeleti.
 - `0022_audit_chain_columns`: `audit_logs` yeni alanlar, `audit_chain_heads`, `audit_denied_logs`, `audit_anchors` (Merkle kökü, imza), benzersizlik kısıtları (mevcut satırlar sahte test verisi, kural 1).
