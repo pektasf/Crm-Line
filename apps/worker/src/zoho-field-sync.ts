@@ -120,7 +120,16 @@ export interface BackoffOptions {
  * kesintide Zoho hesaplar sunucusu her dakika yoklanmaz.
  */
 export function authRetryDelayMs(now: Date, createdAt: Date, options: BackoffOptions): number {
-  const age = Math.max(0, now.getTime() - createdAt.getTime());
+  const { baseMs, maxMs } = options;
+  // NaN/negatif/sonsuz bekleme sıcak döngüye veya takılı işe yol açar: sessizce düzeltme, reddet.
+  if (!Number.isFinite(baseMs) || !Number.isFinite(maxMs) || baseMs < 0 || maxMs < baseMs) {
+    throw new RangeError(
+      "authRetryDelayMs: baseMs/maxMs sonlu, negatif olmayan ve baseMs <= maxMs olmalı.",
+    );
+  }
+  const rawAge = now.getTime() - createdAt.getTime();
+  // Geçersiz tarih (NaN) veya saat kayması (negatif yaş) => yaş 0 => baseMs.
+  const age = Number.isFinite(rawAge) ? Math.max(0, rawAge) : 0;
   return Math.min(options.maxMs, Math.max(options.baseMs, Math.floor(age / 10)));
 }
 

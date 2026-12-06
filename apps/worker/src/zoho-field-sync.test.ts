@@ -8,6 +8,7 @@ import {
 } from "./zoho-client.js";
 import type { ZohoRecordsApi } from "./zoho-client.js";
 import {
+  authRetryDelayMs,
   backoffDelayMs,
   buildFieldUpdate,
   FIELD_SYNC_DELAY_MS,
@@ -101,6 +102,33 @@ describe("backoffDelayMs", () => {
       60_000, 120_000, 240_000, 480_000,
     ]);
     expect(backoffDelayMs(20, BACKOFF)).toBe(3_600_000);
+  });
+});
+
+describe("authRetryDelayMs (T-19)", () => {
+  const now = new Date("2026-12-06T12:00:00Z");
+
+  it("iş yaşının onda biri, [baseMs, maxMs] aralığında", () => {
+    expect(authRetryDelayMs(now, now, BACKOFF)).toBe(60_000);
+    expect(authRetryDelayMs(now, new Date(now.getTime() - 3_000_000), BACKOFF)).toBe(300_000);
+    expect(authRetryDelayMs(now, new Date(now.getTime() - 1e12), BACKOFF)).toBe(3_600_000);
+  });
+
+  it("geçersiz tarih (NaN) ve gelecekteki createdAt baseMs'e düşer, NaN dönmez", () => {
+    expect(authRetryDelayMs(now, new Date("geçersiz"), BACKOFF)).toBe(60_000);
+    expect(authRetryDelayMs(new Date(Number.NaN), now, BACKOFF)).toBe(60_000);
+    expect(authRetryDelayMs(now, new Date(now.getTime() + 1e9), BACKOFF)).toBe(60_000);
+  });
+
+  it.each([
+    { baseMs: Number.NaN, maxMs: 3_600_000 },
+    { baseMs: 60_000, maxMs: Number.NaN },
+    { baseMs: -1, maxMs: 3_600_000 },
+    { baseMs: 60_000, maxMs: -1 },
+    { baseMs: Number.POSITIVE_INFINITY, maxMs: 3_600_000 },
+    { baseMs: 120_000, maxMs: 60_000 },
+  ])("geçersiz seçenek %j reddedilir (sıfır/NaN bekleme ile sıcak döngü olmaz)", (options) => {
+    expect(() => authRetryDelayMs(now, now, options)).toThrow(RangeError);
   });
 });
 

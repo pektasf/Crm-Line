@@ -85,12 +85,29 @@ function isDevOrTest(env: NodeJS.ProcessEnv): boolean {
   return mode === "development" || mode === "test";
 }
 
-/** Virgülle ayrılmış, joker içermeyen tam host adları (isteğe bağlı genişletme listesi). */
+/**
+ * Virgülle ayrılmış, joker içermeyen tam host adları (isteğe bağlı genişletme listesi).
+ * Token bu host'lara gider: IP adresi, joker ve genel son ek (com.au, co.uk) reddedilir
+ * (hata, yapılandırma hatasını sessizce yutmaz). Geçersiz biçimli diğer girdiler yok sayılır.
+ */
 function extraHosts(env: NodeJS.ProcessEnv, key: string): string[] {
-  return (env[key] ?? "")
+  const hosts = (env[key] ?? "")
     .split(",")
     .map((h) => h.trim().toLowerCase())
-    .filter((h) => /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(h));
+    .filter((h) => h.length > 0);
+  // İstisna: dev/test'te 127.0.0.1 (yerel stub/smoke).
+  const loopbackOk = (h: string) => h === "127.0.0.1" && isDevOrTest(env);
+  if (
+    hosts.some(
+      (h) => !loopbackOk(h) && (h.includes("*") || /^[0-9.]+$/.test(h) || PUBLIC_SUFFIXES.has(h)),
+    )
+  ) {
+    throw new Error(`${key} IP adresi, joker veya genel son ek içeremez; tam host adı verin.`);
+  }
+  return hosts.filter(
+    (h) =>
+      loopbackOk(h) || /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(h),
+  );
 }
 
 /** Zoho CRM API tabanı: https, izinli host, userinfo yok (yol serbest: /crm/v8). */
@@ -147,10 +164,7 @@ const ZOHO_ACCOUNTS_HOSTS: readonly string[] = [
 function zohoAccountsBase(env: NodeJS.ProcessEnv, key: string): string {
   const raw = required(env, key);
   const url = parseOrigin(raw);
-  const extra = (env.ZOHO_ACCOUNTS_ALLOWED_HOSTS ?? "")
-    .split(",")
-    .map((h) => h.trim().toLowerCase())
-    .filter((h) => /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(h));
+  const extra = extraHosts(env, "ZOHO_ACCOUNTS_ALLOWED_HOSTS");
   if (!url || ![...ZOHO_ACCOUNTS_HOSTS, ...extra].includes(url.hostname)) {
     throw new Error(
       `${key} izinli bir Zoho hesaplar adresi olmalı (https, port/userinfo/yol yok).`,
@@ -210,6 +224,37 @@ function hostList(env: NodeJS.ProcessEnv, key: string): string[] {
   return hosts;
 }
 
+/** Meta Graph API: access token Authorization başlığıyla buraya gider; tek izinli host. */
+const META_GRAPH_HOST = "graph.facebook.com";
+
+/** Meta Graph API tabanı: https, yalnızca graph.facebook.com (dev/test'te 127.0.0.1), userinfo/sorgu yok. */
+function metaGraphBase(env: NodeJS.ProcessEnv, key: string): string {
+  const value = httpsUrl(env, key);
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error(`${key} geçerli bir URL olmalı.`);
+  }
+  const loopback = isDevOrTest(env) && url.hostname === "127.0.0.1";
+  if (!loopback && url.hostname !== META_GRAPH_HOST) {
+    throw new Error(
+      `${key} yalnızca ${META_GRAPH_HOST} olabilir (örn. https://${META_GRAPH_HOST}/v21.0).`,
+    );
+  }
+  if (
+    url.username ||
+    url.password ||
+    (url.port && !loopback) ||
+    url.search ||
+    url.hash ||
+    value.includes("\\")
+  ) {
+    throw new Error(`${key} userinfo, port, sorgu, fragment veya ters eğik çizgi içeremez.`);
+  }
+  return `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
+}
+
 export interface MediaConfig {
   /** [DOĞRULANACAK] Graph API tabanı ve sürümü; varsayılan yok. */
   metaApiBase: string;
@@ -231,7 +276,7 @@ export interface MediaConfig {
 /** Medya aktarımı (ADR-005): Meta Cloud API → S3/MinIO. */
 export function readMediaConfig(env: NodeJS.ProcessEnv = process.env): MediaConfig {
   return {
-    metaApiBase: httpsUrl(env, "META_GRAPH_API_BASE"),
+    metaApiBase: metaGraphBase(env, "META_GRAPH_API_BASE"),
     metaAccessToken: required(env, "META_ACCESS_TOKEN"),
     metaDownloadHosts: hostList(env, "META_MEDIA_DOWNLOAD_HOSTS"),
     maxBytes: positiveInt(env, "MEDIA_MAX_BYTES", 104_857_600),
