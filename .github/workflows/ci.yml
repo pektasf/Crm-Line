@@ -33,4 +33,38 @@ jobs:
         run: pnpm format:check
       - name: Test
         run: pnpm test
+  claim-concurrency:
+    # T-07: gerçek PostgreSQL'e karşı eşzamanlı claim testi. Veritabanı yalnızca bu işin
+    # geçici servis konteyneridir (yerel, atılabilir, sahte veri); gerçek veri yoktur.
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: izgi
+          POSTGRES_PASSWORD: ci-local-only
+          POSTGRES_DB: izgi_ci_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U izgi -d izgi_ci_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      PGPASSWORD: ci-local-only
+      IZGI_TEST_DATABASE_URL: postgres://izgi:ci-local-only@127.0.0.1:5432/izgi_ci_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Migration 0001-0004 uygula (geçici DB)
+        run: |
+          psql -h 127.0.0.1 -U izgi -d izgi_ci_test -v ON_ERROR_STOP=1 -c "CREATE ROLE izgi_app NOLOGIN"
+          for f in packages/database/migrations/000[1-4]_*.sql; do
+            psql -h 127.0.0.1 -U izgi -d izgi_ci_test -v ON_ERROR_STOP=1 -f "$f"
+          done
+      - name: Eşzamanlı claim testi
+        run: pnpm exec vitest run apps/worker/src/claim.concurrency.test.ts
   # Sonra eklenecek: migration doğrulaması (insan onaylı, CI'da yalnızca geçici DB)

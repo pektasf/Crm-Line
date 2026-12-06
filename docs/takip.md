@@ -14,7 +14,7 @@ Yol haritası (docs/yol-haritasi.md): Faz 0, Faz 1, Faz 2, Faz 3, Faz 4, Pilot =
 |---|---|
 | Faz 0 (kararlar, ERD, doğrulamalar) | Tamam (G0 geçildi); kalan: karar-kaydi "Faz 0 açık maddeleri" (T-14) |
 | **Faz 1 (mesaj Meta → Zoho, kayıpsız)** | **Kod tamam; gerçek test numarası + gerçek Zoho Leads kanıtı alındı (2026-12-05). G1 KOŞULLU (reviewer):** kalan: 30 dk gerçek bekleme, Contacts/metadata, `security`+insan incelemesi, belge tutarlılığı |
-| Faz 2 (panel gönderim, widget) | Başlanmadı; **G1 koşulları (K1–K3) kapanana kadar kod yazılmaz**, tasarım/ADR paralel sürer |
+| Faz 2 (panel gönderim, widget) | Başlanmadı; **K2 kapandı, K3 kapandı (kalan düşük maddeler T-19'da); K1 ertelendi (K29): Faz 2 geliştirmesi yerel DB ve sahte veriyle başlayabilir, canlı/pilot DB, gerçek veri ve dağıtımdan önce K1 zorunlu; QR kodu T-23 + ADR + hukuk teyidi olmadan yazılmaz**, tasarım/ADR paralel sürer |
 | Faz 3 (devir, erişim, audit) | Başlanmadı |
 | Faz 4 (QR izleme, pentest, yedek, KVKK) | Başlanmadı |
 | Pilot | Başlanmadı |
@@ -46,7 +46,7 @@ Contacts (T-12) bu kapının dışında: Leads oturduktan sonra ayrı karar.
 ## Kod / test eksikleri
 | # | Konu | Durum | Not |
 |---|---|---|---|
-| T-07 | Gerçek eşzamanlı (iki oturumlu) claim yarışı testi yok; SQL fencing testi sıralı, smoke S12 farklı işleri dağıtır | AÇIK | İki bağlantıdan aynı anda claim sorgusu; her iş yalnızca birine gitmeli. Docker ile yapılabilir (kod değişikliği gerekmez). Codex 2 kez işaret etti |
+| T-07 | Gerçek eşzamanlı claim yarışı testi. **Yapıldı (2026-12-06):** `apps/worker/src/claim.concurrency.test.ts`, 8 bağlantı aynı anda `claimDueFieldSyncJobsQuery`, 15 tur: farklı sohbetlerde kayıp 0 / çift 0, aynı sohbette en fazla 1 iş ve en eski iş. `FOR UPDATE ... SKIP LOCKED` kaldırılınca test kırılıyor (mutasyon kanıtı). Yalnızca `IZGI_TEST_DATABASE_URL` (yerel, adında `test` geçen, 0001-0004 uygulanmış atılabilir DB) tanımlıysa çalışır; yoksa atlanır, CI etkilenmez. Yerel DB: `izgi-dev-pg` içinde `izgi_t07_test`. Kalan: CI'da Postgres servisi yok, test CI'da çalışmıyor | KAPANDI (yerel) | CI'a Postgres servisi eklenirse otomatik çalışır |
 | T-08 | Medya indirmede tepe bellek ~2×maxBytes (chunk birleştirme); eşzamanlı indirmelerde toplam concurrency×maxBytes×2 | AÇIK | Kısa yama: `Content-Length` varsa tek seferde ayır/doldur. Kalıcı: akışla S3'e yükleme (`media.ts`, `s3-storage.ts`). Faz 2 öncesi |
 | T-09 | `sql.ts` sorguları ile `packages/database/tests/0003_zoho_lease_fencing.constraints.sql` içindeki kopya sorgular elle senkron | AÇIK | Sapma riski; başlıktaki uyarı var. İdeal: testin sorguyu `sql.ts`'ten üretmesi veya CI'da fark kontrolü |
 | T-10 | `scripts/smoke/` yeniden koşuldu (2026-12-05, OAuth/redirect/allowlist kodundan sonra): **31/31 geçti**, kayıp 0, çift 0 (iki worker, 6 iş, 6 PUT). Windows'ta 59000 portu sistem tarafından ayrılmıştı, smoke S3 portu 19000'e alındı. Bulgu: `ZOHO_API_BASE` port yasağı yerel stub'ı (127.0.0.1:8444) kırdı; port yalnızca loopback'te serbest bırakıldı. OAuth hata senaryosu smoke'ta yok (T-19) | KAPANDI | — |
