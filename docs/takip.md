@@ -83,6 +83,8 @@ Contacts (T-12) bu kapının dışında: Leads oturduktan sonra ayrı karar.
 
 | T-26 | K15 yetki modeli tasarımı (ADR, kod yok): (a) yetki = rol + kapsam + isteğe bağlı bitiş; "gönder" yetkisi "gör" yetkisinden ayrı, (b) CEO/Admin rol-yetki verme-alma akışı: **devretme yok (karar)**, Admin yetkileri CEO tarafından kısıtlanabilir, CEO kendine verebilir ama tamamı loglanır; Zoho CRM profil/rol modeli referans, (c) verme/alma/kullanımın değiştirilemez audit kaydı, (d) rapor §13.1/§13.2 `role_assignments`/`chat_grants` modeliyle uyum (`packages/access`), (e) MFA zorunlu (karar); CEO'nun tüm içeriği görmesi bilinçli istisna, erişim loglanır; CEO hesabı kurtarma/break-glass, (f) gönderim hız sınırı yetkiden bağımsız (T-23). Eski owner erişimi K2 varsayımıyla bağlantılı (T-15) | ADR TASLAK YAZILDI (`docs/adr/ADR-006-yetki-modeli-ve-kurtarma.md`); `security` incelemesi ve ürün sahibi onayı bekliyor (break-glass süreleri öneri) | `security` incelemesi; kritik alan, insan onayı şart |
 
+| T-27 | Güvenlik katmanları (ADR-007 taslak): iç tehdit/dışa aktarma kontrolü, audit hash zinciri (HMAC anahtarı DB dışında, günlük dış çapa), QR hız sınırı + kill switch, şifreleme/anahtar yönetimi, izleme/olay müdahale. Açık: eşikler (pilot), anahtar yönetimi aracı ve hosting, hukuk teyidi (CEO içerik erişimi, çalışan aydınlatma, ihlal bildirim süresi), ADR-002'deki "hash zincirini kim hesaplar" sorusu bu ADR ile kapanır | AÇIK (taslak yazıldı) | `security` incelemesi + insan onayı; ADR-006 ile birlikte |
+
 ## Doğrulananlar (kapanmış, kanıtlı)
 - Medya sertleştirme (akış sınırı, host allowlist, redirect engeli, 401 geçici): birim testleri + smoke S4–S7.
 - `storage_key` yarışı: 0002 + `ON CONFLICT`; gerçek PG'de rol yetkisiyle doğrulandı.
