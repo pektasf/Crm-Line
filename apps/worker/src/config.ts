@@ -88,7 +88,7 @@ function isDevOrTest(env: NodeJS.ProcessEnv): boolean {
 /**
  * Virgülle ayrılmış, joker içermeyen tam host adları (isteğe bağlı genişletme listesi).
  * Token bu host'lara gider: IP adresi, joker ve genel son ek (com.au, co.uk) reddedilir
- * (hata, yapılandırma hatasını sessizce yutmaz). Geçersiz biçimli diğer girdiler yok sayılır.
+ * (hata, yapılandırma hatasını sessizce yutmaz). Geçersiz biçimli girdi de hata verir (sessizce atılmaz).
  */
 function extraHosts(env: NodeJS.ProcessEnv, key: string): string[] {
   const hosts = (env[key] ?? "")
@@ -104,10 +104,13 @@ function extraHosts(env: NodeJS.ProcessEnv, key: string): string[] {
   ) {
     throw new Error(`${key} IP adresi, joker veya genel son ek içeremez; tam host adı verin.`);
   }
-  return hosts.filter(
-    (h) =>
-      loopbackOk(h) || /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(h),
-  );
+  const valid = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
+  if (!hosts.every((h) => loopbackOk(h) || valid.test(h))) {
+    throw new Error(
+      `${key} geçersiz biçimli host içeriyor; tam host adı verin (ör. www.zohoapis.example.test).`,
+    );
+  }
+  return hosts;
 }
 
 /** Zoho CRM API tabanı: https, izinli host, userinfo yok (yol serbest: /crm/v8). */

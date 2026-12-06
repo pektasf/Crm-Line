@@ -124,6 +124,8 @@ describe("authRetryDelayMs (T-19)", () => {
     { baseMs: Number.NaN, maxMs: 3_600_000 },
     { baseMs: 60_000, maxMs: Number.NaN },
     { baseMs: -1, maxMs: 3_600_000 },
+    { baseMs: 0, maxMs: 3_600_000 },
+    { baseMs: 0, maxMs: 0 },
     { baseMs: 60_000, maxMs: -1 },
     { baseMs: Number.POSITIVE_INFINITY, maxMs: 3_600_000 },
     { baseMs: 120_000, maxMs: 60_000 },

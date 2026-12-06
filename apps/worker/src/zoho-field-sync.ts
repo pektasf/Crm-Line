@@ -122,9 +122,9 @@ export interface BackoffOptions {
 export function authRetryDelayMs(now: Date, createdAt: Date, options: BackoffOptions): number {
   const { baseMs, maxMs } = options;
   // NaN/negatif/sonsuz bekleme sıcak döngüye veya takılı işe yol açar: sessizce düzeltme, reddet.
-  if (!Number.isFinite(baseMs) || !Number.isFinite(maxMs) || baseMs < 0 || maxMs < baseMs) {
+  if (!Number.isFinite(baseMs) || !Number.isFinite(maxMs) || baseMs <= 0 || maxMs < baseMs) {
     throw new RangeError(
-      "authRetryDelayMs: baseMs/maxMs sonlu, negatif olmayan ve baseMs <= maxMs olmalı.",
+      "authRetryDelayMs: baseMs/maxMs sonlu, pozitif ve baseMs <= maxMs olmalı.",
     );
   }
   const rawAge = now.getTime() - createdAt.getTime();

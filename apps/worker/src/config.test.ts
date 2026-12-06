@@ -329,6 +329,18 @@ describe("readZohoFieldSyncConfig", () => {
       ).toThrow("ZOHO_API_ALLOWED_HOSTS");
     });
 
+    it.each(["evil_host.test", "tek-etiket", "a..b.test", "-x.example.test", "host.test/yol"])(
+      "T-19: ZOHO_API_ALLOWED_HOSTS içinde biçimi geçersiz %s sessizce atılmaz",
+      (value) => {
+        expect(() =>
+          readZohoFieldSyncConfig({
+            ...ZOHO_ENV,
+            ZOHO_API_ALLOWED_HOSTS: `www.zohoapis.example-dc.test,${value}`,
+          }),
+        ).toThrow("ZOHO_API_ALLOWED_HOSTS");
+      },
+    );
+
     it.each([
       "10.0.0.5",
       "169.254.169.254",
@@ -485,6 +497,18 @@ describe("readZohoFieldSyncConfig", () => {
         }).auth,
       ).toMatchObject({ kind: "oauth" });
     });
+
+    it.each(["evil_host.test", "tek-etiket", "a..b.test", "host.test/yol"])(
+      "T-19: ZOHO_ACCOUNTS_ALLOWED_HOSTS içinde biçimi geçersiz %s sessizce atılmaz",
+      (value) => {
+        expect(() =>
+          readZohoFieldSyncConfig({
+            ...OAUTH_ENV,
+            ZOHO_ACCOUNTS_ALLOWED_HOSTS: `accounts.zoho.example-dc.test,${value}`,
+          }),
+        ).toThrow("ZOHO_ACCOUNTS_ALLOWED_HOSTS");
+      },
+    );
 
     it.each([
       "10.0.0.5",
