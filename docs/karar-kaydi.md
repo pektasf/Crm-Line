@@ -15,6 +15,7 @@ Durumlar: VERİLDİ / VARSAYIM (onay bekler) / AÇIK (karar gerekli)
 | K9 | Hosting / Zoho veri merkezi | VERİLDİ | Türkiye (KVKK için yerel sunucu) + Zoho EU/TR uyumu |
 | K10 | Widget kimlik doğrulama | VERİLDİ | Sunucu tarafı doğrulama |
 | K11 | Ekip | VARSAYIM | Yalın çekirdek + kademeli |
+| K12 | Ürün yönü: birincil kanal | VERİLDİ (2026-12-06, ürün sahibi) | Hedef, TimelinesAI benzeri çalışmak: şirket numarası WhatsApp "Bağlı cihazlar" ile QR üzerinden bağlanır, sohbetler izlenir ve Zoho'ya aktarılır. Resmî Cloud API ikincil/opsiyonel kanaldır (Meta uygulaması kısıtlı, T-21). **Doğrulanmadı:** bu yolun WhatsApp şartları, numara kısıtlama riski, KVKK/rıza ve teknik kütüphane durumu (T-23). Doğrulama + ADR + hukuk teyidi olmadan QR kodu yazılmaz |
 
 ## Faz 0 açık maddeleri
 - Başlangıç tarihi (H0): AÇIK
