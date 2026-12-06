@@ -67,5 +67,5 @@ jobs:
           done
       - name: Eşzamanlı claim (T-07) ve lease çitleme (T-09) testleri
         # Aynı veritabanını paylaştıkları için sırayla (dosya paralelliği kapalı).
-        run: pnpm exec vitest run --no-file-parallelism apps/worker/src/claim.concurrency.test.ts apps/worker/src/lease-fencing.integration.test.ts
+        run: pnpm exec vitest run --no-file-parallelism apps/worker/src/claim.concurrency.test.ts apps/worker/src/lease-fencing.integration.test.ts apps/worker/src/store-queries.integration.test.ts
   # Sonra eklenecek: migration doğrulaması (insan onaylı, CI'da yalnızca geçici DB)

@@ -8,16 +8,43 @@ import pg from "pg";
  */
 export const testDatabaseUrl = process.env.IZGI_TEST_DATABASE_URL;
 
+/**
+ * Yalnızca yerel, atılabilir ve adı izgi_<ad>_test kalıbındaki bir veritabanına izin verir.
+ * Port bilerek serbesttir: yerel Docker/SSH'sız Postgres farklı port kullanabilir; koruma
+ * port'a değil host ve veritabanı adına dayanır. Sorgu (`?host=`, `?port=`) ve parça (`#`)
+ * yasaktır: pg sorgu parametresiyle hostname'i ezebilir.
+ */
 export function assertSafeTarget(value: string): void {
-  const parsed = new URL(value);
-  const local = parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost";
-  // Dar ad kalıbı: yalnızca izgi_<ad>_test (ör. izgi_t07_test); "test" içeren her ad kabul edilmez.
-  const name = parsed.pathname.replace(/^\//, "");
-  if (!local || !/^izgi_[a-z0-9_]*_test$/.test(name)) {
+  const reject = (): never => {
     throw new Error(
-      "IZGI_TEST_DATABASE_URL yerel ve adı izgi_*_test kalıbında bir veritabanı olmalı.",
+      "IZGI_TEST_DATABASE_URL yerel (127.0.0.1/localhost), sorgusuz ve adı izgi_*_test kalıbında bir postgres URL'i olmalı.",
     );
+  };
+  // new URL baştaki/sondaki boşluğu ve kontrol karakterlerini sessizce temizler; pg ise aynı
+  // dizeyi farklı ayrıştırır (ör. başta boşlukla host "base" olur). İki ayrıştırıcının aynı
+  // hedefi görmesi için boşluk ve kontrol karakterleri baştan reddedilir.
+  if (
+    /\s/.test(value) ||
+    [...value].some((c) => c.charCodeAt(0) < 0x20 || c.charCodeAt(0) === 0x7f)
+  )
+    reject();
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    return reject();
   }
+  if (parsed.protocol !== "postgres:" && parsed.protocol !== "postgresql:") reject();
+  if (parsed.hostname !== "127.0.0.1" && parsed.hostname !== "localhost") reject();
+  if (parsed.search !== "" || parsed.hash !== "") reject();
+  let name: string;
+  try {
+    name = decodeURIComponent(parsed.pathname.replace(/^\//, ""));
+  } catch {
+    return reject();
+  }
+  // "izgi_test" ve "izgi__test" reddedilir: araya en az bir boş olmayan parça gerekir.
+  if (!/^izgi_[a-z0-9]+(?:_[a-z0-9]+)*_test$/.test(name)) reject();
 }
 
 export function createTestDb(url: string, maxConnections: number): Kysely<unknown> {

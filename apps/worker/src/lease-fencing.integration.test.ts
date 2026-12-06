@@ -81,9 +81,11 @@ describe.skipIf(!url)("T-09: lease çitleme (gerçek PostgreSQL, sql.ts sorgular
         trx,
       );
 
-      const [a] = await claim(trx);
-      expect(a?.leaseVersion, "claim: ilk sürüm 1").toBe(1);
-      const jobId = a!.id;
+      const claimedA = await claim(trx);
+      expect(claimedA, "claim: tek iş alınır").toHaveLength(1);
+      const a = claimedA[0]!;
+      expect(a.leaseVersion, "claim: ilk sürüm 1").toBe(1);
+      const jobId = a.id;
       const renew = async (leaseVersion: number) =>
         (await renewFieldSyncLeaseQuery({ id: jobId, leaseVersion }).execute(trx)).rows.length;
       const complete = async (leaseVersion: number, zohoRef: string) =>
@@ -119,9 +121,10 @@ describe.skipIf(!url)("T-09: lease çitleme (gerçek PostgreSQL, sql.ts sorgular
       expect(await renew(1), "A lease yeniler").toBe(1);
 
       await sql`UPDATE zoho_sync_jobs SET updated_at = now() - interval '1 hour'`.execute(trx); // A'nın lease'i doldu
-      const [b] = await claim(trx);
-      expect(b?.id).toBe(jobId);
-      expect(b?.leaseVersion, "devralma: B sürüm 2 alır").toBe(2);
+      const claimedB = await claim(trx);
+      expect(claimedB, "devralma: tek iş alınır").toHaveLength(1);
+      expect(claimedB[0]!.id).toBe(jobId);
+      expect(claimedB[0]!.leaseVersion, "devralma: B sürüm 2 alır").toBe(2);
 
       expect(await renew(1), "A eski sürümle yenileyemez").toBe(0);
       // B hâlâ 'running' iken status kontrolü tek başına koruyamaz; yalnızca sürüm korur.
@@ -150,14 +153,63 @@ describe.skipIf(!url)("T-09: lease çitleme (gerçek PostgreSQL, sql.ts sorgular
         (${ORG}, ${CHAT_2}, 'write_fields', 'pending', now() - interval '1 minute', now() - interval '2 minute')`.execute(
         trx,
       );
+      const first = await claim(trx);
+      expect(first.length, "aynı sohbetin yalnızca en eski işi + başka sohbetin işi alınır").toBe(
+        2,
+      );
+      const oldest = await sql<{ id: string }>`
+        SELECT id FROM zoho_sync_jobs WHERE chat_id = ${CHAT_1} ORDER BY created_at, id LIMIT 1`.execute(
+        trx,
+      );
+      const chat1 = first.filter((r) => r.chatId === CHAT_1);
       expect(
-        (await claim(trx)).length,
-        "aynı sohbetin yalnızca en eski işi + başka sohbetin işi alınır",
-      ).toBe(2);
+        chat1.map((r) => r.id),
+        "sohbet 1'den en eski iş alınır (FIFO)",
+      ).toEqual([oldest.rows[0]!.id]);
+      expect(
+        first.some((r) => r.chatId === CHAT_2),
+        "başka sohbetin işi engellenmez",
+      ).toBe(true);
       expect(
         (await claim(trx)).length,
         "canlı lease varken aynı sohbetin sonraki işi alınmaz",
       ).toBe(0);
+    });
+  });
+
+  it("güncel sürümü tutan sahip reschedule ve kill yazabilir (olumlu kontrol)", async () => {
+    await inRolledBackTx(async (trx) => {
+      await sql`INSERT INTO zoho_sync_jobs (organization_id, chat_id, job_type, status, next_attempt_at) VALUES
+        (${ORG}, ${CHAT_1}, 'write_fields', 'pending', now() - interval '1 minute'),
+        (${ORG}, ${CHAT_2}, 'write_fields', 'pending', now() - interval '1 minute')`.execute(trx);
+      const claimed = await claim(trx);
+      expect(claimed).toHaveLength(2);
+      const [j1, j2] = claimed as [(typeof claimed)[number], (typeof claimed)[number]];
+      const status = async (id: string) =>
+        (
+          await sql<{ status: string }>`SELECT status FROM zoho_sync_jobs WHERE id = ${id}`.execute(
+            trx,
+          )
+        ).rows[0]!.status;
+
+      const rescheduled = await rescheduleFieldSyncJobQuery({
+        id: j1.id,
+        leaseVersion: j1.leaseVersion,
+        attempts: 1,
+        nextAttemptAt: new Date(),
+        lastError: "http_503",
+      }).execute(trx);
+      expect(rescheduled.rows, "güncel sürümle reschedule yazar").toHaveLength(1);
+      expect(await status(j1.id)).toBe("pending");
+
+      const killed = await killFieldSyncJobQuery({
+        id: j2.id,
+        leaseVersion: j2.leaseVersion,
+        attempts: 5,
+        lastError: "network",
+      }).execute(trx);
+      expect(killed.rows, "güncel sürümle kill yazar").toHaveLength(1);
+      expect(await status(j2.id)).toBe("dead");
     });
   });
 });
