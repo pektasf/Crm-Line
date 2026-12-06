@@ -24,6 +24,11 @@ describe("assertSafeTarget", () => {
     "postgres://u:p@127.0.0.1:5432/izgi%E0%A4%A_test",
     "postgres://u:p@127.0.0.1:5432/izgi",
     "not a url",
+    " postgres://u:p@localhost:5432/izgi_t31_test",
+    "postgres://u:p@localhost:5432/izgi_t31_test ",
+    "\tpostgres://u:p@localhost:5432/izgi_t31_test",
+    "postgres://u:p@localhost:5432/izgi_t31_test\n",
+    "postgres://u:p@local\nhost:5432/izgi_t31_test",
   ])("reddeder: %s", (url) => {
     expect(() => assertSafeTarget(url)).toThrow(/izgi_\*_test/);
   });

@@ -21,6 +21,7 @@ const CONTACT_1 = "00000000-0000-4000-8000-0000000031d1";
 const CONTACT_2 = "00000000-0000-4000-8000-0000000031d2";
 const CHAT_1 = "00000000-0000-4000-8000-0000000031e1";
 const CHAT_2 = "00000000-0000-4000-8000-0000000031e2";
+const OTHER_ORG = "00000000-0000-4000-8000-0000000031b1";
 
 class Rollback extends Error {}
 
@@ -39,9 +40,8 @@ describe.skipIf(!url)("T-31: sorgu davranışı (gerçek PostgreSQL, sql.ts sorg
   async function inRolledBackTx(fn: (trx: Transaction<unknown>) => Promise<void>): Promise<void> {
     await expect(
       db.transaction().execute(async (trx) => {
-        await sql`INSERT INTO organizations (id, name) VALUES (${ORG}, 'T-31 Test Org')`.execute(
-          trx,
-        );
+        await sql`INSERT INTO organizations (id, name) VALUES
+                  (${ORG}, 'T-31 Test Org'), (${OTHER_ORG}, 'T-31 Other Org')`.execute(trx);
         await sql`INSERT INTO channels (id, organization_id, type, phone_e164, display_name, status)
                   VALUES (${CHANNEL}, ${ORG}, 'cloud_api', '+15555553100', 'T-31', 'test')`.execute(
           trx,
@@ -81,8 +81,8 @@ describe.skipIf(!url)("T-31: sorgu davranışı (gerçek PostgreSQL, sql.ts sorg
         ).rows[0]!;
         expect(job.status).toBe("pending");
         expect(job.jobType).toBe("write_fields");
-        expect(Number(job.minutes)).toBeGreaterThanOrEqual(29);
-        expect(Number(job.minutes)).toBeLessThanOrEqual(31);
+        // Tek transaction'da now() sabit olduğundan fark tam 30 dakikadır.
+        expect(Number(job.minutes)).toBeCloseTo(30, 2);
       });
     });
 
@@ -111,6 +111,22 @@ describe.skipIf(!url)("T-31: sorgu davranışı (gerçek PostgreSQL, sql.ts sorg
         );
         expect(await ensure(trx, CHAT_1)).toHaveLength(1);
         expect(await count(trx, CHAT_1)).toBe(2);
+      });
+    });
+
+    it("başka kuruluşun kimliğiyle çağrı çapraz bağ kuramaz (bileşik FK reddeder, iş açılmaz)", async () => {
+      await inRolledBackTx(async (trx) => {
+        await sql`SAVEPOINT cross_org`.execute(trx);
+        const error = await ensureFieldSyncJobQuery({ organizationId: OTHER_ORG, chatId: CHAT_1 })
+          .execute(trx)
+          .then(
+            () => null,
+            (e: unknown) => e as { code?: string; constraint?: string },
+          );
+        await sql`ROLLBACK TO SAVEPOINT cross_org`.execute(trx);
+        expect(error?.code).toBe("23503");
+        expect(error?.constraint).toBe("zoho_sync_jobs_chat_fk");
+        expect(await count(trx, CHAT_1)).toBe(0);
       });
     });
 
@@ -154,6 +170,16 @@ describe.skipIf(!url)("T-31: sorgu davranışı (gerçek PostgreSQL, sql.ts sorg
       await inRolledBackTx(async (trx) => {
         await link(trx, await seedPatient(trx, "TEST-OLD"), "2026-01-01T00:00:00Z");
         expect(await find(trx, CHAT_1)).toEqual([]);
+      });
+    });
+
+    it("başka kuruluşun kimliğiyle sorgu boş döner (kuruluş filtresi)", async () => {
+      await inRolledBackTx(async (trx) => {
+        await link(trx, await seedPatient(trx, "TEST-1"), null);
+        const rows = await findFieldSyncTargetQuery({ organizationId: OTHER_ORG, chatId: CHAT_1 })
+          .execute(trx)
+          .then((r) => r.rows);
+        expect(rows).toEqual([]);
       });
     });
 
@@ -253,6 +279,16 @@ describe.skipIf(!url)("T-31: sorgu davranışı (gerçek PostgreSQL, sql.ts sorg
         const rows = await last(trx, CHAT_1);
         expect(rows).toHaveLength(1);
         expect(rows[0]!.direction).toBe("in");
+      });
+    });
+
+    it("başka kuruluşun kimliğiyle sorgu boş döner (kuruluş filtresi)", async () => {
+      await inRolledBackTx(async (trx) => {
+        await message(trx, { id: id(1), direction: "in", sentAt: T1, createdAt: T1 });
+        const rows = await findLastContactQuery({ organizationId: OTHER_ORG, chatId: CHAT_1 })
+          .execute(trx)
+          .then((r) => r.rows);
+        expect(rows).toEqual([]);
       });
     });
 

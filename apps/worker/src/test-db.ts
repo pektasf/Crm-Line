@@ -20,6 +20,10 @@ export function assertSafeTarget(value: string): void {
       "IZGI_TEST_DATABASE_URL yerel (127.0.0.1/localhost), sorgusuz ve adı izgi_*_test kalıbında bir postgres URL'i olmalı.",
     );
   };
+  // new URL baştaki/sondaki boşluğu ve kontrol karakterlerini sessizce temizler; pg ise aynı
+  // dizeyi farklı ayrıştırır (ör. başta boşlukla host "base" olur). İki ayrıştırıcının aynı
+  // hedefi görmesi için boşluk ve kontrol karakterleri baştan reddedilir.
+  if (/[\s\u0000-\u001f\u007f]/.test(value)) reject();
   let parsed: URL;
   try {
     parsed = new URL(value);
