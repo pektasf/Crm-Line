@@ -11,7 +11,8 @@ Son güncelleme: 2026-12-05 (akşam). Bu dosya, ertesi gün işe hızlı dönmek
 ## 2. G1 koşulları: durum ve sıradaki işler
 | Koşul | Durum | Sıradaki iş | Kim |
 |---|---|---|---|
-| **K3** güvenlik sertleştirmeleri (T-19) | Kod yazıldı, dalda `feat/g1-k3-sertlestirme`; `security` 3. tur: engelleyici O1 (NODE_ENV fail-open) düzeltildi, D1 kapandı; D2–D6 düşük (takip.md T-19). PR açık, birleştirme sizde. Ajan O1 düzeltmesini yeniden incelemeye sunabilir | PR'ı gözden geçirip birleştir | Ajan + siz (birleştirme) |
+| **K3** güvenlik sertleştirmeleri (T-19) | **KAPANDI** (PR #8 birleşti, 2026-12-05). `security` 3. tur: O1 düzeltildi, D1 kapandı; D2–D6 düşük, takip.md T-19'da | Yok (kalanlar küçük) | — |
+| **T-20** Meta token + `subscribed_apps` doğrulaması (inceleme 2026-12-05) | **Açık.** Salt okunur inceleme bu durumları bilinmiyor olarak bıraktı | Yerel ortamı kaldır, GET/imza smoke; token'ı siz yenileyin, GET ile token/izin/`subscribed_apps` bak, sonucu `docs/dogrulama/`'ya yaz | Ajan + siz (token) |
 | **K2** Zoho alan metadata (T-02) | **Açık.** Refresh token kapsamı yetmiyor: `GET /settings/fields` → `OAUTH_SCOPE_MISMATCH` | Self Client'ta yeni grant kodu üret, kapsama `ZohoCRM.settings.fields.READ` ekle (kapsam adı doğrulanacak), kodu ajana ver; ajan `.env`'ye yazıp Leads alanlarını (`Skype_ID`, `Industry`: tür, uzunluk, picklist) doğrular | Siz + ajan |
 | **K1** migration'ların gerçek ortama uygulanması (T-05) | **Açık, insan işi.** Yalnızca yerel Docker DB'lerde uygulandı | Gerçek/pilot DB'de: yedek → 0002 → 0003 → eski worker'ları durdur → 0004; `izgi_app` ile `SET ROLE` kaydı. Ajan komutları hazırlar, çalıştırmaz | Siz |
 
