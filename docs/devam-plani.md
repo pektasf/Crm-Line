@@ -47,7 +47,7 @@ Hiçbir ayar silinmedi: `.env` (gizli, git dışında), Zoho refresh token, Meta
 
 ## 5. Bilinen açıklar ve küçük işler (acil değil)
 - T-19 kalanları: `oauth_*` için üst sınır/alarm (şimdilik sınırsız bekler, yalnızca `error` logu), özel `ZohoAuthError` sınıfı, token isteğine lease `signal`, tam Public Suffix listesi, smoke'a OAuth hata senaryosu.
-- T-08 medya tepe belleği (~2×maxBytes), T-09 `sql.ts`/SQL test senkronu. (T-07, T-11 yerelde, T-13 kapandı: takip.md.)
+- T-08 medya tepe belleği (~2×maxBytes). (T-07, T-09, T-11 yerelde, T-13 kapandı: takip.md.)
 - Doğrulanacaklar (resmî kaynakta yok): Zoho OAuth hata gövdesi/HTTP kodu, yenilemede yeni `refresh_token`, Türkiye hesaplar/API adresi (`ZOHO_ACCOUNTS_ALLOWED_HOSTS`, `ZOHO_API_ALLOWED_HOSTS` ile eklenir).
 - Güvenlik hatırlatması: Client Secret bir an `.env.example` içinde durdu ve sohbette göründü (commit'e girmedi, taramalar temiz). İsterseniz Zoho API Console'dan yenileyin; yenilerseniz refresh token yeniden üretilmeli olabilir.
 

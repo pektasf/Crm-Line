@@ -21,7 +21,7 @@ Açık iş listesi: `docs/takip.md`.
 2. `0001_core.sql` → `tests/0001_core.constraints.sql` (beklenen: "TÜM TESTLER GEÇTİ").
 3. `0002_media_objects_storage_key_uq.sql`; ikinci kez çalıştır (NOTICE "zaten var; atlandı"). Duplicate senaryosu: aynı `(organization_id, storage_key)` iki satır ekle → migration açık hata vermeli, satır sayısı değişmemeli.
 4. `0003_zoho_sync_jobs_lease_version.sql`; tekrar çalıştır (hata yok).
-5. `tests/0003_zoho_lease_fencing.constraints.sql` (tek işlem, ROLLBACK).
+5. ~~`tests/0003_zoho_lease_fencing.constraints.sql`~~ T-09: `apps/worker/src/lease-fencing.integration.test.ts` ile değişti (gerçek `sql.ts` sorguları; CI `claim-concurrency` işinde koşar, yerelde `IZGI_TEST_DATABASE_URL` ile).
 6. `tests/0003_0004_zoho_jobs.constraints.sql` (`tests/` klasöründen çalıştır; 0004'ü `\i` ile uygular; kendi sahte verisini siler).
 7. `izgi_app` ile: `SET ROLE izgi_app;` → `media_objects` INSERT/UPDATE çalışmalı (`ON CONFLICT DO UPDATE` UPDATE ister), `zoho_sync_jobs` UPDATE çalışmalı, `messages` UPDATE **reddedilmeli**.
 8. Sonuçları (tarih, sürüm, çıktı özeti) bir doğrulama kaydına yaz.
@@ -70,7 +70,7 @@ OAuth yenileme tamamlandı (2026-12-05; kalan: T-19 sertleştirme); gerçek iki 
 ## 7. Hatırlatıcılar (2026-12-05: bir kısmı tamamlandı)
 - [~] **Sandbox doğrulaması** (§4; Meta host ve Leads yazımı yapıldı, metadata ve Contacts kaldı): Meta CDN host'u ve yönlendirme, Zoho alan `api_name`/picklist. Sandbox hazır olunca yapılacak; o zamana dek `META_MEDIA_DOWNLOAD_HOSTS` ve `ZOHO_FIELD_*` sahte değerlerdir, dağıtım bloklanır.
 - [x] **Zoho OAuth yenileme** (kod ve canlı doğrulama 2026-12-05; politika T-17): refresh token ile token alır, tek yenileme, 401'de bir kez yenile+tekrar, token loglanmaz; hesaplar adresi allowlist'te. Kalan: hata gövdesi/HTTP kodu, Türkiye adresi **[DOĞRULANACAK]** (dogrulama §7.1).
-- [ ] Son Codex incelemesi (sandbox sonuçları kodu değiştirdikten sonra, tek seferde): `sql.ts` ile `0003_zoho_lease_fencing.constraints.sql` kopya sorgularının senkronu, smoke kapsamı.
+- [ ] Son Codex incelemesi (sandbox sonuçları kodu değiştirdikten sonra, tek seferde): smoke kapsamı. (`sql.ts` / SQL test kopya senkronu T-09 ile kapandı: kopya kalmadı.)
 - [ ] PR açılışı (§5 kriterleriyle).
 
 ## 8. Yerel smoke test sonucu (2026-12-04; yeniden koşu 2026-12-05: 31/31 geçti, OAuth/redirect/allowlist sonrası; S3 portu 19000)
