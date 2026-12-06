@@ -23,7 +23,11 @@ export function assertSafeTarget(value: string): void {
   // new URL baştaki/sondaki boşluğu ve kontrol karakterlerini sessizce temizler; pg ise aynı
   // dizeyi farklı ayrıştırır (ör. başta boşlukla host "base" olur). İki ayrıştırıcının aynı
   // hedefi görmesi için boşluk ve kontrol karakterleri baştan reddedilir.
-  if (/[\s\u0000-\u001f\u007f]/.test(value)) reject();
+  if (
+    /\s/.test(value) ||
+    [...value].some((c) => c.charCodeAt(0) < 0x20 || c.charCodeAt(0) === 0x7f)
+  )
+    reject();
   let parsed: URL;
   try {
     parsed = new URL(value);
