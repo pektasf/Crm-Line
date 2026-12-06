@@ -7,7 +7,7 @@ Etiketler: **[KARAR Kn]** ürün sahibi kararı. **[ÖNERİ]** onay bekler. **[A
 | Kaynak | Değişiklik |
 |---|---|
 | ADR-006 bölünmesi | 7d/7f/11a–e/14c/3 atıfları 006a'ya; widget atfı ADR-006 §11f'e |
-| N-5, ADR-010 2.2 | Ortak `izgi_ingest` yetkisi yok, program başına kısa ömürlü imzalı belirteç; **S6 ADR-010 2.2 ile kapandı (ürün sahibi onayı bekler)** |
+| N-5, ADR-010 2.2 | Ortak `izgi_ingest` yetkisi yok, program başına kısa ömürlü imzalı belirteç; **S6 ADR-010 2.2 ile kapandı, K28 ile onaylandı (2026-12-06)** |
 | N-6 | K10 kapalı listesine "imha iptal talebi açma" (006a 14c) |
 | K26-1, N-4 | K11 ADR-008 A-3.6 ile aynı; "depolama dolunca medya reddedilir" kalktı |
 | K26-2/3, N-1 | Giriş (tenant, e-posta); alıcılar operatör teyidiyle sabit; kurtarılan CEO sahibi doğrulanır |
@@ -20,7 +20,7 @@ Etiketler: **[KARAR Kn]** ürün sahibi kararı. **[ÖNERİ]** onay bekler. **[A
 
 **K0. DB rolleri, RLS, yetki tabloları, bağlam öncesi aramalar**
 - Roller [ÖNERİ]: `izgi_migrator` (uygulama bağlanmaz), `izgi_app` (veri düzlemi), `izgi_authz` (yetki/kimlik değişimi, ayrı havuz), `izgi_lookup`, `izgi_audit_writer/reader`, `izgi_verifier` (salt okunur, bağımsız ortam), `izgi_ingest` (aşağıda). Hiçbirinde `BYPASSRLS`/superuser yok; roller bootstrap ile oluşur (ADR-002 §2).
-- **`izgi_ingest` (N-5, ADR-010 2.2):** ortak/paylaşılan DB yetkisi **yoktur**; rol yalnızca **ingest uç noktasının** dar kimliğidir: ham olay tablosuna INSERT (SELECT/UPDATE/DELETE yok). WAHA programı DB/kuyruk kimliği taşımaz; program başına kısa ömürlü imzalı belirteçle (≤ 10 dk [ÖNERİ], `jti` ile iptal, tenant ve program kimliğine bağlı) olay gönderir. `organization_id` **yalnızca belirteçten** alınır, gövdedeki değer yok sayılır, uyuşmazlık reddedilir; program kapsamı dışı `channel_id` reddedilir; hat başına HMAC ayrıca geçerlidir. Kabul edilen risk (ADR-010 2.2e): aynı şirketin programındaki hatlar arası izolasyon yok.
+- **`izgi_ingest` (N-5, ADR-010 2.2):** ortak/paylaşılan DB yetkisi **yoktur**; rol yalnızca **ingest uç noktasının** dar kimliğidir: ham olay tablosuna INSERT (SELECT/UPDATE/DELETE yok). WAHA programı DB/kuyruk kimliği taşımaz; program başına kısa ömürlü imzalı belirteçle (≤ 10 dk [ÖNERİ], `jti` ile iptal, tenant ve program kimliğine bağlı) olay gönderir. `organization_id` **yalnızca belirteçten** alınır, gövdedeki değer yok sayılır, uyuşmazlık reddedilir; program kapsamı dışı `channel_id` reddedilir; hat başına HMAC ayrıca geçerlidir. **K28:** `jti` istek bazlı tek kullanımlıktır (her istek yeni belirteç); tekrar gelen olaylar belirteçle değil idempotency anahtarı `(channel_id, channel_message_id)` ile elenir. Kabul edilen risk (ADR-010 2.2e): aynı şirketin programındaki hatlar arası izolasyon yok.
 - **Tenant izolasyonu:** tüm tablolarda `organization_id`, `FORCE ROW LEVEL SECURITY`, bağlam işlem başına `SET LOCAL`, bağlamsız sorgu boş; havuzda sızma testi; arka plan işi bağlamsız başlamaz (T-29a).
 - **`izgi_app` daraltma (K-3):** `users`'ta yalnızca zararsız kolonlara (son görülme) UPDATE; `status`, `email`, `zoho_user_id`, MFA, `recovery_restricted_until`, `role_assignments`, `roles`, izin tabloları, `admin_ceilings`, `chat_grants`, `channels` gizli alanları yalnızca SELECT. Yetki/MFA yalnızca `izgi_authz`'ın SECURITY DEFINER fonksiyonlarıyla değişir; her fonksiyon aynı transaction'da `authz_events` (INSERT-only) yazar, gerekiyorsa onay kaydını (006a 7d) doğrular. CI: `izgi_app` role_assignments'a yazamaz, MFA'yı kapatamaz, bağlamsız okuyamaz.
 - **Bağlam öncesi aramalar (O-3, K26-2):** beş arama: giriş, davet belirteci, `widget_install_id`, Zoho bildirim bağlantı kimliği, webhook `phone_number_id`. **Giriş** şirket adresinden (alt alan/slug) tenantı çözer, hesap **(tenant, e-posta)** çiftiyle aranır; "bu e-posta hangi şirketlerde" sızmaz. Her arama ayrı, dar SECURITY DEFINER fonksiyondur (`izgi_lookup` sahip; sabit `search_path`; tek anahtarlı eşleşme), `organization_id` ve eşlenen kimlikten fazlasını döndürmez; belirteç özetle karşılaştırılır; yanıt/süre tekdüze; oran sınırlı, reddedilenler `audit_denied_logs`'a.
@@ -109,7 +109,7 @@ Satır değişmezliği tetikleyicisi imhayı (`legal_erase`) imkânsızlaştır�
 - **S3** Çapa sıklığı (öneri saatlik + olay), alarm alıcıları; `channel.link` ikinci kişi onayı.
 - **S4** Lead sınırı değerleri (öneri 25/8/100); saklama/imha ve grup üyesi politikası (hukuk; ADR-009 Açık 2, 5). Aşım davranışı ADR-008 A-3.6 ile kararlı.
 - **S5** Telefon/ad şifreleme kapsamı: ADR-009 A-8 (ADR-010 dahil) önerilir, onay bekler.
-- **S6** **ADR-010 §2.2 ile kapandı (ürün sahibi onayı bekler).** WAHA yönetim API'si oturum başına yetki [doğrulanacak].
+- **S6** **ADR-010 §2.2 ile kapandı, K28 ile onaylandı (2026-12-06, ürün sahibi).** WAHA yönetim API'si oturum başına yetki [doğrulanacak].
 - **S7** Kota değerleri; depolama paket sınırı dolunca ek davranış (metin düşmez, K26-1).
 - **Doğrulanacak:** KMS/HSM MAC ve asimetrik imza, KMS planlanmış silmeyi iptal işlevinin dar izni, TSA, pgaudit, JSON kanonikleştirme, WhatsApp QR yenileme, bağlı cihaz denetimi, medya filigran, KVKK ihlal süresi, Meta imza sırrı kapsamı.
 

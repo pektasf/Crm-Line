@@ -33,8 +33,8 @@ ADR'lerdeki numaralar (0005–0031) ADR'ye göre ayrılmış aralıklardı; **y�
 | 0027 | ADR-010 `0030` | `channel_commands`, `channel_events`, gönderim defteri, hız sınırı, kill switch, `internal_numbers` | 0025, 0026 |
 | 0028 | ADR-010 `0031` | ingest belirteç kaydı (`jti`), `gecmis_eslesme` durumları | 0026 |
 | 0029 | ADR-007 `0024` | `breakglass_codes`, `breakglass_permissions`, `operator_events` | 0008, 0009 |
-| 0030 | ADR-007 `0025` | 5 `lookup_*` fonksiyonu + `izgi_lookup`, KMS bütçesi ve depolama uyarı sayaçları | 0008, 0028 |
-| 0031 | ADR-009 `0016` | PII kolonları şifreli + `*_bidx`, `chats.peer_cc/peer_prefix/visibility_state`, `chat_filter_rules` | 0013, 0020, 0028 (şifrelenecek tabloların hepsi var olmalı) |
+| 0030 | ADR-007 `0025` | 5 `lookup_*` fonksiyonu + `izgi_lookup`, KMS bütçesi ve depolama uyarı sayaçları | 0008, 0023, 0028 |
+| 0031 | ADR-009 `0016` | PII kolonları şifreli + `*_bidx`, `chats.peer_cc/peer_prefix/visibility_state`, `chat_filter_rules` | 0013, 0020, 0023, 0028 (şifrelenecek tabloların hepsi var olmalı) |
 
 Not: Taslak kimlik ADR'lerin içindeki numaradır; yazım sırasında dosya adı Yürütme no ile açılır, taslak kimlik dosyanın başlık yorumuna yazılır.
 
