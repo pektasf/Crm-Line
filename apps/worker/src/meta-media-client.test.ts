@@ -154,6 +154,69 @@ describe("MetaMediaClient.download", () => {
     expect(pulled).toBeLessThan(10);
   });
 
+  describe("T-08: bellek (content-length biliniyorsa tek ayırma)", () => {
+    function chunked(parts: number[][], headers: Record<string, string>) {
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          for (const part of parts) controller.enqueue(new Uint8Array(part));
+          controller.close();
+        },
+      });
+      return new Response(body, { status: 200, headers });
+    }
+
+    it("content-length'li çok parçalı yanıt, tam boyutlu tek tampona doldurulur", async () => {
+      const fetchImpl = vi
+        .fn<typeof fetch>()
+        .mockResolvedValue(chunked([[1, 2], [3], [4, 5]], { "content-length": "5" }));
+      const bytes = await client(fetchImpl, 1024).download(SIGNED_URL);
+      expect(bytes).toEqual(new Uint8Array([1, 2, 3, 4, 5]));
+      // Parça listesi + birleştirme kopyası yok: tampon tam bildirilen boyutta.
+      expect(bytes.buffer.byteLength).toBe(5);
+    });
+
+    it("gövde bildirilenden kısaysa gerçek uzunlukta döner", async () => {
+      const fetchImpl = vi
+        .fn<typeof fetch>()
+        .mockResolvedValue(chunked([[1, 2], [3]], { "content-length": "10" }));
+      await expect(client(fetchImpl, 1024).download(SIGNED_URL)).resolves.toEqual(
+        new Uint8Array([1, 2, 3]),
+      );
+    });
+
+    it("gövde bildirilenden uzunsa reddedilir ve akış iptal edilir (yalan content-length)", async () => {
+      let cancelled = false;
+      let pulled = 0;
+      const body = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          pulled += 1;
+          controller.enqueue(new Uint8Array(4));
+        },
+        cancel() {
+          cancelled = true;
+        },
+      });
+      const fetchImpl = vi
+        .fn<typeof fetch>()
+        .mockResolvedValue(new Response(body, { status: 200, headers: { "content-length": "6" } }));
+      await expect(client(fetchImpl, 1024).download(SIGNED_URL)).rejects.toBeInstanceOf(
+        MediaUnavailableError,
+      );
+      expect(cancelled).toBe(true);
+      // Sınır maxBytes'a değil bildirilen boyuta göre uygulanır: birkaç parçada durur.
+      expect(pulled).toBeLessThan(5);
+    });
+
+    it("content-length geçersizse (negatif/sayı değil) akış sırasında sınır uygulanır", async () => {
+      const fetchImpl = vi
+        .fn<typeof fetch>()
+        .mockResolvedValue(chunked([[1, 2], [3]], { "content-length": "abc" }));
+      await expect(client(fetchImpl, 1024).download(SIGNED_URL)).resolves.toEqual(
+        new Uint8Array([1, 2, 3]),
+      );
+    });
+  });
+
   it("chunked yanıt sınır içindeyse parçalar birleştirilir", async () => {
     const body = new ReadableStream<Uint8Array>({
       start(controller) {
