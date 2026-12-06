@@ -1,8 +1,8 @@
-import { Kysely, PostgresDialect, sql } from "kysely";
-import pg from "pg";
+import { type Kysely, sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { claimDueFieldSyncJobsQuery } from "./sql.js";
+import { assertNoForeignOrganizations, createTestDb, testDatabaseUrl } from "./test-db.js";
 
 /**
  * T-07: gerçek eşzamanlı claim yarışı (birden çok bağlantı, aynı anda).
@@ -11,19 +11,7 @@ import { claimDueFieldSyncJobsQuery } from "./sql.js";
  * `vitest run` ve CI etkilenmez). Veritabanı atılabilir, yerel, adı izgi_*_test olan ve 0001-0004 uygulanmış olmalı (migration'ı bu test uygulamaz).
  * Tüm veri sahtedir; test kendi satırlarını sonunda siler.
  */
-const url = process.env.IZGI_TEST_DATABASE_URL;
-
-function assertSafeTarget(value: string): void {
-  const parsed = new URL(value);
-  const local = parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost";
-  // Dar ad kalıbı: yalnızca izgi_<ad>_test (ör. izgi_t07_test); "test" içeren her ad kabul edilmez.
-  const name = parsed.pathname.replace(/^\//, "");
-  if (!local || !/^izgi_[a-z0-9_]*_test$/.test(name)) {
-    throw new Error(
-      "IZGI_TEST_DATABASE_URL yerel ve adı izgi_*_test kalıbında bir veritabanı olmalı.",
-    );
-  }
-}
+const url = testDatabaseUrl;
 
 const WORKERS = 8;
 const ROUNDS = 15;
@@ -35,18 +23,9 @@ describe.skipIf(!url)("T-07: eşzamanlı claim (gerçek PostgreSQL)", () => {
   let db: Kysely<unknown>;
 
   beforeAll(async () => {
-    assertSafeTarget(url!);
-    db = new Kysely<unknown>({
-      dialect: new PostgresDialect({
-        pool: new pg.Pool({ connectionString: url, max: WORKERS + 2 }),
-      }),
-    });
-    // İkinci koruma: veritabanında bu testin kuruluşu dışında veri varsa durur (silme yalnızca bu testin sabit kimliğiyle sınırlıdır).
-    const foreign = await sql<{ n: number }>`
-      SELECT count(*)::int AS n FROM organizations WHERE id <> ${ORG}`.execute(db);
-    if (foreign.rows[0]!.n > 0) {
-      throw new Error("Test veritabanı boş değil (başka kuruluş var); güvenlik için durduruldu.");
-    }
+    db = createTestDb(url!, WORKERS + 2);
+    // İkinci koruma: silme yalnızca bu testin sabit kimliğiyle sınırlıdır.
+    await assertNoForeignOrganizations(db, [ORG]);
     await cleanup();
     await sql`INSERT INTO organizations (id, name) VALUES (${ORG}, 'T-07 Test Org')`.execute(db);
     await sql`INSERT INTO channels (id, organization_id, type, phone_e164, display_name, status)

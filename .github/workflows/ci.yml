@@ -65,6 +65,7 @@ jobs:
           for f in packages/database/migrations/000[1-4]_*.sql; do
             psql -h 127.0.0.1 -U izgi -d izgi_ci_test -v ON_ERROR_STOP=1 -f "$f"
           done
-      - name: Eşzamanlı claim testi
-        run: pnpm exec vitest run apps/worker/src/claim.concurrency.test.ts
+      - name: Eşzamanlı claim (T-07) ve lease çitleme (T-09) testleri
+        # Aynı veritabanını paylaştıkları için sırayla (dosya paralelliği kapalı).
+        run: pnpm exec vitest run --no-file-parallelism apps/worker/src/claim.concurrency.test.ts apps/worker/src/lease-fencing.integration.test.ts
   # Sonra eklenecek: migration doğrulaması (insan onaylı, CI'da yalnızca geçici DB)
