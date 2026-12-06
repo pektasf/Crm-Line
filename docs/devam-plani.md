@@ -21,6 +21,8 @@ K1–K3 kapanınca: `AGENTS.md` Faz 2 koduna başlama notu güncellenir (`takip.
 ## 2a. Yön kararı (2026-12-06, K12)
 Hedef ürün QR/bağlı cihaz (TimelinesAI benzeri). Resmî Cloud API ikincil. Önce T-23 doğrulamaları ve QR ADR'si; kod yok. Meta kısıtı çözülmeden aynı Meta hesabına bağlı hiçbir WhatsApp bağlantısı denenmez.
 
+Kapsam (K13): sohbetler Zoho'ya aktarılmaz; platformda izlenir/yazılır, her sohbet bir Zoho `record_id`'ye bağlı, Zoho'da widget, owner değişince sohbet owner'ı da değişebilir. Mevcut Faz 1 hattı (Zoho'ya özet alan yazma) bu hedefe göre yeniden değerlendirilecek (T-16, T-24).
+
 ## 2b. Meta kısıtlaması (2026-12-06) — önce bunu oku
 - Uygulama kısıtlandı (T-21). **Meta'ya istek atma, tünel açma, yeni uygulama/hesap deneme** (şartlar 7.e.i.3). İtiraz formu ürün sahibi tarafından iletildi; yanıt bekleniyor.
 - Gerçek Meta kanıtı gerektiren işler (T-03 kalanı, T-20, §4'teki tünel/token adımları) kısıt kalkana kadar askıda. Zoho tarafı (K1, K2) Meta'dan bağımsız sürer.
