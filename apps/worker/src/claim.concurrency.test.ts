@@ -8,8 +8,7 @@ import { claimDueFieldSyncJobsQuery } from "./sql.js";
  * T-07: gerçek eşzamanlı claim yarışı (birden çok bağlantı, aynı anda).
  *
  * Yalnızca IZGI_TEST_DATABASE_URL tanımlıysa çalışır; yoksa atlanır (varsayılan
- * `vitest run` ve CI etkilenmez). Veritabanı atılabilir, yerel, adında "test"
- * geçen ve 0001-0004 uygulanmış olmalı (migration'ı bu test uygulamaz).
+ * `vitest run` ve CI etkilenmez). Veritabanı atılabilir, yerel, adı izgi_*_test olan ve 0001-0004 uygulanmış olmalı (migration'ı bu test uygulamaz).
  * Tüm veri sahtedir; test kendi satırlarını sonunda siler.
  */
 const url = process.env.IZGI_TEST_DATABASE_URL;
@@ -17,8 +16,12 @@ const url = process.env.IZGI_TEST_DATABASE_URL;
 function assertSafeTarget(value: string): void {
   const parsed = new URL(value);
   const local = parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost";
-  if (!local || !/test/i.test(parsed.pathname)) {
-    throw new Error("IZGI_TEST_DATABASE_URL yerel ve adında 'test' geçen bir veritabanı olmalı.");
+  // Dar ad kalıbı: yalnızca izgi_<ad>_test (ör. izgi_t07_test); "test" içeren her ad kabul edilmez.
+  const name = parsed.pathname.replace(/^\//, "");
+  if (!local || !/^izgi_[a-z0-9_]*_test$/.test(name)) {
+    throw new Error(
+      "IZGI_TEST_DATABASE_URL yerel ve adı izgi_*_test kalıbında bir veritabanı olmalı.",
+    );
   }
 }
 
@@ -38,6 +41,12 @@ describe.skipIf(!url)("T-07: eşzamanlı claim (gerçek PostgreSQL)", () => {
         pool: new pg.Pool({ connectionString: url, max: WORKERS + 2 }),
       }),
     });
+    // İkinci koruma: veritabanında bu testin kuruluşu dışında veri varsa durur (silme yalnızca bu testin sabit kimliğiyle sınırlıdır).
+    const foreign = await sql<{ n: number }>`
+      SELECT count(*)::int AS n FROM organizations WHERE id <> ${ORG}`.execute(db);
+    if (foreign.rows[0]!.n > 0) {
+      throw new Error("Test veritabanı boş değil (başka kuruluş var); güvenlik için durduruldu.");
+    }
     await cleanup();
     await sql`INSERT INTO organizations (id, name) VALUES (${ORG}, 'T-07 Test Org')`.execute(db);
     await sql`INSERT INTO channels (id, organization_id, type, phone_e164, display_name, status)
@@ -80,18 +89,29 @@ describe.skipIf(!url)("T-07: eşzamanlı claim (gerçek PostgreSQL)", () => {
       WHERE c.organization_id = ${ORG}`.execute(db);
   }
 
-  /** Aynı anda WORKERS bağlantıdan claim; her çağrı ayrı bağlantıda ve ayrı deyimde. */
+  /**
+   * Aynı anda WORKERS bağlantıdan claim. Önce her worker kendi bağlantısını alır ve
+   * bariyerde bekler; hepsi hazır olunca sorgular birlikte salınır.
+   */
   async function raceClaims(limit: number) {
-    const barrier = Promise.resolve();
+    let ready = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     const results = await Promise.all(
-      Array.from({ length: WORKERS }, async () => {
-        await barrier;
-        const res = await claimDueFieldSyncJobsQuery({
-          limit,
-          leaseSeconds: LEASE_SECONDS,
-        }).execute(db);
-        return res.rows;
-      }),
+      Array.from({ length: WORKERS }, () =>
+        db.connection().execute(async (conn) => {
+          ready += 1;
+          if (ready === WORKERS) release();
+          await gate;
+          const res = await claimDueFieldSyncJobsQuery({
+            limit,
+            leaseSeconds: LEASE_SECONDS,
+          }).execute(conn);
+          return res.rows;
+        }),
+      ),
     );
     return results.flat();
   }

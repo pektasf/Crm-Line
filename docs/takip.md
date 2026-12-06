@@ -14,7 +14,7 @@ Yol haritası (docs/yol-haritasi.md): Faz 0, Faz 1, Faz 2, Faz 3, Faz 4, Pilot =
 |---|---|
 | Faz 0 (kararlar, ERD, doğrulamalar) | Tamam (G0 geçildi); kalan: karar-kaydi "Faz 0 açık maddeleri" (T-14) |
 | **Faz 1 (mesaj Meta → Zoho, kayıpsız)** | **Kod tamam; gerçek test numarası + gerçek Zoho Leads kanıtı alındı (2026-12-05). G1 KOŞULLU (reviewer):** kalan: 30 dk gerçek bekleme, Contacts/metadata, `security`+insan incelemesi, belge tutarlılığı |
-| Faz 2 (panel gönderim, widget) | Başlanmadı; **G1 koşulları (K1–K3) kapanana kadar kod yazılmaz**, tasarım/ADR paralel sürer |
+| Faz 2 (panel gönderim, widget) | Başlanmadı; **K2 kapandı, K3 kapandı (kalan düşük maddeler T-19'da); K1 ertelendi (K29): Faz 2 geliştirmesi yerel DB ve sahte veriyle başlayabilir, canlı/pilot DB, gerçek veri ve dağıtımdan önce K1 zorunlu; QR kodu T-23 + ADR + hukuk teyidi olmadan yazılmaz**, tasarım/ADR paralel sürer |
 | Faz 3 (devir, erişim, audit) | Başlanmadı |
 | Faz 4 (QR izleme, pentest, yedek, KVKK) | Başlanmadı |
 | Pilot | Başlanmadı |
