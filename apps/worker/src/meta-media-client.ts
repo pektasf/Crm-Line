@@ -137,7 +137,9 @@ export function createMetaMediaClient(options: MetaMediaClientOptions): MetaMedi
         if (isTransientStatus(res.status)) throw new MetaTransientError(`http_${res.status}`);
         throw new MediaUnavailableError(`http_${res.status}`);
       }
-      const declared = Number(res.headers.get("content-length"));
+      // Başlık yoksa Number(null) === 0 olur: yalnızca ondalık rakamlı değer geçerli sayılır.
+      const rawLength = res.headers.get("content-length")?.trim() ?? "";
+      const declared = /^\d+$/.test(rawLength) ? Number(rawLength) : Number.NaN;
       if (Number.isFinite(declared) && declared > options.maxBytes) {
         await res.body?.cancel().catch(() => undefined);
         throw new MediaUnavailableError("too_large");
@@ -146,6 +148,14 @@ export function createMetaMediaClient(options: MetaMediaClientOptions): MetaMedi
 
       // Content-Length yok/yalan olabilir: sınırı akış sırasında uygula.
       const reader = res.body.getReader();
+      // T-08: boyut biliniyorsa tek tampon ayrılır, parçalar doğrudan içine yazılır
+      // (parça listesi + birleştirme kopyası = ~2×maxBytes olmaz). Bilinmiyorsa
+      // parçalar toplanıp sonunda bir kez birleştirilir.
+      const known =
+        Number.isInteger(declared) && declared >= 0 && declared <= options.maxBytes
+          ? declared
+          : null;
+      const fixed = known === null ? null : new Uint8Array(known);
       const chunks: Uint8Array[] = [];
       let total = 0;
       try {
@@ -153,17 +163,19 @@ export function createMetaMediaClient(options: MetaMediaClientOptions): MetaMedi
           const { done, value } = await reader.read();
           if (done) break;
           total += value.byteLength;
-          if (total > options.maxBytes) {
+          if (total > (known ?? options.maxBytes)) {
             await reader.cancel().catch(() => undefined);
             throw new MediaUnavailableError("too_large");
           }
-          chunks.push(value);
+          if (fixed) fixed.set(value, total - value.byteLength);
+          else chunks.push(value);
         }
       } catch (err) {
         if (err instanceof MediaUnavailableError) throw err;
         throw new MetaTransientError("Meta indirmesi yarıda kaldı.");
       }
 
+      if (fixed) return total === fixed.byteLength ? fixed : fixed.slice(0, total);
       // Tek parça (büyük yanıtlarda tipik): ikinci kopya yapma.
       if (chunks.length === 1) return chunks[0]!;
       if (chunks.length === 0) return new Uint8Array(0);
