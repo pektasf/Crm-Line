@@ -215,6 +215,7 @@ export function App() {
           Gönderim: {state?.sending ? "açık" : "kapalı"}
         </button>
         {state?.zohoNote && <span className="pill bad">{state.zohoNote}</span>}
+        {state?.backfillNote && <span className="pill bad">{state.backfillNote}</span>}
         <span className="muted">Deneme sandbox'ı: gerçek hasta verisi bağlanmaz.</span>
       </header>
 

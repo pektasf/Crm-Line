@@ -20,7 +20,7 @@ QR bağlantısı, birebir metin mesajı alma/gösterme (şifreli), numarayla Lea
 | M0 | Sağlamlık (araya serpiştirilir) | Tek komutla açılış, kopma uyarısı ve kopukluk aralığı işareti, `@lid`/`@c.us` bölünmesi | "Kayıp yok" iddiası yalnız ölçülen aralıkta |
 
 ## Codex incelemesinden kalanlar (2026-12-08)
-- **M0, öncelikli:** panel/DB kapalıyken mesaj kaybı. Açılışta WAHA deposundan eksik aralığı tamamlama; aralık işareti.
+- **M0, öncelikli:** panel/DB kapalıyken mesaj kaybı. Açılışta WAHA deposundan eksik aralığı tamamlama (kod yazıldı, canlı doğrulama bekliyor: `chats/all/messages` yanıtı, kimlik biçimi, eski medyanın indirilmesi); aralık işareti henüz yok.
 - **M0:** Lead açma sınırı ve mükerrer koruması bellekte → kalıcı hale getirilecek.
 - Zoho mükerrer yanıtı ve zorunlu alanlar gerçek hesapta doğrulanacak.
 

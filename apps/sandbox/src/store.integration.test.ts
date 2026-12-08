@@ -125,6 +125,29 @@ describe.skipIf(!url)("sandbox store (gerçek PostgreSQL)", () => {
     expect(await store.mediaOf(last.id)).toMatchObject({ key: file.key, fileName: "sahte.pdf" });
   });
 
+  it("sonradan tamamlanan eski mesaj okunmamışı bozmaz; kimlik biçimi farklı olsa da bulunur", async () => {
+    const store = createStore(db, randomBytes(32));
+    const late = `8${ref}`;
+    const of = (id: string, minute: number, direction: "in" | "out") => ({
+      ...message(id, minute),
+      messageId: `waha:false_${late}_${ref}${id}`,
+      chatRef: late,
+      direction,
+    });
+    const unread = async () => (await store.listChats()).find((c) => c.ref === late)!.unread;
+    await store.save(of("n", 30, "in"));
+    await store.save(of("o", 20, "out"));
+    expect(await unread()).toBe(1);
+    await store.save(of("p", 40, "out"));
+    await store.save(of("r", 35, "in"));
+    expect(await unread()).toBe(0);
+    expect(await store.storedId(`waha:false_1@c.us_${ref}n`, "in")).toBe(
+      of("n", 30, "in").messageId,
+    );
+    expect(await store.storedId(`waha:false_1@c.us_yok`, "in")).toBeNull();
+    expect(await store.firstMessageAt()).toBeInstanceOf(Date);
+  });
+
   it("izgi_app mesajı güncelleyemez ve silemez", async () => {
     for (const statement of [sql`UPDATE messages SET content = 'x'`, sql`DELETE FROM messages`]) {
       await expect(

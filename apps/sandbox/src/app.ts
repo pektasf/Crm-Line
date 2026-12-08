@@ -3,6 +3,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import Fastify, { type FastifyInstance } from "fastify";
 
 import { isValidWahaSignature } from "./crypto.js";
+import { createIngest } from "./ingest.js";
 import { downloadName, mediaKind, type MediaStore } from "./media.js";
 import type { StateView } from "./api-types.js";
 import { SEND_RESULTS, type Sender, type SendResult } from "./sender.js";
@@ -26,6 +27,7 @@ export interface SandboxDeps {
   /** chatId null: Zoho'nun genel durumu; aksi hâlde sohbetin bekleme nedeni. */
   zohoNote: (chatId: string | null) => string | null;
   leadUrl: (leadId: string) => string | null;
+  backfillNote?: () => string | null;
   /** Yalnızca hata adı/kodu alır; mesaj metni, kimlik veya yük verilmez. */
   logError: (context: string, code: string) => void;
 }
@@ -79,6 +81,8 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
     return reply.code(500).send({ code: "internal_error" });
   });
 
+  const ingest = createIngest(deps);
+
   app.post(INGEST_PATH, async (request, reply) => {
     const raw = Buffer.isBuffer(request.body) ? request.body : Buffer.alloc(0);
     if (!isValidWahaSignature(raw, request.headers["x-webhook-hmac"], deps.hmacKey)) {
@@ -98,16 +102,7 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
       await deps.store.saveDelivery(parsed.messageId, parsed.status);
       return reply.code(200).send({ result: "saved" });
     }
-    // Aynı kişi @lid ve @c.us ile gelebilir: var olan sohbet seçilir, yoksa @lid tercih edilir.
-    const { chatRef, altRef } = parsed.message;
-    const other = altRef ?? (await deps.waha.otherRef(chatRef).catch(() => null));
-    const refs = [chatRef, ...(other ? [other] : [])].sort(
-      (a, b) => Number(b.endsWith("@lid")) - Number(a.endsWith("@lid")),
-    );
-    const message = { ...parsed.message, chatRef: (await deps.store.knownRef(refs)) ?? refs[0]! };
-    // Medya alınamasa da mesaj kaydedilir (K18).
-    const media = message.media ? await deps.media.fetch(message.messageId, message.media) : null;
-    const isNew = await deps.store.save(message, media);
+    const isNew = await ingest(parsed.message);
     return reply.code(200).send({ result: isNew ? "saved" : "duplicate" });
   });
 
@@ -139,6 +134,7 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
       status,
       sending: deps.sender.enabled(),
       zohoNote: deps.zohoNote(null),
+      backfillNote: deps.backfillNote?.() ?? null,
       chats: chats.map(({ leadId, syncError, lastAt, ...c }) => ({
         ...c,
         lastAt: lastAt.toISOString(),
