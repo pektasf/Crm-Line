@@ -7,12 +7,11 @@ Kurallar: `AGENTS.md`; kapsam K30–K34, ADR-011.
 |---|---|---|
 | 1. Kullanıcı ve giriş | Kullanıcı başına giriş, yönetici/danışman rolü, oturum, işlem kaydı | Parolasız erişim yok; giriş testleri geçer |
 | 2. Kullanıcı başına hat | Her danışman kendi QR'ını okutur; gelen olay doğru hatta yazılır; yanıt yalnız sohbetin hattından gider | 3 hat aynı anda bağlı; mesaj başka hatta görünmez veya gitmez |
-| 3. Yetki ve geçmiş | Danışman kendi sohbetlerini, yönetici hepsini görür; mesajda yazan (panel: kullanıcı, telefon: hattın sahibi) | Başkasının sohbeti API'den de okunamaz |
-| 4. Günlük kullanım | Hazır yanıtlar, not/etiket, yanıt bekleme süresi | Danışman işini panelden yürütür |
-| 5. Tasarım | Ürün sahibinin vereceği iki tasarımdan seçileni | Yeni arayüz |
-| 6. Pilot (3-4 telefon) | Güvenlik incelemesi, hukuk teyidi, K1, sunucu, yedek, saklama süreleri | Kapılar kapanmadan gerçek veri yok |
+| 3. Yönetici takip ekranı | Hat/danışman süzgeci, yanıt bekleyenler ve bekleme süresi, son temas, günlük gelen/giden (K35) | Yönetici kimin geç kaldığını tek ekranda görür |
+| 4. Tasarım | Ürün sahibinin vereceği tasarımlardan seçileni | Yeni arayüz |
+| 5. Pilot (3-4 telefon) | Güvenlik incelemesi, hukuk teyidi, K1, sunucu, yedek, saklama süreleri | Kapılar kapanmadan gerçek veri yok |
 
-MVP dışı: Zoho içi widget, grup, çoklu şirket, toplu/otomatik gönderim.
+MVP dışı: Zoho içi danışman widget'ı, hazır yanıt, not/etiket, grup, çoklu şirket, toplu/otomatik gönderim.
 
 ## Tasarım öncesi açık noktalar (ADR'de netleşir)
 - Aynı hasta iki hatta yazarsa: iki sohbet, tek Lead.
