@@ -287,7 +287,8 @@ section {
 }
 .tick.read,
 .tick.played {
-  color: var(--accent);
+  color: #008bd6;
+  font-weight: 800;
 }
 .tick.failed {
   color: var(--bad);

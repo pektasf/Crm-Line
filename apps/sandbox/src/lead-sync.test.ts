@@ -25,10 +25,11 @@ function setup(matches: Lead[], phone: string | null = "+10000000001", chats = 1
 
 describe("Lead eşleme", () => {
   it("var olan Lead'e bağlar, yenisini açmaz", async () => {
-    const { sync, zoho, linkLead } = setup([{ id: "7", name: "Sahte" }]);
+    const match = { id: "7", name: "Sahte", phones: ["+1 000 000 0001"] };
+    const { sync, zoho, linkLead } = setup([match]);
     await sync.run();
     expect(zoho.createLead).not.toHaveBeenCalled();
-    expect(linkLead).toHaveBeenCalledWith("c0", { id: "7", name: "Sahte" });
+    expect(linkLead).toHaveBeenCalledWith("c0", match);
   });
 
   it("eşleşme yoksa iki biçimde arayıp Lead açar", async () => {
@@ -40,6 +41,14 @@ describe("Lead eşleme", () => {
       phone: "+10000000001",
     });
     expect(linkLead).toHaveBeenCalledOnce();
+  });
+
+  it("numarası uyuşmayan sonuca bağlamaz ve yeni Lead açmaz", async () => {
+    const { sync, zoho, linkLead } = setup([{ id: "8", name: "Başka", phones: ["+10000009999"] }]);
+    await sync.run();
+    expect(linkLead).not.toHaveBeenCalled();
+    expect(zoho.createLead).not.toHaveBeenCalled();
+    expect(sync.note("c0")).toContain("eşleşmiyor");
   });
 
   it("birden çok eşleşmede veya numara yoksa bağlamaz", async () => {

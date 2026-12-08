@@ -8,6 +8,8 @@
 export interface Lead {
   id: string;
   name: string;
+  /** Aramada dönen telefon alanları (Phone, Mobile). */
+  phones?: string[];
 }
 
 export interface ZohoLeads {
@@ -99,7 +101,10 @@ export function createZohoLeads(options: ZohoOptions, fetchFn: typeof fetch = fe
   async function call(path: string, init: RequestInit = {}) {
     const res = await fetchFn(`${options.apiBase}${path}`, {
       ...init,
-      headers: { Authorization: `Zoho-oauthtoken ${await accessToken()}` },
+      headers: {
+        Authorization: `Zoho-oauthtoken ${await accessToken()}`,
+        ...(init.body ? { "Content-Type": "application/json" } : {}),
+      },
       redirect: "error",
       signal: AbortSignal.timeout(15_000),
     });
@@ -121,6 +126,7 @@ export function createZohoLeads(options: ZohoOptions, fetchFn: typeof fetch = fe
       return body.data.map((r) => ({
         id: String(r.id),
         name: String(r.Full_Name ?? r.Last_Name ?? r.id),
+        phones: [r.Phone, r.Mobile].filter((v): v is string => typeof v === "string"),
       }));
     },
 
