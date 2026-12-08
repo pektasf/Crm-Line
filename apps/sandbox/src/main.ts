@@ -18,6 +18,7 @@ import { createMediaStore } from "./media.js";
 import { runOwnerSync } from "./owner-sync.js";
 import { createSender } from "./sender.js";
 import { createStore, type ChatTarget } from "./store.js";
+import { createTrialGuard } from "./trial-guard.js";
 import { createWahaClient, type WahaClient } from "./waha-client.js";
 import { SESSION_NAME } from "./waha-event.js";
 import { createZohoLeads, readZohoOptions } from "./zoho.js";
@@ -66,6 +67,14 @@ const logError = (context: string, code: string) =>
 const zohoOptions = readZohoOptions(process.env);
 const zoho = zohoOptions ? createZohoLeads(zohoOptions) : null;
 const mapping = readFieldMapping(process.env);
+const guard =
+  zoho && zohoOptions
+    ? createTrialGuard({
+        apiBase: zohoOptions.apiBase,
+        leadId: process.env.ZOHO_TRIAL_LEAD_ID?.trim() ?? "",
+        zoho,
+      })
+    : null;
 const leads = zoho
   ? createLeadSync({
       store,
@@ -144,7 +153,7 @@ const app = buildApp({
   auth: createAuth(createAuthStore(db)),
   store,
   zohoNote: (chatId) =>
-    chatId ? (leads?.note(chatId) ?? null) : leads ? null : "Zoho kapalı (anahtar yok).",
+    chatId ? (leads?.note(chatId) ?? null) : guard ? guard.note() : "Zoho kapalı (anahtar yok).",
   // [DOĞRULANACAK] CRM kayıt adresi biçimi resmî belgede aranmadı.
   leadUrl: (id) =>
     zohoTld && /^[0-9]+$/.test(id) ? `https://crm.zoho.${zohoTld}/crm/tab/Leads/${id}` : null,
@@ -185,6 +194,8 @@ if (leads && zoho) {
     if (busy) return;
     busy = true;
     void (async () => {
+      // Doğrulanmayan hesaba hiçbir şey yazılmaz.
+      if (!(await guard!.allowed())) return;
       await leads.run();
       // Sahip değişikliği 2 dakikada bir, 50'şerli turlarla okunur (Lead başına bir istek).
       if (Date.now() - ownersAt >= 120_000) {

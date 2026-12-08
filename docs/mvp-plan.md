@@ -14,7 +14,7 @@ Durum: **ONAYLANDI** (2026-12-09, ürün sahibi, K37). Kurallar: `AGENTS.md`; ka
 Kapanış: `main` temiz, lint ve test yeşil.
 
 ## Faz A. Sağlamlık, yetki ve Zoho doğruluğu
-Bulgular Codex incelemesinden; kodda doğrulandı. A1–A4 ve A6–A8 `feat/faz-a-saglamlik` dalında yapıldı (inceleme bekliyor); A5 açık.
+Bulgular Codex incelemesinden; kodda doğrulandı. A1–A8 `feat/faz-a-saglamlik` dalında yapıldı (PR #38, inceleme bekliyor).
 
 | # | İş | Yer |
 |---|---|---|
@@ -22,12 +22,14 @@ Bulgular Codex incelemesinden; kodda doğrulandı. A1–A4 ve A6–A8 `feat/faz-
 | A2 | Zoho 5xx/belirsiz yanıtta Lead açma kaydı silinmez (mükerrer riski) | `lead-sync.ts` |
 | A3 | Telefon eşleşmesi son 10 hane yerine tam numarayla | `lead-sync.ts` |
 | A4 | Sahip eşitlemesi tüm bağlı sohbetleri kapsar (bugün 50) | `store.ts` |
-| A5 | Yanlış (canlı) Zoho hesabına yazmaya karşı koruma. Deneme hesabının adresi netleşmeli: yalnız `sandbox` hostuna izin vermek normal deneme hesabını kırabilir | `zoho.ts` |
+| A5 | Yanlış (canlı) Zoho hesabına yazmaya karşı koruma: `www` adresinde deneme hesabındaki Lead okunmadan yazılmaz (`ZOHO_TRIAL_LEAD_ID`) | `trial-guard.ts` |
 | A6 | Hatta ilk mesaj kaçarsa da tamamlama (hat bağlanma zamanı; migration gerekirse insan onayı) | `backfill.ts` |
 | A7 | Gönderim sayaçları yeniden başlatmada korunur | `sender.ts` |
 | A8 | Medya türü dosya içeriğinden doğrulanır | `media.ts`, `outgoing.ts` |
 
-Ürün sahibi işi (Zoho deneme hesabı): `Industry` listesine `Gelen` seçeneği (K33 bu alanı kullanır, seçenek eksik); mükerrer yanıtı, zorunlu alanlar ve Lead açınca tetiklenen otomasyonlar denenir.
+`Gelen`/`Giden` alan yazımı çalışıyor (ürün sahibi beyanı, 2026-12-09).
+
+Ürün sahibi işi (Zoho deneme hesabı): mükerrer yanıtı, zorunlu alanlar ve Lead açınca tetiklenen otomasyonlar denenir.
 
 Kapanış: iki incelemede BLOCK yok; veritabanı testleri koşmuş; 3 hat aynı anda canlı denenmiş; gelen ve giden mesaj Zoho'da doğru alanlara yazılmış.
 
@@ -63,7 +65,7 @@ Sunucu ve HTTPS, yedek (medya klasörü dahil), kapatma anahtarı, WAHA deposunu
 | Bağlantı | Durum | Faz |
 |---|---|---|
 | Numarayla Lead eşleme ve açma | Var, A2/A3 açık | A |
-| Son mesaj zamanı ve yönü (`Skype_ID`, `Industry`) | Var, `Gelen` seçeneği eksik | A |
+| Son mesaj zamanı ve yönü (`Skype_ID`, `Industry`) | Var, çalışıyor | A |
 | Lead sahibinden sohbet sahibi ve geçmişi | Var, 50 sınırı ve gecikme açık | A, B |
 | Panelde Lead bilgisi ve bağlantısı | Eski panelde var | C |
 | Zoho içi danışman widget'ı, `Contacts` | MVP dışı | Sonra |
