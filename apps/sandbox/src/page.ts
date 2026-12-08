@@ -80,7 +80,7 @@ export function renderPage(view: PageView): string {
 
   const item = (c: PageView["chats"][number]) => {
     const state = c.lead
-      ? `<span class="ok">Zoho: ${esc(c.lead)}</span>`
+      ? `<span class="ok">Zoho: ${esc(c.lead)}</span>${c.syncError ? ` <span class="bad">alan yazılamadı: ${esc(c.syncError)}</span>` : ""}`
       : c.note
         ? `<span class="bad">${esc(c.note)}</span>`
         : `<span>Zoho bağı yok</span>`;

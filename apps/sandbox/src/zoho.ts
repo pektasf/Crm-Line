@@ -13,6 +13,8 @@ export interface Lead {
 export interface ZohoLeads {
   searchByPhone(phone: string): Promise<Lead[]>;
   createLead(input: { lastName: string; phone: string }): Promise<Lead>;
+  /** Lead'in verilen alanlarını günceller (docs/api/v8/update-records). */
+  updateLead(id: string, fields: Record<string, string>): Promise<void>;
 }
 
 /** Yalnızca güvenli kod taşır; yanıt gövdesi, numara veya token taşımaz. */
@@ -120,6 +122,17 @@ export function createZohoLeads(options: ZohoOptions, fetchFn: typeof fetch = fe
         id: String(r.id),
         name: String(r.Full_Name ?? r.Last_Name ?? r.id),
       }));
+    },
+
+    async updateLead(id, fields) {
+      const { res, body } = await call(`/Leads/${encodeURIComponent(id)}`, {
+        method: "PUT",
+        body: JSON.stringify({ data: [{ ...fields, id }] }),
+      });
+      const code = body?.data?.[0]?.code;
+      if (code !== "SUCCESS") {
+        throw new ZohoError(safeCode(code) ?? safeCode(body?.code) ?? `http_${res.status}`);
+      }
     },
 
     async createLead({ lastName, phone }) {
