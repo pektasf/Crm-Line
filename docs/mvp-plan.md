@@ -1,61 +1,90 @@
-# MVP planı: çok kullanıcılı, kullanıcı başına hat (2026-12-08, K34)
+# MVP faz planı: yönetici takibi, İZGİ paneli, Zoho
 
-Kurallar: `AGENTS.md`; kapsam K30–K34, ADR-011.
+Durum: **ONAYLANDI** (2026-12-09, ürün sahibi, K37). Kurallar: `AGENTS.md`; kapsam K30–K36, ADR-011, ADR-013.
 
-## Fazlar (K36)
-Yapıldı: giriş ve roller, kullanıcı başına hat, mesaj ve medya, elle yanıt, kaçan mesaj tamamlama, Lead eşleme, sohbet sahibi ve geçmişi.
+**Amaç (K35):** yönetici tüm hatları tek panelden izler, kimin geç kaldığını görür; danışman telefonundan yazar.
 
-| Faz | İş | Kapanış ölçütü |
+**Yapıldı:** giriş ve roller, kullanıcı başına hat, mesaj ve medya, elle yanıt, kaçan mesaj tamamlama, Lead eşleme/açma, son mesaj alanı yazma, sohbet sahibi ve geçmişi, anlık güncelleme (PR #36).
+**Açık:** Faz A. Faz B'nin takip ekranı (PR #37) A kapanmadan birleştirildi; B'nin kalan işleri A kapanınca başlar (AGENTS.md kural 5).
+
+## Faz 0. Çalışma ağacını toparlama
+- `apps/web`, ADR-012 ve `pnpm-lock.yaml` içindeki `apps/web` satırları tek PR olur (opencode commit eder, sonra yalnız inceler, K36).
+- `vestacrm_...tsx` yalnız görsel referanstır: depo köküne girmez (lint'i kırar, Tailwind kullanır, numaraları gerçek gibi görünür; kural 1).
+
+Kapanış: `main` temiz, lint ve test yeşil.
+
+## Faz A. Sağlamlık, yetki ve Zoho doğruluğu
+Bulgular Codex incelemesinden; kodda doğrulandı. A1–A4 ve A6–A8 `feat/faz-a-saglamlik` dalında yapıldı (inceleme bekliyor); A5 açık.
+
+| # | İş | Yer |
 |---|---|---|
-| A. Mevcudu doğrula | Codex + DeepSeek testi/incelemesi (`docs/inceleme/faz-a.md`), 3 hatla canlı deneme, bulguların düzeltilmesi | Engelleyici bulgu yok; 3 hat aynı anda çalışır |
-| B. Yönetici takibi | Anlık güncelleme (sunucu iter); takip ekranı, bekleme süresi ve sıralama; kopukluk işareti; danışmana yalnız hat durumu; Zoho sahip eşitlemesinde tüm bağlı sohbetler ve kısa gecikme (Zoho bildirim yolu doğrulanacak) | Kimin geç kaldığı tek ekranda; yeni mesaj yenilemeden görünür; Zoho'da sahip değişimi geçmişe işlenir |
-| C. Arayüz | `apps/web` tasarımının gerçek veriye bağlanması, eski panelin kaldırılması (ADR-012 güncellenir) | A ve B ölçütleri yeni arayüzle geçer |
-| D. Pilot | Erişim yolu (sunucu/HTTPS), yedek, kapatma anahtarı, 3-4 kendi hattı, gerçek hasta yok | Güvenlik incelemesi kapalı; K1 ve diğer kapılar gerçek veriden önce |
+| A1 | Danışman yalnız kendi hat durumunu görür: sohbet, mesaj, medya, geçmiş, gönderim uçları kapanır (K36) | `app.ts` |
+| A2 | Zoho 5xx/belirsiz yanıtta Lead açma kaydı silinmez (mükerrer riski) | `lead-sync.ts` |
+| A3 | Telefon eşleşmesi son 10 hane yerine tam numarayla | `lead-sync.ts` |
+| A4 | Sahip eşitlemesi tüm bağlı sohbetleri kapsar (bugün 50) | `store.ts` |
+| A5 | Yanlış (canlı) Zoho hesabına yazmaya karşı koruma. Deneme hesabının adresi netleşmeli: yalnız `sandbox` hostuna izin vermek normal deneme hesabını kırabilir | `zoho.ts` |
+| A6 | Hatta ilk mesaj kaçarsa da tamamlama (hat bağlanma zamanı; migration gerekirse insan onayı) | `backfill.ts` |
+| A7 | Gönderim sayaçları yeniden başlatmada korunur | `sender.ts` |
+| A8 | Medya türü dosya içeriğinden doğrulanır | `media.ts`, `outgoing.ts` |
 
-Her PR, Codex ve DeepSeek incelemesi PR'a yazılmadan birleştirilmez.
+Ürün sahibi işi (Zoho deneme hesabı): `Industry` listesine `Gelen` seçeneği (K33 bu alanı kullanır, seçenek eksik); mükerrer yanıtı, zorunlu alanlar ve Lead açınca tetiklenen otomasyonlar denenir.
 
-MVP dışı: Zoho içi danışman widget'ı, hazır yanıt, not/etiket, grup, çoklu şirket, toplu/otomatik gönderim, davet e-postası.
+Kapanış: iki incelemede BLOCK yok; veritabanı testleri koşmuş; 3 hat aynı anda canlı denenmiş; gelen ve giden mesaj Zoho'da doğru alanlara yazılmış.
 
-## Tasarım öncesi açık noktalar (ADR'de netleşir)
-- Aynı hasta iki hatta yazarsa: iki sohbet, tek Lead.
-- Hat sahibi ile Zoho Lead sahibi farklıysa kim görür ve kim yazar.
-- Gönderim sınırı hat başına uygulanır.
-- Giriş yöntemi: öneri panelin kendi kullanıcı adı ve parolası (parola alanı için migration gerekir, insan onayı şart).
+## Faz B. Yönetici takibi
+- Takip ekranı, bekleme süresi, sıralama (PR #37; 15/60 dk eşikleri onay bekliyor).
+- Kopukluk aralığı işareti ("şu aralıkta mesaj alınmamış olabilir").
+- Zoho'da sahip değişince kısa gecikmeyle panele ve geçmişe işlenmesi (Zoho bildirim yolu doğrulanacak).
+- Takipte ölçü **bekleme süresi**dir: danışman panelde okumadığı için okunmamış sayacı yalnız yanıt verilince sıfırlanır.
 
-## Önceki sürüm (tek kullanıcı) paketleri
-| # | Paket | İçerik | Kabul ölçütü |
-|---|---|---|---|
-| M1 | Zoho mesaj takibi | Son gelen / son giden tarihi ve son yön Lead'e yazılır (mevcut worker'daki alan eşitleme mantığı örnek alınır); kalıcı iş (yeniden başlatmada kaybolmaz); mesaj metni gitmez | Gelen ve giden mesajdan sonra Zoho'da doğru alanlar güncellenir; tekrar olayda gereksiz yazma yok |
-| M2 | Teslim takibi | Gönderildi / iletildi / okundu işaretleri; "yanıt bekliyor" süzgeci | Durum yalnız ileri gider; sırasız olayda bozulmaz |
-| M3 | Medya ve sesli mesaj (alma) | Resim, ses, video, belge indirme; şifreli saklama; panelde gösterme/oynatma | İzinli MIME listesi ve boyut sınırı (T-19), `nosniff`, `Content-Disposition`; indirilemeyen medya açıkça görünür |
-| M4 | Arayüz (UI/UX) | Üç sütun (liste, sohbet, Lead bilgisi), süzgeçler, anlık güncelleme, mobil uyum | Yazılan metin kaybolmaz; XSS/CSP testleri geçer |
-| M5 | Medya gönderme, hızlı yanıtlar, not/etiket | Dosya ve ses gönderme (aynı gönderim kapısı), şablon metinler, sohbet notu | Hız sınırı medya için de geçerli |
-| M0 | Sağlamlık (araya serpiştirilir) | Tek komutla açılış, kopma uyarısı ve kopukluk aralığı işareti, `@lid`/`@c.us` bölünmesi | "Kayıp yok" iddiası yalnız ölçülen aralıkta |
+Kapanış: kimin geç kaldığı tek ekranda; yeni mesaj yenilemeden görünür; Zoho sahip değişimi geçmişte.
 
-## Codex incelemesinden kalanlar (2026-12-08)
-- **M0, öncelikli:** panel/DB kapalıyken mesaj kaybı. Açılışta WAHA deposundan eksik aralığı tamamlama (PR #27; ürün sahibi deneme hattında PDF, ses ve fotoğrafın geldiğini bildirdi, 2026-12-08); aralık işareti henüz yok.
-- **M0:** Lead açma sınırı ve mükerrer koruması bellekte → kalıcı hale getirilecek.
-- Zoho mükerrer yanıtı ve zorunlu alanlar gerçek hesapta doğrulanacak.
+## Faz C. İZGİ paneli (tek arayüz)
+Kod tabanı `apps/web` (kendi bileşenleri ve testleri, Tailwind yok). Görsel ve yerleşim referansı VestaCRM dosyası.
 
-## Karar bekleyenler (öneri)
-1. **Arayüz teknolojisi:** Vite + React tek sayfa, aynı Fastify sunucusundan sunulur (ileride Zoho widget'ında kullanılabilir). ADR-001'deki Next.js/NestJS ertelenir. Alternatif: bugünkü sunucu tarafı HTML (hızlı, ama medya ve anlık güncellemede zorlanır).
-2. **Zoho alanları:** Lead modülünde üç özel alan: `Son Gelen Mesaj` (tarih-saat), `Son Giden Mesaj` (tarih-saat), `Son Mesaj Yönü` (Gelen/Giden). Faz 1'de yeniden kullanılan `Skype_ID`/`Industry` yerine (T-18; `Gelen` seçeneği o listede eksik). API adları alanlar açıldıktan sonra okunur.
-3. **Medya saklama:** yerel diskte AES-256-GCM şifreli dosya (S3/MinIO sonraya), boyut sınırı 25 MB.
+| # | Dilim |
+|---|---|
+| C1 | Görsel dil: sıcak zemin + koyu yeşil (`styles.css` belirteçleri), geniş liste, sağ bilgi çekmecesi |
+| C2 | Gerçek veri: giriş/roller, API uyarlayıcı, anlık akış. Arayüz tipleri API ile uyuşmuyor (`domain/types.ts` ↔ `api-types.ts`), yalnız servis değiştirmek yetmez |
+| C3 | Gelen kutusu: hat renk şeridi ve etiketi, aranabilir hat seçici, bekleme rozeti; yanıt kutusu kapalı başlar, "Müdahale et" ile açılır |
+| C4 | Zoho çekmecesi: Lead adı ve bağlantısı, sahip, sahip geçmişi, eşleme/yazma hatası |
+| C5 | Takip, Hatlar (durum tablosu), QR bağlama; eski panel kaldırılır, ADR-012 güncellenir |
 
-## Doğrulanacak (kural 9)
-WAHA medya indirme ayarları ve dosya ömrü; `message.ack` olay biçimi; ses gönderme biçimi (dönüştürme gereği); Zoho tarih-saat alan biçimi; CRM kayıt adresi biçimi.
+Çıkarılacaklar: demo durumu seçici; grup, favori, kapatılan, spam süzgeçleri ve etiketler (arkasında veri yok).
 
-## Bilinen açıklar
-WAHA oturumu ve geçmiş deposu diskte şifresiz; gönderim sınırları ve Lead mükerrer hafızası bellekte; audit yok; hukuk teyidi ertelendi (K31).
+VestaCRM'deki diğer özellikler MVP'de yoktur, aşağıdaki "MVP sonrası" listesindedir. HubSpot ve Cloud API ibareleri alınmaz (CRM Zoho'dur).
 
-## Codex görevi (salt inceleme)
-```text
-pektasf/Crm-Line için bağımsız reviewer'sın. Kod yazma, dosya değiştirme, commit atma, PR birleştirme.
-Önce AGENTS.md, docs/karar-kaydi.md (K30–K32), docs/adr/ADR-011, docs/mvp-plan.md oku.
-Branch: docs/mvp-plan (PR #22 ve #23'ün üstünde). .env ve .env.local dosyalarını açma; gerçek veri veya mesaj yazma.
-1) apps/sandbox kodunu incele: mesaj kaybı/tekrarı, yanlış sohbete gönderim, yanlış Lead bağlama veya mükerrer Lead,
-   sır/metin sızıntısı, yeniden başlatmada kaybolan durum.
-2) MVP planını eleştir: eksik adım, yanlış sıra, M1/M3 riskleri, bu kod yapısının büyümeye uygunluğu.
-Çıktı (Türkçe): ilk satır BLOCK / CHANGES REQUESTED / APPROVE WITH NOTES; her bulgu: önem, dosya:satır, sorun,
-etki, en küçük düzeltme. Doğrulayamadığın şeyi açıkça söyle.
-```
+Kapanış: A ve B ölçütleri yeni arayüzle geçer; XSS/CSP testleri geçer.
+
+## Faz D. Pilot
+Sunucu ve HTTPS, yedek (medya klasörü dahil), kapatma anahtarı, WAHA deposunun şifresiz geçmişi için karar, güvenlik incelemesi, 3–4 kendi hattı, **gerçek hasta yok** (K34). Gerçek veriden önce K1 ve hukuk teyidi şart.
+
+## Zoho bağlantıları (faz özeti)
+| Bağlantı | Durum | Faz |
+|---|---|---|
+| Numarayla Lead eşleme ve açma | Var, A2/A3 açık | A |
+| Son mesaj zamanı ve yönü (`Skype_ID`, `Industry`) | Var, `Gelen` seçeneği eksik | A |
+| Lead sahibinden sohbet sahibi ve geçmişi | Var, 50 sınırı ve gecikme açık | A, B |
+| Panelde Lead bilgisi ve bağlantısı | Eski panelde var | C |
+| Zoho içi danışman widget'ı, `Contacts` | MVP dışı | Sonra |
+
+Mesaj metni Zoho'ya gitmez (K5, K13).
+
+## Her PR için
+Kodu Claude yazar; Codex ve opencode/DeepSeek incelemesi PR'a yazılmadan birleştirilmez (K36).
+
+## MVP sonrası (ertelendi, reddedilmedi; K37)
+Her biri başlamadan kendi kapsam kararını ister.
+
+| İş | Önce netleşecek |
+|---|---|
+| Zoho içi danışman widget'ı, `Contacts` | Widget kimlik doğrulaması (K10, K35) |
+| Satış hunisi, fırsat tutarı | Zoho'daki hangi alanlardan okunacağı |
+| İç not ve etiket, hazır yanıt | Notun kime görüneceği |
+| Panelden elle sahip atama | Zoho sahibiyle çakışma kuralı (K20) |
+| Otomasyonlar ve gecikme uyarıları | Bildirim kanalı; otomatik mesaj gönderimi ayrı karar |
+| Yapay zekâ özeti ve çeviri | Sağlık verisi: hukuk teyidi ve veri işleyen |
+| Günlük hacim/kota göstergesi | Neyin sınır sayılacağı |
+| Grup, çoklu şirket, davet e-postası | K36, K17 |
+
+Toplu/otomatik gönderim bu listede değildir; K16 sınırı sürer.

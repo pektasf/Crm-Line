@@ -15,7 +15,11 @@ const payload = (id: string, minutesAgo: number, extra: Record<string, unknown> 
   ...extra,
 });
 
-function setup(pages: unknown[][], first: Date | null = new Date("2026-06-01T00:00:00Z")) {
+function setup(
+  pages: unknown[][],
+  first: Date | null = new Date("2026-06-01T00:00:00Z"),
+  connectedSince?: () => Date,
+) {
   const saved: ChatMessage[] = [];
   const acks: [string, string][] = [];
   const history = vi.fn(async (_since: number, offset: number) => pages[offset / 100] ?? []);
@@ -30,6 +34,7 @@ function setup(pages: unknown[][], first: Date | null = new Date("2026-06-01T00:
     ingest: async (m) => (saved.push(m), true),
     logError: vi.fn(),
     now: () => NOW,
+    ...(connectedSince ? { connectedSince } : {}),
   });
   return { backfill, saved, acks, history, withMedia };
 }
@@ -54,6 +59,16 @@ describe("açılışta eksik mesajları tamamlama", () => {
     const empty = setup([], null);
     await empty.backfill.run();
     expect(empty.history).not.toHaveBeenCalled();
+  });
+
+  it("hatta hiç mesaj yoksa bağlanma zamanından sonrasını tamamlar", async () => {
+    const t = setup(
+      [[payload("YENI", 1), payload("ONCE", 120)]],
+      null,
+      () => new Date(NOW.getTime() - 3_600_000),
+    );
+    await t.backfill.run();
+    expect(t.saved.map((m) => m.text)).toEqual(["sahte YENI"]);
   });
 
   it("sınırdan eski veya grup mesajını kaydetmez", async () => {

@@ -24,6 +24,14 @@ function setup(matches: Lead[], phone: string | null = "+10000000001", chats = 1
   return { sync, zoho, linkLead };
 }
 
+const env = {
+  ZOHO_ACCOUNTS_BASE: "https://accounts.zoho.eu",
+  ZOHO_API_BASE: "https://www.zohoapis.eu/crm/v8",
+  ZOHO_CLIENT_ID: "sahte",
+  ZOHO_CLIENT_SECRET: "sahte",
+  ZOHO_REFRESH_TOKEN: "sahte",
+};
+
 describe("Lead eşleme", () => {
   it("var olan Lead'e bağlar, yenisini açmaz", async () => {
     const match = { id: "7", name: "Sahte", phones: ["+1 000 000 0001"] };
@@ -96,6 +104,56 @@ describe("Lead eşleme", () => {
     expect(sync.note("c")).toContain("belirsiz");
   });
 
+  it("Zoho 5xx sonrasında Lead açmayı tekrarlamaz; açık redde yeniden dener", async () => {
+    for (const [status, body, attempts] of [
+      [500, { code: "INTERNAL_ERROR" }, 1],
+      [502, null, 1],
+      [201, null, 1],
+      [400, { data: [{ code: "MANDATORY_NOT_FOUND" }] }, 2],
+    ] as const) {
+      let time = 0;
+      let posts = 0;
+      const client = createZohoLeads(readZohoOptions(env)!, async (url, init) => {
+        if (String(url).includes("/oauth/")) return Response.json({ access_token: "t" });
+        if (init?.method !== "POST") return new Response(null, { status: 204 });
+        posts++;
+        return Response.json(body, { status });
+      });
+      const sync = createLeadSync({
+        store: {
+          unlinkedChats: async () => [{ id: "c", ref: "1@lid", name: null }],
+          linkLead: async () => {},
+        },
+        zoho: client,
+        phoneOf: async () => "+10000000001",
+        logError: () => {},
+        now: () => time,
+      });
+      await sync.run();
+      time = 3_600_000;
+      await sync.run();
+      expect(posts, String(status)).toBe(attempts);
+    }
+  });
+
+  it("numarayı ülke koduyla birlikte karşılaştırır", async () => {
+    const cases: [string, string, boolean][] = [
+      ["+905000000001", "+90 500 000 00 01", true],
+      ["+905000000001", "905000000001", true],
+      ["+905000000001", "00905000000001", true],
+      ["+905000000001", "0500 000 00 01", true],
+      ["+905000000001", "500 000 00 01", true],
+      ["+15000000001", "+90 500 000 00 01", false],
+      ["+15000000001", "0500 000 00 01", false],
+    ];
+    for (const [phone, stored, linked] of cases) {
+      const s = setup([{ id: "7", name: "Sahte", phones: [stored] }], phone);
+      await s.sync.run();
+      expect(s.linkLead.mock.calls.length, `${phone} ~ ${stored}`).toBe(linked ? 1 : 0);
+      expect(s.zoho.createLead).not.toHaveBeenCalled();
+    }
+  });
+
   it("saatlik sınırı aşmaz ve eşzamanlı çalışmaz", async () => {
     const { sync, zoho } = setup([], "+10000000001", 12);
     await Promise.all([sync.run(), sync.run()]);
@@ -104,14 +162,6 @@ describe("Lead eşleme", () => {
 });
 
 describe("Zoho istemcisi", () => {
-  const env = {
-    ZOHO_ACCOUNTS_BASE: "https://accounts.zoho.eu",
-    ZOHO_API_BASE: "https://www.zohoapis.eu/crm/v8",
-    ZOHO_CLIENT_ID: "sahte",
-    ZOHO_CLIENT_SECRET: "sahte",
-    ZOHO_REFRESH_TOKEN: "sahte",
-  };
-
   it("yabancı hosta sır göndermez", () => {
     expect(() => readZohoOptions({ ...env, ZOHO_API_BASE: "https://kotu.example" })).toThrow();
     expect(readZohoOptions({})).toBeNull();

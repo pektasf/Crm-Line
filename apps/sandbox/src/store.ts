@@ -91,8 +91,8 @@ export interface SandboxStore extends FieldJobStore {
   /** Karşı tarafın başlattığı, henüz Lead'e bağlanmamış sohbetler. */
   unlinkedChats(): Promise<{ id: string; ref: string; name: string | null; session?: string }[]>;
   linkLead(chatId: string, lead: { id: string; name: string }): Promise<void>;
-  /** Lead'e bağlı sohbetler (en son hareketli 50). */
-  linkedChats(): Promise<{ chatId: string; leadId: string }[]>;
+  /** Lead'e bağlı sohbetler: kimlik sırasıyla, verilen kimlikten sonraki en çok 50 kayıt. */
+  linkedChats(after?: string): Promise<{ chatId: string; leadId: string }[]>;
   /** Sahip değiştiyse öncekini kapatıp yenisini yazar. */
   setOwner(chatId: string, owner: { id: string; name: string; email: string }): Promise<void>;
   markRead(chatId: string): Promise<void>;
@@ -402,13 +402,14 @@ export function createStore(db: Kysely<unknown>, contentKey: Buffer): SandboxSto
       });
     },
 
-    async linkedChats() {
+    async linkedChats(after) {
       const { rows } = await sql<{ chatId: string; leadId: string }>`
         SELECT c.id AS "chatId", p.zoho_id AS "leadId" FROM chats c
         JOIN chat_patient_links l ON l.chat_id = c.id AND l.valid_to IS NULL
         JOIN patients p ON p.id = l.patient_id
         WHERE c.organization_id = ${ORG_ID}
-        ORDER BY GREATEST(c.last_inbound_at, c.last_outbound_at) DESC NULLS LAST
+          AND (${after ?? null}::uuid IS NULL OR c.id > ${after ?? null}::uuid)
+        ORDER BY c.id
         LIMIT 50`.execute(db);
       return rows;
     },

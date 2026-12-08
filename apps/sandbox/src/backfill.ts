@@ -25,6 +25,8 @@ export function createBackfill(deps: {
   logError: (context: string, code: string) => void;
   now?: () => Date;
   session?: string;
+  /** Hatta henüz mesaj yoksa alt sınır: bağlantının ilk görüldüğü an (kalıcı). */
+  connectedSince?: () => Date;
 }): Backfill {
   const now = deps.now ?? (() => new Date());
   const session = deps.session ?? SESSION_NAME;
@@ -41,7 +43,8 @@ export function createBackfill(deps: {
 
   async function complete(): Promise<void> {
     // Panelin ilk kaydından eskisi alınmaz: bağlanmadan önceki yazışma içeri girmez.
-    const first = await deps.store.firstMessageAt();
+    const connected = deps.connectedSince?.();
+    const first = (await deps.store.firstMessageAt()) ?? connected;
     if (!first) return;
     const since = new Date(Math.max(first.getTime(), now().getTime() - WINDOW_MS));
     const sinceSeconds = Math.floor(since.getTime() / 1000);

@@ -11,6 +11,7 @@ import { createBackfill, type Backfill } from "./backfill.js";
 import { readFieldMapping, runFieldSync } from "./field-sync.js";
 import { createChanges, notifying } from "./changes.js";
 import { createIngest } from "./ingest.js";
+import { jsonFile } from "./json-file.js";
 import { createLeadLedger } from "./lead-ledger.js";
 import { createLeadSync } from "./lead-sync.js";
 import { createMediaStore } from "./media.js";
@@ -92,6 +93,8 @@ const media = createMediaStore({
   apiKey: required("SANDBOX_WAHA_API_KEY"),
   logError,
 });
+const dataFile = (name: string) => fileURLToPath(new URL(`../data/${name}`, import.meta.url));
+const lineSince = jsonFile<Record<string, string>>(dataFile("line-since.json"), {});
 // Kaçan mesajlar hat başına tamamlanır.
 const backfills = new Map<string, { name: string; job: Backfill }>();
 async function runBackfills(): Promise<void> {
@@ -109,6 +112,11 @@ async function runBackfills(): Promise<void> {
         ingest: createIngest({ store, waha: client, media, channelId: line.id }),
         session: line.session,
         logError,
+        connectedSince: () => {
+          const all = lineSince.load();
+          if (!all[line.id]) lineSince.save({ ...all, [line.id]: new Date().toISOString() });
+          return new Date(lineSince.load()[line.id]!);
+        },
       });
       entry = { name: line.name, job };
       backfills.set(line.id, entry);
@@ -145,6 +153,7 @@ const app = buildApp({
     sendText: (to, text) => waha(to.session).sendText(to.ref, text),
     sendMedia: (to, file) => waha(to.session).sendMedia(to.ref, file),
     lineOf: (to) => to.session,
+    counts: jsonFile<Record<string, number[]>>(dataFile("send-counts.json"), {}),
     logError,
   }),
   waha,
@@ -171,15 +180,16 @@ if (leads && zoho) {
   if (mapping) await store.recoverFieldJobs();
   let busy = false;
   let ownersAt = 0;
+  let ownersAfter: string | undefined;
   setInterval(() => {
     if (busy) return;
     busy = true;
     void (async () => {
       await leads.run();
-      // Sahip değişikliği 2 dakikada bir okunur (Lead başına bir istek).
+      // Sahip değişikliği 2 dakikada bir, 50'şerli turlarla okunur (Lead başına bir istek).
       if (Date.now() - ownersAt >= 120_000) {
         ownersAt = Date.now();
-        await runOwnerSync({ store, zoho, logError });
+        ownersAfter = await runOwnerSync({ store, zoho, logError }, ownersAfter);
       }
       if (!mapping) return;
       await runFieldSync({

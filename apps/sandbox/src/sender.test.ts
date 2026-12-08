@@ -48,6 +48,25 @@ describe("gönderim kapısı", () => {
     expect(sendText).toHaveBeenCalledTimes(LIMITS.perHour);
   });
 
+  it("sayaçlar yeniden başlatmada korunur", async () => {
+    let stored: Record<string, number[]> = {};
+    const counts = { load: () => stored, save: (v: Record<string, number[]>) => void (stored = v) };
+    const make = () => {
+      const sender = createSender({
+        target: async () => "1@lid",
+        sendText: async () => {},
+        sendMedia: async () => {},
+        logError: () => {},
+        now: () => 1_000_000,
+        counts,
+      });
+      sender.setEnabled(true);
+      return sender;
+    };
+    expect(await make().send("c", "sahte")).toBe("sent");
+    expect(await make().send("c", "sahte")).toBe("busy");
+  });
+
   it("dosya aynı kapıdan geçer: kapalıyken gitmez, sayaç ortaktır", async () => {
     const { sender, sendMedia } = setup();
     const file = { kind: "file", mimetype: "application/pdf", filename: "a.pdf" } as const;

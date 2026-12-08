@@ -22,6 +22,27 @@ describe("sohbet sahibi eşitleme", () => {
     expect(setOwner.mock.calls).toEqual([["c3", owner]]);
   });
 
+  it("50'den fazla sohbeti turlar halinde tamamen dolaşır", async () => {
+    const all = Array.from({ length: 120 }, (_, i) => ({
+      chatId: `c${String(i).padStart(3, "0")}`,
+      leadId: String(i),
+    }));
+    const seen = new Set<string>();
+    const deps = {
+      store: {
+        linkedChats: async (after?: string) =>
+          all.filter((c) => !after || c.chatId > after).slice(0, 50),
+        setOwner: async (chatId: string) => void seen.add(chatId),
+      },
+      zoho: { leadOwner: async () => owner },
+      logError: () => {},
+    };
+    const first = await runOwnerSync(deps);
+    const second = await runOwnerSync(deps, first);
+    expect(await runOwnerSync(deps, second)).toBeUndefined();
+    expect(seen.size).toBe(120);
+  });
+
   it("kimlik hatasında durur", async () => {
     const leadOwner = vi.fn(async (): Promise<null> => {
       throw new ZohoError("oauth_invalid_code");

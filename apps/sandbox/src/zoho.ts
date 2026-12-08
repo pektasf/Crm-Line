@@ -29,7 +29,11 @@ export interface ZohoLeads {
 
 /** Yalnızca güvenli kod taşır; yanıt gövdesi, numara veya token taşımaz. */
 export class ZohoError extends Error {
-  constructor(readonly code: string) {
+  constructor(
+    readonly code: string,
+    /** true: istek Zoho'da işlenmiş olabilir. */
+    readonly uncertain = false,
+  ) {
     super(code);
     this.name = "ZohoError";
   }
@@ -168,11 +172,14 @@ export function createZohoLeads(options: ZohoOptions, fetchFn: typeof fetch = fe
       });
       const row = body?.data?.[0];
       const id = row?.details?.id;
+      const code = safeCode(row?.code) ?? safeCode(body?.code);
       // Zoho mükerrer derse var olan kaydın kimliği döner; ona bağlanılır (K19).
       if (typeof id === "string" && (row?.code === "SUCCESS" || row?.code === "DUPLICATE_DATA")) {
         return { id, name: lastName };
       }
-      throw new ZohoError(safeCode(row?.code) ?? safeCode(body?.code) ?? `http_${res.status}`);
+      // 5xx veya okunamayan yanıt: kayıt açılmış olabilir.
+      const uncertain = res.status >= 500 || !code || code === "SUCCESS";
+      throw new ZohoError(code ?? `http_${res.status}`, uncertain);
     },
   };
 }
