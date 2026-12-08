@@ -34,3 +34,12 @@ export interface StateView {
   chats: ChatView[];
   messages: MessageView[];
 }
+
+export type Role = "admin" | "agent";
+
+export interface User {
+  id: string;
+  email: string;
+  name: string;
+  role: Role;
+}

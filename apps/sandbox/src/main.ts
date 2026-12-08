@@ -4,6 +4,8 @@ import { fileURLToPath } from "node:url";
 import { Kysely, PostgresDialect } from "kysely";
 import pg from "pg";
 
+import { createAuthStore } from "./auth-store.js";
+import { createAuth } from "./auth.js";
 import { buildApp } from "./app.js";
 import { createBackfill } from "./backfill.js";
 import { readFieldMapping, runFieldSync } from "./field-sync.js";
@@ -95,6 +97,7 @@ const app = buildApp({
   hmacKey: required("SANDBOX_HMAC_KEY"),
   port,
   panelPassword: required("SANDBOX_PANEL_PASSWORD"),
+  auth: createAuth(createAuthStore(db)),
   store,
   zohoNote: (chatId) =>
     chatId ? (leads?.note(chatId) ?? null) : leads ? null : "Zoho kapalı (anahtar yok).",
@@ -111,7 +114,13 @@ const app = buildApp({
   logError,
 });
 
-// Yalnızca yerel; panel tek parolayla korunur (ADR-011).
+// Giriş tabloları yoksa açık bir mesajla durulur.
+await createAuthStore(db)
+  .hasCredentials()
+  .catch(() => {
+    throw new Error("Giriş tabloları yok: önce node apps/sandbox/scripts/setup.mjs çalıştırın.");
+  });
+// Yalnızca yerel (ADR-011, ADR-013).
 await app.listen({ host: "127.0.0.1", port });
 process.stdout.write(`Panel: http://127.0.0.1:${port} (Zoho ${leads ? "açık" : "kapalı"})\n`);
 // Açılışta ve sonra düzenli: WAHA geç hazır olsa veya veritabanı bir süre kapansa da tamamlanır.

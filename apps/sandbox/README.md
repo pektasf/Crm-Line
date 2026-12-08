@@ -10,7 +10,7 @@ Numara ve ad şifresiz saklanır: panel ekran görüntüsü veya DB dökümü pa
     pnpm --filter @izgi/sandbox build
     pnpm --filter @izgi/sandbox start
 
-Parola: `apps/sandbox/.env.local` içindeki `SANDBOX_PANEL_PASSWORD` (kullanıcı adı boş kalabilir).
+İlk açılışta panel yönetici oluşturmanızı ister; kurulum parolası `apps/sandbox/.env.local` içindeki `SANDBOX_PANEL_PASSWORD`. Sonra e-posta ve parolanızla girilir (ADR-013). Güncellemeden sonra `setup.mjs`'i yeniden çalıştırın.
 
 Panel: http://127.0.0.1:3100 → "Hat bağla" → test telefonunda WhatsApp → Bağlı cihazlar → QR'ı okut.
 QR süresi dolarsa durum "başarısız" olur; "Hat bağla"ya yeniden basın.

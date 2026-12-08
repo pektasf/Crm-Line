@@ -1,6 +1,6 @@
 # ADR-013: Sandbox'ta kullanıcı girişi ve kullanıcı başına hat
 
-Durum: ÖNERİ (ürün sahibi onayı bekliyor). Dayanak: K34. Kapsam: yalnız `apps/sandbox`, ürün sahibinin kendi hatları, gerçek hasta verisi yok.
+Durum: KABUL (ürün sahibi, 2026-12-08; MVP'de MFA yok). Dayanak: K34. Kapsam: yalnız `apps/sandbox`, ürün sahibinin kendi hatları, gerçek hasta verisi yok.
 
 ## Karar
 - Giriş: e-posta + parola. Parola `scrypt` ile özetlenir (ek bağımlılık yok).
