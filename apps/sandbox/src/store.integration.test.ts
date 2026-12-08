@@ -148,6 +148,25 @@ describe.skipIf(!url)("sandbox store (gerçek PostgreSQL)", () => {
     expect(await store.firstMessageAt()).toBeInstanceOf(Date);
   });
 
+  it("Lead sahibi sohbet sahibi olur; değişince geçmiş kalır", async () => {
+    const store = createStore(db, randomBytes(32));
+    const chat = (await store.listChats()).find((c) => c.ref === ref)!;
+    expect((await store.linkedChats()).some((c) => c.chatId === chat.id)).toBe(true);
+    const owner = (n: string) => ({
+      id: `${n}${ref}`,
+      name: `Sahte ${n}`,
+      email: `${n}${Date.now()}@example.invalid`,
+    });
+    const first = owner("a");
+    await store.setOwner(chat.id, first);
+    await store.setOwner(chat.id, first);
+    await store.setOwner(chat.id, owner("b"));
+    expect((await store.listChats()).find((c) => c.ref === ref)!.owner).toBe("Sahte b");
+    const rows = await sql<{ open: boolean }>`SELECT valid_to IS NULL AS open FROM chat_owners
+      WHERE chat_id = ${chat.id} ORDER BY valid_from`.execute(db);
+    expect(rows.rows.map((r) => r.open)).toEqual([false, true]);
+  });
+
   it("izgi_app mesajı güncelleyemez ve silemez", async () => {
     for (const statement of [sql`UPDATE messages SET content = 'x'`, sql`DELETE FROM messages`]) {
       await expect(

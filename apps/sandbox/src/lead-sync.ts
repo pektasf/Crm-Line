@@ -1,3 +1,4 @@
+import { createLeadLedger, type LeadLedger } from "./lead-ledger.js";
 import type { SandboxStore } from "./store.js";
 import { ZohoError, type Lead, type ZohoLeads } from "./zoho.js";
 
@@ -14,18 +15,17 @@ export interface LeadSync {
 
 export function createLeadSync(deps: {
   store: Pick<SandboxStore, "unlinkedChats" | "linkLead">;
-  zoho: ZohoLeads;
+  zoho: Pick<ZohoLeads, "searchByPhone" | "createLead">;
   phoneOf: (chatRef: string) => Promise<string | null>;
   logError: (context: string, code: string) => void;
+  /** Verilmezse bellekte tutulur. */
+  ledger?: LeadLedger;
   now?: () => number;
 }): LeadSync {
   const now = deps.now ?? Date.now;
   const notes = new Map<string, { text: string; retryAt: number }>();
-  let created: number[] = [];
+  const ledger = deps.ledger ?? createLeadLedger();
   let running = false;
-  // Zoho araması gecikebilir: açılan kayıt numarayla hatırlanır, sonucu belirsiz açma tekrarlanmaz.
-  const byPhone = new Map<string, Lead>();
-  const attempted = new Set<string>();
   // Hata yazısında hangi isteğin takıldığı görünsün.
   let step = "";
 
@@ -35,8 +35,10 @@ export function createLeadSync(deps: {
   async function findOrCreate(phone: string, name: string | null): Promise<Lead | string> {
     // Zoho aramasının biçim duyarlılığı belgelenmemiş: "+90..." ve "90..." denenir.
     step = "zoho_arama";
-    const known = byPhone.get(phone);
-    if (known) return known;
+    const lastName = (name?.trim() || `WhatsApp ${phone.slice(-4)}`).slice(0, 80);
+    // Zoho araması gecikebilir: yeni açılan kayıt bir gün boyunca günlükten bağlanır.
+    const known = ledger.get(phone);
+    if (known?.leadId && now() - known.at < 86_400_000) return { id: known.leadId, name: lastName };
     // İki biçim de aranır: ayrı kayıtlar varsa belirsizdir, bağlanmaz.
     const results = [
       ...(await deps.zoho.searchByPhone(phone)),
@@ -51,20 +53,22 @@ export function createLeadSync(deps: {
         ? found[0]
         : "Zoho araması sonucundaki numara eşleşmiyor; elle kontrol edin.";
     }
-    if (attempted.has(phone)) return "Lead açma sonucu belirsiz; Zoho'da elle kontrol edin.";
-    created = created.filter((t) => now() - t < 3_600_000);
-    if (created.length >= HOURLY_CREATE_LIMIT) return "Saatlik Lead açma sınırı doldu; bekliyor.";
-    created.push(now());
-    const lastName = (name?.trim() || `WhatsApp ${phone.slice(-4)}`).slice(0, 80);
+    // Kimliksiz kayıt: açma gönderildi ama sonucu bilinmiyor. Tekrarlanmaz.
+    if (known && !known.leadId) return "Lead açma sonucu belirsiz; Zoho'da elle kontrol edin.";
+    if (ledger.countSince(now() - 3_600_000) >= HOURLY_CREATE_LIMIT) {
+      return "Saatlik Lead açma sınırı doldu; bekliyor.";
+    }
     step = "zoho_kayit";
-    attempted.add(phone);
+    const at = now();
+    // İstekten önce yazılır: yarıda kapanırsa tekrar açılmaz.
+    ledger.put(phone, { at });
     try {
       const lead = await deps.zoho.createLead({ lastName, phone });
-      byPhone.set(phone, lead);
+      ledger.put(phone, { at, leadId: lead.id });
       return lead;
     } catch (error) {
       // Zoho açıkça reddettiyse kayıt yoktur, sonra yeniden denenir.
-      if (error instanceof ZohoError) attempted.delete(phone);
+      if (error instanceof ZohoError) ledger.remove(phone);
       throw error;
     }
   }

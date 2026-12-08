@@ -8,8 +8,10 @@ import { buildApp } from "./app.js";
 import { createBackfill } from "./backfill.js";
 import { readFieldMapping, runFieldSync } from "./field-sync.js";
 import { createIngest } from "./ingest.js";
+import { createLeadLedger } from "./lead-ledger.js";
 import { createLeadSync } from "./lead-sync.js";
 import { createMediaStore } from "./media.js";
+import { runOwnerSync } from "./owner-sync.js";
 import { createSender } from "./sender.js";
 import { createStore } from "./store.js";
 import { createWahaClient } from "./waha-client.js";
@@ -53,6 +55,10 @@ const leads = zoho
       store,
       zoho,
       phoneOf: (ref) => waha.phoneOf(ref),
+      ledger: createLeadLedger({
+        path: fileURLToPath(new URL("../data/lead-ledger.json", import.meta.url)),
+        key: contentKey,
+      }),
       logError,
     })
   : null;
@@ -114,11 +120,17 @@ setInterval(() => void backfill.run(), 120_000);
 if (leads && zoho) {
   if (mapping) await store.recoverFieldJobs();
   let busy = false;
+  let ownersAt = 0;
   setInterval(() => {
     if (busy) return;
     busy = true;
     void (async () => {
       await leads.run();
+      // Sahip değişikliği 2 dakikada bir okunur (Lead başına bir istek).
+      if (Date.now() - ownersAt >= 120_000) {
+        ownersAt = Date.now();
+        await runOwnerSync({ store, zoho, logError });
+      }
       if (!mapping) return;
       await runFieldSync({
         store,

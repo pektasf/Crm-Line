@@ -316,6 +316,7 @@ export function App() {
                     ) : (
                       <small className={c.lead ? "ok" : ""}>
                         {c.lead ? `Lead: ${c.lead}` : "Zoho bağı yok"}
+                        {c.owner ? ` · Sahip: ${c.owner}` : ""}
                       </small>
                     )}
                   </span>
@@ -332,6 +333,7 @@ export function App() {
               <div className="title">
                 <Avatar key={current.id} chat={current} />
                 <b>{title(current)}</b>
+                {current.owner && <small className="muted">Sahip: {current.owner}</small>}
               </div>
               <div className="thread" ref={thread}>
                 {state?.messages.map((m, i) => (

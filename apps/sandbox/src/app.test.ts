@@ -54,6 +54,8 @@ function setup(overrides: Partial<SandboxStore> = {}) {
     knownRef: async () => null,
     firstMessageAt: async () => null,
     storedId: async () => null,
+    linkedChats: async () => [],
+    setOwner: async () => {},
     ...overrides,
   };
   const waha: WahaClient = {

@@ -20,6 +20,10 @@ QR süresi dolarsa durum "başarısız" olur; "Hat bağla"ya yeniden basın.
 ## Dosya ve ses gönderme
 Metinle aynı kapı ve sınırlar; en çok 16 MB, her dosyada onay sorulur. Fotoğraf JPEG ise fotoğraf, diğer resimler belge olarak gider.
 
+## Sohbet sahibi
+Zoho Lead sahibi sohbet sahibi olarak görünür, 2 dakikada bir okunur; geçmiş `chat_owners` tablosunda kalır. Yetki vermez.
+Lead açma günlüğü `apps/sandbox/data/` içindedir; her şeyi silerken bu klasörü de silin.
+
 ## Kaçan mesajlar
 Panel açılışta ve 2 dakikada bir WAHA deposundan eksik mesajları tamamlar: en fazla 7 gün geriye ve panelin ilk kaydından eskiye gitmez. "Kayıp yok" garantisi değildir; tamamlanamazsa panelde uyarı görünür.
 
