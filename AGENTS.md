@@ -47,6 +47,6 @@ Bu dosya tüm ajanların ve geliştiricilerin tek kural kaynağıdır. `CLAUDE.m
 ## Çoklu araç düzeni
 - Bu dosya Antigravity, Codex ve Claude Code için tek kural kaynağıdır. Araca özgü ikinci kural dosyası eklenmez (GEMINI.md yok).
 - Aynı anda tek ajan, tek branch. Araç değiştirmeden önce commit at.
-- Codex ve ikinci ajan yalnızca inceleme içindir: kod yazmaz, bulguları dosya/satır ile listeler.
+- Codex ve ikinci ajan (opencode/DeepSeek) **test ve inceleme** içindir (K36): testleri koşar, ürün kodunu değiştirmez, bulguları dosya/satır ile listeler. İncelemeleri PR'a yazılmadan birleştirilmez.
 - MCP bağlantıları yalnızca yerel, sahte veriyle çalışan geliştirme ortamına yapılır; canlı hesap ve token verilmez.
 - Dosya 24.000 baytın altında kalır; ayrıntı docs/ altındadır, ajan yalnızca ilgili dosyayı okur.

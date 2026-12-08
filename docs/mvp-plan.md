@@ -2,16 +2,19 @@
 
 Kurallar: `AGENTS.md`; kapsam K30–K34, ADR-011.
 
-## Adımlar (her biri ayrı branch ve PR)
-| Adım | İçerik | Kabul ölçütü |
-|---|---|---|
-| 1. Kullanıcı ve giriş | Kullanıcı başına giriş, yönetici/danışman rolü, oturum, işlem kaydı | Parolasız erişim yok; giriş testleri geçer |
-| 2. Kullanıcı başına hat | Her danışman kendi QR'ını okutur; gelen olay doğru hatta yazılır; yanıt yalnız sohbetin hattından gider | 3 hat aynı anda bağlı; mesaj başka hatta görünmez veya gitmez |
-| 3. Yönetici takip ekranı | Hat/danışman süzgeci, yanıt bekleyenler ve bekleme süresi, son temas, günlük gelen/giden (K35) | Yönetici kimin geç kaldığını tek ekranda görür |
-| 4. Tasarım | Ürün sahibinin vereceği tasarımlardan seçileni | Yeni arayüz |
-| 5. Pilot (3-4 telefon) | Güvenlik incelemesi, hukuk teyidi, K1, sunucu, yedek, saklama süreleri | Kapılar kapanmadan gerçek veri yok |
+## Fazlar (K36)
+Yapıldı: giriş ve roller, kullanıcı başına hat, mesaj ve medya, elle yanıt, kaçan mesaj tamamlama, Lead eşleme, sohbet sahibi ve geçmişi.
 
-MVP dışı: Zoho içi danışman widget'ı, hazır yanıt, not/etiket, grup, çoklu şirket, toplu/otomatik gönderim.
+| Faz | İş | Kapanış ölçütü |
+|---|---|---|
+| A. Mevcudu doğrula | Codex + DeepSeek testi/incelemesi (`docs/inceleme/faz-a.md`), 3 hatla canlı deneme, bulguların düzeltilmesi | Engelleyici bulgu yok; 3 hat aynı anda çalışır |
+| B. Yönetici takibi | Anlık güncelleme (sunucu iter); takip ekranı, bekleme süresi ve sıralama; kopukluk işareti; danışmana yalnız hat durumu; Zoho sahip eşitlemesinde tüm bağlı sohbetler ve kısa gecikme (Zoho bildirim yolu doğrulanacak) | Kimin geç kaldığı tek ekranda; yeni mesaj yenilemeden görünür; Zoho'da sahip değişimi geçmişe işlenir |
+| C. Arayüz | `apps/web` tasarımının gerçek veriye bağlanması, eski panelin kaldırılması (ADR-012 güncellenir) | A ve B ölçütleri yeni arayüzle geçer |
+| D. Pilot | Erişim yolu (sunucu/HTTPS), yedek, kapatma anahtarı, 3-4 kendi hattı, gerçek hasta yok | Güvenlik incelemesi kapalı; K1 ve diğer kapılar gerçek veriden önce |
+
+Her PR, Codex ve DeepSeek incelemesi PR'a yazılmadan birleştirilmez.
+
+MVP dışı: Zoho içi danışman widget'ı, hazır yanıt, not/etiket, grup, çoklu şirket, toplu/otomatik gönderim, davet e-postası.
 
 ## Tasarım öncesi açık noktalar (ADR'de netleşir)
 - Aynı hasta iki hatta yazarsa: iki sohbet, tek Lead.
