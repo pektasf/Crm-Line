@@ -1,5 +1,5 @@
-/** Takip ekranının hesapları. Arayüz de kullanır: yalnız tür içe aktarır. */
-import type { ChatView, LineView } from "./api-types.js";
+/** Takip ekranının hesapları. */
+import type { ChatView, LineView } from "../../../sandbox/src/api-types.js";
 
 /** Görsel eşikler (dakika); SLA kuralı veya bildirim değildir. */
 const LATE = 15;

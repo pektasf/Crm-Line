@@ -1,0 +1,22 @@
+const zone = { timeZone: "Europe/Istanbul" } as const;
+const format = (iso: string, options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat("tr-TR", { ...options, ...zone }).format(new Date(iso));
+
+export const clock = (iso: string) => format(iso, { hour: "2-digit", minute: "2-digit" });
+export const day = (iso: string) => format(iso, { day: "numeric", month: "long" });
+export const dayAndClock = (iso: string) => `${day(iso)} ${clock(iso)}`;
+/** Bugünse saat, değilse gün. */
+export const listTime = (iso: string, now = new Date()) =>
+  day(iso) === day(now.toISOString()) ? clock(iso) : day(iso);
+
+/** "Prof. Dr. Selim Karaaslan" -> "SK" */
+export function initials(name: string): string {
+  const words = name.split(/\s+/).filter((word) => word.length > 0);
+  const meaningful = words.filter((word) => !/^(dr|prof|op|uz|doç)\.?$/i.test(word));
+  const source = meaningful.length > 0 ? meaningful : words;
+  return source
+    .slice(0, 2)
+    .map((word) => word[0] ?? "")
+    .join("")
+    .toLocaleUpperCase("tr-TR");
+}
