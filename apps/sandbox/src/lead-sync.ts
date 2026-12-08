@@ -44,7 +44,13 @@ export function createLeadSync(deps: {
     ];
     const found = [...new Map(results.map((lead) => [lead.id, lead])).values()];
     if (found.length > 1) return "Zoho'da bu numarayla birden çok Lead var; bağlanmadı.";
-    if (found[0]) return found[0];
+    // Arama benzer değer de döndürebilir: numara birebir (son 10 hane) doğrulanmadan bağlanmaz.
+    const tail = (value: string) => value.replace(/\D/g, "").slice(-10);
+    if (found[0]) {
+      return found[0].phones?.some((p) => tail(p) === tail(phone))
+        ? found[0]
+        : "Zoho araması sonucundaki numara eşleşmiyor; elle kontrol edin.";
+    }
     if (attempted.has(phone)) return "Lead açma sonucu belirsiz; Zoho'da elle kontrol edin.";
     created = created.filter((t) => now() - t < 3_600_000);
     if (created.length >= HOURLY_CREATE_LIMIT) return "Saatlik Lead açma sınırı doldu; bekliyor.";

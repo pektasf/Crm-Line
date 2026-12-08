@@ -1,9 +1,13 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
 import { Kysely, PostgresDialect } from "kysely";
 import pg from "pg";
 
 import { buildApp } from "./app.js";
 import { readFieldMapping, runFieldSync } from "./field-sync.js";
 import { createLeadSync } from "./lead-sync.js";
+import { createMediaStore } from "./media.js";
 import { createSender } from "./sender.js";
 import { createStore } from "./store.js";
 import { createWahaClient } from "./waha-client.js";
@@ -53,7 +57,24 @@ const leads = zoho
 
 const zohoTld = zohoOptions && new URL(zohoOptions.apiBase).hostname.split("zohoapis.")[1];
 
+const asset = (file: string, type: string) => ({
+  type: `${type}; charset=utf-8`,
+  body: readFileSync(new URL(`./web/${file}`, import.meta.url)),
+});
+
 const app = buildApp({
+  media: createMediaStore({
+    dir: fileURLToPath(new URL("../media/", import.meta.url)),
+    key: contentKey,
+    wahaBase: "http://127.0.0.1:3010",
+    apiKey: required("SANDBOX_WAHA_API_KEY"),
+    logError,
+  }),
+  assets: new Map([
+    ["/", asset("index.html", "text/html")],
+    ["/app.js", asset("app.js", "text/javascript")],
+    ["/app.css", asset("app.css", "text/css")],
+  ]),
   hmacKey: required("SANDBOX_HMAC_KEY"),
   port,
   panelPassword: required("SANDBOX_PANEL_PASSWORD"),

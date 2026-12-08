@@ -19,11 +19,13 @@ describe.skipIf(!url)("sandbox store (gerçek PostgreSQL)", () => {
   const message = (id: string, minute: number): ChatMessage => ({
     messageId: `waha:${ref}:${id}`,
     chatRef: ref,
+    altRef: null,
     name: "Sahte Kişi",
     direction: "in",
     type: "text",
     text: `sahte ${id}`,
     sentAt: new Date(Date.UTC(2026, 0, 1, 10, minute)),
+    media: null,
   });
 
   beforeAll(async () => {
@@ -101,6 +103,26 @@ describe.skipIf(!url)("sandbox store (gerçek PostgreSQL)", () => {
       retryInSeconds: 600,
     });
     expect((await store.listChats()).find((c) => c.ref === ref)!.syncError).toBe("INVALID_DATA");
+  });
+
+  it("medyayı bağlar; teslim durumu yalnız ileri gider", async () => {
+    const store = createStore(db, randomBytes(32));
+    const sent = {
+      ...message("h", 11),
+      direction: "out" as const,
+      type: "media" as const,
+      media: { url: null, mimetype: "application/pdf", filename: "sahte.pdf" },
+    };
+    const file = { key: "a".repeat(64), mime: "application/pdf", size: 3, sha256: "b" };
+    await store.saveDelivery(sent.messageId, "read");
+    expect(await store.save(sent, file)).toBe(true);
+    expect(await store.save(sent, file)).toBe(false);
+    await store.saveDelivery(sent.messageId, "sent");
+    await store.saveDelivery(sent.messageId, "sent");
+    const chat = (await store.listChats()).find((c) => c.ref === ref)!;
+    const last = (await store.listMessages(chat.id)).at(-1)!;
+    expect(last).toMatchObject({ delivery: "read", fileName: "sahte.pdf", mime: file.mime });
+    expect(await store.mediaOf(last.id)).toMatchObject({ key: file.key, fileName: "sahte.pdf" });
   });
 
   it("izgi_app mesajı güncelleyemez ve silemez", async () => {

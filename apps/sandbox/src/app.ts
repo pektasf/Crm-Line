@@ -3,7 +3,8 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import Fastify, { type FastifyInstance } from "fastify";
 
 import { isValidWahaSignature } from "./crypto.js";
-import { PANEL_SCRIPT, renderPage } from "./page.js";
+import { downloadName, mediaKind, type MediaStore } from "./media.js";
+import type { StateView } from "./api-types.js";
 import { SEND_RESULTS, type Sender, type SendResult } from "./sender.js";
 import type { SandboxStore } from "./store.js";
 import type { WahaClient } from "./waha-client.js";
@@ -13,6 +14,9 @@ export const INGEST_PATH = "/ingest/waha";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface SandboxDeps {
+  media: MediaStore;
+  /** Derlenmiş arayüz dosyaları (yol → içerik). */
+  assets: Map<string, { type: string; body: Buffer | string }>;
   hmacKey: string;
   panelPassword: string;
   port: number;
@@ -53,7 +57,7 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
     reply.headers({
       "Cache-Control": "no-store",
       "Content-Security-Policy":
-        "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+        "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self'; media-src 'self'; style-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'",
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "same-origin",
     });
@@ -90,60 +94,91 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
     }
     // Ham yük saklanmaz (düz metin içerir). Kayıt hatasında 500 döner, WAHA yeniden dener.
     if (parsed.kind === "ignored") return reply.code(200).send({ result: "ignored" });
-    const isNew = await deps.store.save(parsed.message);
+    if (parsed.kind === "ack") {
+      await deps.store.saveDelivery(parsed.messageId, parsed.status);
+      return reply.code(200).send({ result: "saved" });
+    }
+    // Aynı kişi @lid ve @c.us ile gelebilir: var olan sohbet seçilir, yoksa @lid tercih edilir.
+    const { chatRef, altRef } = parsed.message;
+    const other = altRef ?? (await deps.waha.otherRef(chatRef).catch(() => null));
+    const refs = [chatRef, ...(other ? [other] : [])].sort(
+      (a, b) => Number(b.endsWith("@lid")) - Number(a.endsWith("@lid")),
+    );
+    const message = { ...parsed.message, chatRef: (await deps.store.knownRef(refs)) ?? refs[0]! };
+    // Medya alınamasa da mesaj kaydedilir (K18).
+    const media = message.media ? await deps.media.fetch(message.messageId, message.media) : null;
+    const isNew = await deps.store.save(message, media);
     return reply.code(200).send({ result: isNew ? "saved" : "duplicate" });
   });
 
   const uuid = (v: unknown) => (typeof v === "string" && UUID.test(v) ? v : null);
-  const back = (chat: string | null, result?: SendResult) =>
-    `/?${new URLSearchParams({ ...(chat ? { chat } : {}), ...(result ? { r: result } : {}) })}`;
-  const form = (body: unknown) =>
-    new URLSearchParams(Buffer.isBuffer(body) ? body.toString("utf8") : "");
+  const json = (body: unknown): Record<string, unknown> => {
+    try {
+      const value: unknown = JSON.parse(Buffer.isBuffer(body) ? body.toString("utf8") : "");
+      return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
+    } catch {
+      return {};
+    }
+  };
+  const idOf = (params: unknown) => uuid((params as { id?: unknown }).id);
 
-  app.get("/", async (request, reply) => {
-    const { chat, q, r } = request.query as { chat?: unknown; q?: unknown; r?: unknown };
+  for (const [path, asset] of deps.assets) {
+    app.get(path, async (_request, reply) => reply.type(asset.type).send(asset.body));
+  }
+
+  app.get("/api/state", async (request): Promise<StateView> => {
+    const { chat, read } = request.query as { chat?: unknown; read?: unknown };
     const selected = uuid(chat);
-    if (selected) await deps.store.markRead(selected);
+    if (selected && read === "1") await deps.store.markRead(selected);
     const [status, chats, messages] = await Promise.all([
       deps.waha.status(),
       deps.store.listChats(),
       selected ? deps.store.listMessages(selected) : [],
     ]);
-    // Sorgu dizesinden yalnızca bilinen sonuç kodu alınır; serbest metin gösterilmez.
-    const flash =
-      typeof r === "string" && Object.hasOwn(SEND_RESULTS, r)
-        ? SEND_RESULTS[r as SendResult]
-        : null;
-    return reply.type("text/html; charset=utf-8").send(
-      renderPage({
-        status,
-        chats: chats.map((c) => ({ ...c, note: deps.zohoNote(c.id) })),
-        selected,
-        messages,
-        query: typeof q === "string" ? q.slice(0, 100) : "",
-        zohoNote: deps.zohoNote(null),
-        leadUrl: deps.leadUrl,
-        sending: deps.sender.enabled(),
-        flash,
-      }),
+    return {
+      status,
+      sending: deps.sender.enabled(),
+      zohoNote: deps.zohoNote(null),
+      chats: chats.map(({ leadId, syncError, lastAt, ...c }) => ({
+        ...c,
+        lastAt: lastAt.toISOString(),
+        leadUrl: leadId ? deps.leadUrl(leadId) : null,
+        zohoError: deps.zohoNote(c.id) ?? (syncError ? `Alan yazılamadı: ${syncError}` : null),
+      })),
+      messages: messages.map(({ mime, sentAt, ...m }) => ({
+        ...m,
+        media: mime ? mediaKind(mime) : null,
+        sentAt: sentAt.toISOString(),
+      })),
+    };
+  });
+
+  app.get("/api/media/:id", async (request, reply) => {
+    const id = idOf(request.params);
+    const found = id ? await deps.store.mediaOf(id) : null;
+    const kind = found ? mediaKind(found.mime) : null;
+    if (!found || !kind) return reply.code(404).send();
+    // Belgeler tarayıcıda açılmaz, indirilir.
+    const name = encodeURIComponent(downloadName(found.fileName, found.mime));
+    reply.header(
+      "Content-Disposition",
+      kind === "file" ? `attachment; filename*=UTF-8''${name}` : "inline",
     );
+    return reply.type(found.mime).send(await deps.media.read(found.key));
   });
 
-  app.get("/panel.js", async (_request, reply) =>
-    reply.type("text/javascript; charset=utf-8").send(PANEL_SCRIPT),
-  );
-
-  app.post("/sending", async (request, reply) => {
-    const fields = form(request.body);
-    deps.sender.setEnabled(fields.get("enabled") === "1");
-    return reply.redirect(back(uuid(fields.get("chat"))), 303);
+  app.get("/api/chats/:id/avatar", async (request, reply) => {
+    const id = idOf(request.params);
+    const ref = id ? await deps.store.chatRef(id) : null;
+    const picture = ref ? await deps.waha.avatar(ref) : null;
+    return picture ? reply.type(picture.type).send(picture.data) : reply.code(404).send();
   });
 
-  app.post("/reply", async (request, reply) => {
-    const fields = form(request.body);
-    const chat = uuid(fields.get("chat"));
-    const result = chat ? await deps.sender.send(chat, fields.get("text") ?? "") : "no_target";
-    return reply.redirect(back(chat, result), 303);
+  app.get("/api/chats/:id/info", async (request, reply) => {
+    const id = idOf(request.params);
+    const ref = id ? await deps.store.chatRef(id) : null;
+    if (!ref) return reply.code(404).send();
+    return { phone: await deps.waha.phoneOf(ref).catch(() => null) };
   });
 
   app.get("/qr.png", async (_request, reply) => {
@@ -152,14 +187,28 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
   });
 
   for (const [path, action] of [
-    ["/connect", "connect"],
-    ["/disconnect", "logout"],
+    ["/api/connect", "connect"],
+    ["/api/disconnect", "logout"],
   ] as const) {
-    app.post(path, async (_request, reply) => {
+    app.post(path, async () => {
       await deps.waha[action]();
-      return reply.redirect("/", 303);
+      return {};
     });
   }
+
+  app.post("/api/sending", async (request) => {
+    deps.sender.setEnabled(json(request.body).enabled === true);
+    return {};
+  });
+
+  app.post("/api/reply", async (request) => {
+    const { chat, text } = json(request.body);
+    const id = uuid(chat);
+    const result: SendResult = id
+      ? await deps.sender.send(id, typeof text === "string" ? text : "")
+      : "no_target";
+    return { result, message: SEND_RESULTS[result] };
+  });
 
   return app;
 }

@@ -19,6 +19,11 @@ QR bağlantısı, birebir metin mesajı alma/gösterme (şifreli), numarayla Lea
 | M5 | Medya gönderme, hızlı yanıtlar, not/etiket | Dosya ve ses gönderme (aynı gönderim kapısı), şablon metinler, sohbet notu | Hız sınırı medya için de geçerli |
 | M0 | Sağlamlık (araya serpiştirilir) | Tek komutla açılış, kopma uyarısı ve kopukluk aralığı işareti, `@lid`/`@c.us` bölünmesi | "Kayıp yok" iddiası yalnız ölçülen aralıkta |
 
+## Codex incelemesinden kalanlar (2026-12-08)
+- **M0, öncelikli:** panel/DB kapalıyken mesaj kaybı. Açılışta WAHA deposundan eksik aralığı tamamlama; aralık işareti.
+- **M0:** Lead açma sınırı ve mükerrer koruması bellekte → kalıcı hale getirilecek.
+- Zoho mükerrer yanıtı ve zorunlu alanlar gerçek hesapta doğrulanacak.
+
 ## Karar bekleyenler (öneri)
 1. **Arayüz teknolojisi:** Vite + React tek sayfa, aynı Fastify sunucusundan sunulur (ileride Zoho widget'ında kullanılabilir). ADR-001'deki Next.js/NestJS ertelenir. Alternatif: bugünkü sunucu tarafı HTML (hızlı, ama medya ve anlık güncellemede zorlanır).
 2. **Zoho alanları:** Lead modülünde üç özel alan: `Son Gelen Mesaj` (tarih-saat), `Son Giden Mesaj` (tarih-saat), `Son Mesaj Yönü` (Gelen/Giden). Faz 1'de yeniden kullanılan `Skype_ID`/`Industry` yerine (T-18; `Gelen` seçeneği o listede eksik). API adları alanlar açıldıktan sonra okunur.
