@@ -1,9 +1,12 @@
 import { createHmac, randomBytes } from "node:crypto";
+import { get } from "node:http";
+import type { AddressInfo } from "node:net";
 
 import { describe, expect, it, vi } from "vitest";
 
 import { buildApp, INGEST_PATH } from "./app.js";
 import type { Auth } from "./auth.js";
+import { createChanges } from "./changes.js";
 import { decryptContent, encryptContent } from "./crypto.js";
 import { createSender } from "./sender.js";
 import type { SandboxStore } from "./store.js";
@@ -95,12 +98,14 @@ function setup(overrides: Partial<SandboxStore> = {}) {
     disableUser: async () => true,
     audit: vi.fn(async () => {}),
   };
+  const changes = createChanges(0);
   const app = buildApp({
     media: { fetch: async () => null, read: async () => Buffer.from("sahte") },
     assets: new Map([["/", { type: "text/html", body: "<div id=root></div>" }]]),
     hmacKey: HMAC_KEY,
     panelPassword: "sahte-parola",
     auth,
+    changes,
     port: PORT,
     store,
     waha: () => waha,
@@ -114,7 +119,7 @@ function setup(overrides: Partial<SandboxStore> = {}) {
       logError,
     }),
   });
-  return { app, saved, logError, waha, auth };
+  return { app, saved, logError, waha, auth, changes };
 }
 
 function ingest(app: ReturnType<typeof setup>["app"], body: unknown, key = HMAC_KEY) {
@@ -406,5 +411,36 @@ describe("hat ayrımı", () => {
     const res = await ingest(app, { ...event(), session: "baska" });
     expect(res.json()).toEqual({ result: "ignored" });
     expect(saved).toHaveLength(0);
+  });
+});
+
+describe("anlık güncelleme", () => {
+  it("oturumsuz akış açılmaz", async () => {
+    const res = await setup().app.inject({ url: "/api/events", headers: { host: HOST } });
+    expect(res.statusCode).toBe(401);
+  });
+
+  it("değişiklikte veri taşımayan sinyal gönderir", async () => {
+    const { app, changes } = setup();
+    await app.listen({ host: "127.0.0.1", port: 0 });
+    const { port } = app.server.address() as AddressInfo;
+    const received = await new Promise<string>((resolve, reject) => {
+      const request = get(
+        { port, path: "/api/events", headers: { host: HOST, cookie: ADMIN_COOKIE } },
+        (res) => {
+          let text = "";
+          res.on("data", (chunk) => {
+            text += String(chunk);
+            if (text.includes("data:")) {
+              request.destroy();
+              resolve(text);
+            } else changes.notify();
+          });
+        },
+      );
+      request.on("error", reject);
+    });
+    expect(received).toContain("data: change");
+    await app.close();
   });
 });
