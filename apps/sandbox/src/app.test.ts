@@ -43,6 +43,10 @@ function setup(overrides: Partial<SandboxStore> = {}) {
     unlinkedChats: async () => [],
     linkLead: async () => {},
     markRead: async () => {},
+    recoverFieldJobs: async () => {},
+    claimFieldJobs: async () => [],
+    completeFieldJob: async () => {},
+    failFieldJob: async () => {},
     replyTarget: async () => null,
     ...overrides,
   };

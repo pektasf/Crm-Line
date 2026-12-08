@@ -1,6 +1,7 @@
 import { sql, type Kysely } from "kysely";
 
 import { decryptContent, encryptContent } from "./crypto.js";
+import type { FieldJobStore } from "./field-sync.js";
 import type { ChatMessage } from "./waha-event.js";
 
 /** Sandbox'ın tek kuruluşu ve tek hattı (scripts/setup.mjs oluşturur). Gövdeden alınmaz. */
@@ -18,6 +19,8 @@ export interface ChatSummary {
   unread: number;
   preview: string | null;
   lastDirection: "in" | "out";
+  /** Zoho alan yazımı bekliyorsa son hata kodu. */
+  syncError: string | null;
 }
 
 export interface StoredMessage {
@@ -27,7 +30,9 @@ export interface StoredMessage {
   sentAt: Date;
 }
 
-export interface SandboxStore {
+export interface SandboxStore extends FieldJobStore {
+  /** Açılışta: yarım kalan işleri geri alır, işi olmayan bağlı sohbetlere iş açar. */
+  recoverFieldJobs(): Promise<void>;
   /** true: yeni satır; false: tekrar gelen olay. */
   save(message: ChatMessage): Promise<boolean>;
   listChats(): Promise<ChatSummary[]>;
@@ -39,6 +44,13 @@ export interface SandboxStore {
   /** Yanıt verilebilecek kimlik: yalnızca size yazmış sohbet, yoksa null. */
   replyTarget(chatId: string): Promise<string | null>;
 }
+
+/** Sohbet için bekleyen iş yoksa açar. Çalışan iş varken açılır: sonradan gelen mesaj kaçmaz. */
+const ensureFieldJob = (chatId: string) => sql`
+  INSERT INTO zoho_sync_jobs (organization_id, chat_id, job_type, status, next_attempt_at)
+  SELECT ${ORG_ID}::uuid, ${chatId}::uuid, 'write_fields', 'pending', now()
+  WHERE NOT EXISTS (SELECT 1 FROM zoho_sync_jobs
+    WHERE chat_id = ${chatId} AND job_type = 'write_fields' AND status = 'pending')`;
 
 export function createStore(db: Kysely<unknown>, contentKey: Buffer): SandboxStore {
   const open = (content: string | null): string | null => {
@@ -80,6 +92,7 @@ export function createStore(db: Kysely<unknown>, contentKey: Buffer): SandboxSto
         const unread = m.direction === "in" ? sql`unread_count + 1` : sql`0`;
         await sql`UPDATE chats SET ${column} = GREATEST(${column}, ${sentAt}::timestamptz),
           unread_count = ${unread} WHERE id = ${chatId}`.execute(tx);
+        await ensureFieldJob(chatId).execute(tx);
         return true;
       });
     },
@@ -89,7 +102,11 @@ export function createStore(db: Kysely<unknown>, contentKey: Buffer): SandboxSto
         SELECT c.id, k.wa_id AS ref, k.wa_name AS name, c.unread_count AS unread,
                last.sent_at AS "lastAt", last.direction AS "lastDirection", last.content,
                (SELECT count(*)::int FROM messages m WHERE m.chat_id = c.id) AS count,
-               p.full_name AS lead, p.zoho_id AS "leadId"
+               p.full_name AS lead, p.zoho_id AS "leadId",
+               (SELECT j.last_error FROM zoho_sync_jobs j
+                WHERE j.chat_id = c.id AND j.job_type = 'write_fields' AND j.status <> 'done'
+                  AND j.last_error IS NOT NULL
+                ORDER BY j.updated_at DESC LIMIT 1) AS "syncError"
         FROM chats c
         JOIN contacts k ON k.id = c.contact_id
         JOIN LATERAL (
@@ -105,6 +122,48 @@ export function createStore(db: Kysely<unknown>, contentKey: Buffer): SandboxSto
         ...chat,
         preview: open(content)?.slice(0, 80) ?? null,
       }));
+    },
+
+    async recoverFieldJobs() {
+      await sql`UPDATE zoho_sync_jobs SET status = 'pending', next_attempt_at = now()
+        WHERE job_type = 'write_fields' AND status = 'running'`.execute(db);
+      const { rows } = await sql<{ id: string }>`
+        SELECT c.id FROM chats c WHERE c.channel_id = ${CHANNEL_ID}
+          AND NOT EXISTS (SELECT 1 FROM zoho_sync_jobs j WHERE j.chat_id = c.id)`.execute(db);
+      for (const { id } of rows) await ensureFieldJob(id).execute(db);
+    },
+
+    async claimFieldJobs() {
+      const { rows } = await sql<{
+        id: string;
+        leadId: string;
+        attempts: number;
+        direction: "in" | "out";
+        sentAt: Date;
+      }>`
+        UPDATE zoho_sync_jobs j SET status = 'running', updated_at = now()
+        FROM chat_patient_links l, patients p, LATERAL (
+          SELECT direction, sent_at FROM messages m WHERE m.chat_id = l.chat_id
+          ORDER BY sent_at DESC, created_at DESC, id DESC LIMIT 1
+        ) last
+        WHERE j.job_type = 'write_fields' AND j.status = 'pending' AND j.next_attempt_at <= now()
+          AND l.chat_id = j.chat_id AND l.valid_to IS NULL AND p.id = l.patient_id
+        RETURNING j.id, p.zoho_id AS "leadId", j.attempts, last.direction,
+                  last.sent_at AS "sentAt"`.execute(db);
+      return rows;
+    },
+
+    async completeFieldJob(id) {
+      await sql`UPDATE zoho_sync_jobs SET status = 'done', last_error = NULL,
+        next_attempt_at = NULL, updated_at = now() WHERE id = ${id}`.execute(db);
+    },
+
+    async failFieldJob({ id, attempts, error, retryInSeconds }) {
+      const status = retryInSeconds === null ? "dead" : "pending";
+      await sql`UPDATE zoho_sync_jobs SET status = ${status}, attempts = ${attempts},
+        last_error = ${error}, updated_at = now(),
+        next_attempt_at = now() + make_interval(secs => ${retryInSeconds ?? 0})
+        WHERE id = ${id}`.execute(db);
     },
 
     async markRead(chatId) {
