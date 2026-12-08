@@ -26,6 +26,17 @@ export interface MessageView {
   sentAt: string;
 }
 
+export interface OwnerPeriodView {
+  /** null: sahip kaydı başlamadan önceki mesajlar. */
+  owner: string | null;
+  from: string | null;
+  /** null: hâlâ sahibi. */
+  to: string | null;
+  inbound: number;
+  outbound: number;
+  lastOutboundAt: string | null;
+}
+
 export interface StateView {
   status: string;
   sending: boolean;
