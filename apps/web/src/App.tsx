@@ -1,37 +1,76 @@
-import { AppShell } from "./components/shell/AppShell";
+import { useCallback, useEffect, useState } from "react";
+
+import { Login } from "./components/auth/Login";
+import { FollowPage } from "./components/follow/FollowPage";
 import { Inbox } from "./components/inbox/Inbox";
 import { LinesPage } from "./components/lines/LinesPage";
-import { ConnectPage } from "./components/connect/ConnectPage";
-import { DesignPage } from "./components/design/DesignPage";
-import type { AppRoute } from "./lib/route";
+import { MyLine } from "./components/lines/MyLine";
+import { Rail } from "./components/shell/Rail";
+import { UsersPage } from "./components/users/UsersPage";
 import { useHashRoute } from "./lib/use-route";
-import { WorkspaceProvider, useWorkspace } from "./state/workspace";
+import { api, type Me, type User } from "./services/api";
+import { useLiveState } from "./state/use-live-state";
 
 export function App() {
-  const route = useHashRoute();
-  const activeChatId = route.view === "inbox" ? route.chatId : null;
+  const [me, setMe] = useState<Me | null>(null);
+  const [offline, setOffline] = useState(false);
+  const load = useCallback(async () => {
+    try {
+      setMe(await api.me());
+      setOffline(false);
+    } catch {
+      setOffline(true);
+    }
+  }, []);
 
-  return (
-    <WorkspaceProvider activeChatId={activeChatId}>
-      <Shell route={route} />
-    </WorkspaceProvider>
+  useEffect(() => {
+    void load();
+    // Süresi dolan veya kapatılan oturum giriş ekranına döner.
+    const timer = setInterval(() => void load(), 30_000);
+    return () => clearInterval(timer);
+  }, [load]);
+
+  if (!me) return <p className="boot">{offline ? "Panele ulaşılamıyor." : "Yükleniyor…"}</p>;
+  if (!me.user) return <Login me={me} onDone={load} />;
+  const logout = () => void api.logout().then(load);
+  return me.user.role === "admin" ? (
+    <AdminPanel user={me.user} onLogout={logout} />
+  ) : (
+    <MyLine name={me.user.name} onLogout={logout} />
   );
 }
 
-function Shell({ route }: { route: AppRoute }) {
-  const { unread } = useWorkspace();
+function AdminPanel({ user, onLogout }: { user: User; onLogout: () => void }) {
+  const route = useHashRoute();
+  const { state, offline, reload } = useLiveState(route.chatId);
+  const waiting = state?.chats.filter((c) => c.waitingSince !== null).length ?? 0;
+  const notices = [
+    offline && "Panele ulaşılamıyor; ekrandaki bilgi eski olabilir.",
+    state?.zohoNote,
+    state?.backfillNote,
+  ].filter((n): n is string => !!n);
 
   return (
-    <>
-      <a className="skip" href="#main">
-        İçeriğe geç
-      </a>
-      <AppShell view={route.view} unread={unread}>
-        {route.view === "inbox" ? <Inbox selectedId={route.chatId} /> : null}
-        {route.view === "lines" ? <LinesPage /> : null}
-        {route.view === "connect" ? <ConnectPage /> : null}
-        {route.view === "design" ? <DesignPage /> : null}
-      </AppShell>
-    </>
+    <div className="app">
+      <Rail view={route.view} waiting={waiting} name={user.name} onLogout={onLogout} />
+      <div className="app__main">
+        {notices.length > 0 && (
+          <div className="banner" role="status">
+            {notices.join(" · ")}
+          </div>
+        )}
+        {!state ? (
+          <p className="boot">Yükleniyor…</p>
+        ) : route.view === "follow" ? (
+          <FollowPage state={state} />
+        ) : route.view === "lines" ? (
+          <LinesPage state={state} reload={reload} />
+        ) : route.view === "users" ? (
+          <UsersPage me={user} />
+        ) : (
+          <Inbox state={state} offline={offline} chatId={route.chatId} reload={reload} />
+        )}
+      </div>
+    </div>
   );
 }

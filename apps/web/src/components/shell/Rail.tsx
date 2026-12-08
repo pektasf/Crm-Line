@@ -1,55 +1,47 @@
-import { Avatar } from "../ui/Avatar";
-import { Icon } from "../ui/Icon";
-import { navigate } from "../../lib/use-route";
-import { DEFAULT_HASH } from "../../lib/route";
+import { viewHash, type View } from "../../lib/route";
+import { Icon, type IconName } from "../ui/Icon";
 
-export type AppView = "inbox" | "lines" | "connect" | "design";
+const ITEMS: [View, IconName, string][] = [
+  ["inbox", "inbox", "Gelen kutusu"],
+  ["follow", "clock", "Takip"],
+  ["lines", "phone", "Hatlar"],
+  ["users", "users", "Kullanıcılar"],
+];
 
-const PRIMARY = [
-  { view: "inbox", icon: "inbox", label: "Gelen kutusu" },
-  { view: "lines", icon: "phone", label: "Hatlar" },
-  { view: "design", icon: "grid", label: "Tasarım" },
-] as const;
-
-export function Rail({ view, unread }: { view: AppView; unread: number }) {
-  const active = view === "connect" ? "lines" : view;
-
+export function Rail({
+  view,
+  waiting,
+  name,
+  onLogout,
+}: {
+  view: View;
+  waiting: number;
+  name: string;
+  onLogout: () => void;
+}) {
   return (
     <nav className="rail" aria-label="Bölümler">
-      <a className="rail__logo" href={DEFAULT_HASH} aria-label="izgi, gelen kutusu">
+      <span className="logo rail__logo" aria-hidden="true">
         i
-      </a>
-
-      {PRIMARY.map((item) => (
-        <button
-          key={item.view}
-          type="button"
-          className={active === item.view ? "rail__btn is-active" : "rail__btn"}
-          aria-label={item.label}
-          aria-current={active === item.view ? "page" : undefined}
-          title={item.label}
-          onClick={() => navigate(item.view === "inbox" ? DEFAULT_HASH : `#/${item.view}`)}
+      </span>
+      {ITEMS.map(([key, icon, label]) => (
+        <a
+          key={key}
+          href={viewHash(key)}
+          className="rail__btn"
+          aria-current={view === key ? "page" : undefined}
+          title={label}
         >
-          <Icon name={item.icon} />
-          {item.view === "inbox" && unread > 0 ? (
-            <span className="rail__badge" aria-hidden="true">
-              {unread}
-            </span>
-          ) : null}
-        </button>
+          <Icon name={icon} />
+          <span className="rail__label">{label}</span>
+          {key === "follow" && waiting > 0 && <span className="rail__badge">{waiting}</span>}
+        </a>
       ))}
-
-      <span className="rail__sep" />
-
-      <button type="button" className="rail__btn" disabled title="Kişiler (yakında)">
-        <Icon name="users" />
-      </button>
-      <button type="button" className="rail__btn" disabled title="Raporlar (yakında)">
-        <Icon name="chart" />
-      </button>
-
       <span className="rail__spacer" />
-      <Avatar name="Siz Yönetici" size="sm" />
+      <button type="button" className="rail__btn" onClick={onLogout} title={`Çıkış (${name})`}>
+        <Icon name="logout" />
+        <span className="rail__label">Çıkış</span>
+      </button>
     </nav>
   );
 }

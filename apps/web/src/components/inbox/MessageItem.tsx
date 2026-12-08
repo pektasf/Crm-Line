@@ -1,102 +1,63 @@
-import type { Message } from "../../domain/types";
-import { Avatar } from "../ui/Avatar";
+import { clock } from "../../domain/format";
+import type { MessageView } from "../../services/api";
 import { Icon } from "../ui/Icon";
-import { AudioMessage } from "./AudioMessage";
-import { ToothXray } from "./ToothXray";
+
+const TICKS = {
+  failed: ["!", "gönderilemedi"],
+  sent: ["✓", "gönderildi"],
+  delivered: ["✓✓", "iletildi"],
+  read: ["✓✓", "okundu"],
+  played: ["✓✓", "dinlendi"],
+} as const;
+
+function Media({ message, onImage }: { message: MessageView; onImage: (src: string) => void }) {
+  const src = `/api/media/${message.id}`;
+  if (message.media === "image") {
+    return (
+      <button type="button" className="msg__image" onClick={() => onImage(src)}>
+        <img src={src} alt="Fotoğraf, büyütmek için tıklayın" />
+      </button>
+    );
+  }
+  if (message.media === "audio") return <audio controls preload="metadata" src={src} />;
+  if (message.media === "video") return <video controls preload="metadata" src={src} />;
+  if (message.media === "file") {
+    return (
+      <a className="msg__file" href={src}>
+        <Icon name="file" />
+        <span>{message.fileName ?? "Belge"}</span>
+        <Icon name="download" />
+      </a>
+    );
+  }
+  return (
+    <span className="msg__missing">
+      <Icon name="alert" /> Medya alınamadı: türü desteklenmiyor, çok büyük veya indirilemedi.
+    </span>
+  );
+}
 
 export function MessageItem({
   message,
-  chatName,
-  showReceipt = false,
-  onOpenImage,
-  onRetryMedia,
+  onImage,
 }: {
-  message: Message;
-  chatName: string;
-  showReceipt?: boolean;
-  onOpenImage: (alt: string) => void;
-  onRetryMedia: (id: string) => void;
+  message: MessageView;
+  onImage: (src: string) => void;
 }) {
-  const isOut = message.direction === "out";
-  const author = message.author ?? chatName;
-  const { body } = message;
-  const showAuthor = message.author !== undefined;
-
+  const out = message.direction === "out";
+  const tick = out && message.delivery ? TICKS[message.delivery] : null;
   return (
-    <article
-      id={`msg-${message.id}`}
-      tabIndex={-1}
-      className={isOut ? "msg msg--out" : "msg msg--in"}
-    >
-      {isOut ? null : <Avatar name={author} size="xs" />}
-
-      <div className="msg__wrap">
-        <div className="msg__bubble">
-          {showAuthor ? <span className="msg__author">{message.author}</span> : null}
-
-          {body.type === "text" ? <p className="msg__text">{body.text}</p> : null}
-
-          {body.type === "image" ? (
-            <button
-              type="button"
-              className="msg__image"
-              onClick={() => onOpenImage(body.alt)}
-              aria-label={`${body.alt} görselini büyüt`}
-            >
-              <ToothXray label={body.alt} />
-            </button>
-          ) : null}
-
-          {body.type === "audio" ? <AudioMessage seconds={body.seconds} /> : null}
-
-          {body.type === "file" ? (
-            <div className="file">
-              <span className="file__icon">
-                <Icon name="file" />
-              </span>
-              <span className="file__body">
-                <span className="file__name">{body.name}</span>
-                <span className="file__size">{body.size}</span>
-              </span>
-              <button
-                type="button"
-                className="file__action"
-                disabled
-                title="Önizlemede dosya indirme kapalı"
-                aria-label={`${body.name} indir (önizlemede kapalı)`}
-              >
-                <Icon name="download" />
-              </button>
-            </div>
-          ) : null}
-
-          {body.type === "unavailable" ? (
-            <div className="unavail">
-              <Icon name="alert" />
-              <span>{body.reason}</span>
-              <button
-                type="button"
-                className="unavail__retry"
-                onClick={() => onRetryMedia(message.id)}
-              >
-                Tekrar dene
-              </button>
-            </div>
-          ) : null}
-        </div>
-
-        <span className="msg__meta">
-          {message.at}
-          {isOut && showReceipt ? (
-            <span className="msg__receipt" title="Okundu" aria-label="Okundu">
-              <Icon name="check" className="msg__tick" />
-              <Icon name="check" className="msg__tick" />
-            </span>
-          ) : null}
-        </span>
-      </div>
-
-      {isOut ? <Avatar name="Siz Yönetici" size="xs" /> : null}
-    </article>
+    <div className={out ? "msg msg--out" : "msg"}>
+      {message.type === "media" && <Media message={message} onImage={onImage} />}
+      {message.text && <span className="msg__text">{message.text}</span>}
+      <span className="msg__meta">
+        {clock(message.sentAt)}
+        {tick && (
+          <span className={`tick tick--${message.delivery}`} title={tick[1]} aria-label={tick[1]}>
+            {tick[0]}
+          </span>
+        )}
+      </span>
+    </div>
   );
 }

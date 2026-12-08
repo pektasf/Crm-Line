@@ -1,200 +1,115 @@
-import { useMemo } from "react";
-
-import { FILTER_LABELS } from "../../domain/chats";
-import type { Chat } from "../../domain/types";
-import { formatSeconds, previewOf } from "../../domain/format";
-import { useWorkspace } from "../../state/workspace";
+import { listTime } from "../../domain/format";
+import { chatTitle, filterChats, lineTone, tabCounts, TABS, type Tab } from "../../domain/inbox";
+import { inboxHash } from "../../lib/route";
+import type { StateView } from "../../services/api";
 import { Avatar } from "../ui/Avatar";
-import { EmptyState } from "../ui/EmptyState";
 import { Icon } from "../ui/Icon";
-import { Tag } from "../ui/StatusPill";
-
-export function ChatRow({
-  chat,
-  active,
-  onSelect,
-}: {
-  chat: Chat;
-  active: boolean;
-  onSelect: () => void;
-}) {
-  const last = chat.messages[chat.messages.length - 1];
-
-  return (
-    <li>
-      <button
-        type="button"
-        className={active ? "chatrow is-active" : "chatrow"}
-        aria-current={active ? "true" : undefined}
-        onClick={onSelect}
-      >
-        <Avatar name={chat.name} />
-        <span className="chatrow__body">
-          <span className="chatrow__top">
-            <span className="chatrow__name">
-              <span className="chatrow__nametext">{chat.name}</span>
-              {chat.kind === "group" ? <Tag tone="info">grup</Tag> : null}
-              {chat.favourite ? (
-                <Icon name="star" className="chatrow__star" />
-              ) : null}
-            </span>
-            <span className="chatrow__time">{chat.lastActivity}</span>
-          </span>
-          <span className="chatrow__bottom">
-            <span className="chatrow__preview">
-              <Icon name="whatsapp" className="chatrow__channel" />
-              <span className="chatrow__text">
-                {last?.body.type === "audio"
-                  ? `Ses kaydı · ${formatSeconds(last.body.seconds)}`
-                  : previewOf(last)}
-              </span>
-            </span>
-            {chat.unread > 0 ? (
-              <span className="chatrow__badge" aria-label={`${chat.unread} okunmamış`}>
-                {chat.unread}
-              </span>
-            ) : null}
-          </span>
-        </span>
-      </button>
-    </li>
-  );
-}
+import { Wait } from "../ui/Wait";
+import { LinePicker } from "./LinePicker";
 
 export function ChatList({
-  onSelect,
-  activeId,
+  state,
+  selected,
+  query,
+  onQuery,
+  lineId,
+  onLine,
+  tab,
+  onTab,
 }: {
-  onSelect: (id: string) => void;
-  activeId: string | null;
+  state: StateView;
+  selected: string | null;
+  query: string;
+  onQuery: (value: string) => void;
+  lineId: string;
+  onLine: (id: string) => void;
+  tab: Tab;
+  onTab: (tab: Tab) => void;
 }) {
-  const {
-    visibleChats,
-    status,
-    demo,
-    filter,
-    query,
-    setQuery,
-    counts,
-    reload,
-  } = useWorkspace();
-
-  const title = useMemo(
-    () => FILTER_LABELS.find((item) => item.id === filter)?.label ?? "Tümü",
-    [filter],
-  );
+  const { chats, lines } = state;
+  const visible = filterChats(chats, { query, lineId, tab });
+  const counts = tabCounts(chats, lineId);
+  const online = lines.filter((l) => l.status === "WORKING").length;
 
   return (
-    <section className="list" aria-label="Sohbet listesi">
-      <div className="list__top">
-        <div className="search">
+    <section className="list" aria-label="Sohbetler">
+      <header className="list__head">
+        <div className="list__top">
+          <div>
+            <h1>Gelen kutusu</h1>
+            <p className="muted">
+              {online}/{lines.length} hat bağlı
+            </p>
+          </div>
+          <LinePicker lines={lines} chats={chats} value={lineId} onChange={onLine} />
+        </div>
+        <label className="search">
           <Icon name="search" />
           <input
-            className="search__input"
             type="search"
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Ad, kimlik veya mesajda ara"
-            aria-label="Sohbetlerde ara"
+            onChange={(e) => onQuery(e.target.value)}
+            placeholder="Ad, numara, Lead veya mesaj ara"
+            aria-label="Sohbet ara"
           />
-          {query.length > 0 ? (
+        </label>
+        <div className="tabs" role="group" aria-label="Süzgeç">
+          {TABS.map(([key, label]) => (
             <button
+              key={key}
               type="button"
-              className="search__clear"
-              onClick={() => setQuery("")}
-              aria-label="Aramayı temizle"
+              className="chip"
+              aria-pressed={tab === key}
+              onClick={() => onTab(key)}
             >
-              <Icon name="close" />
+              {label} <span>{counts[key]}</span>
             </button>
-          ) : null}
+          ))}
         </div>
-      </div>
+      </header>
 
-      <div className="list__head">
-        <h1 className="list__title">
-          {title}
-          <span className="list__count">{visibleChats.length}</span>
-        </h1>
-        <button type="button" className="iconbtn" disabled title="Sıralama (yakında)">
-          <Icon name="filter" />
-        </button>
-      </div>
-
-      {status === "loading" ? (
-        <>
-          <span className="sr-only" role="status">
-            Sohbetler yükleniyor
-          </span>
-          <ul className="chatlist" aria-busy="true" aria-hidden="true">
-            {[0, 1, 2, 3, 4].map((index) => (
-              <li key={index} className="chatrow chatrow--skeleton">
-                <span className="skeleton skeleton--avatar" />
-                <span className="chatrow__body">
-                  <span className="skeleton skeleton--line" />
-                  <span className="skeleton skeleton--line skeleton--short" />
+      <ul className="list__rows">
+        {visible.map((c) => (
+          <li key={c.id}>
+            <a
+              href={inboxHash(c.id)}
+              className={`chatrow line-tone-${lineTone(lines, c.lineId)}`}
+              aria-current={c.id === selected ? "true" : undefined}
+            >
+              <Avatar name={chatTitle(c)} chatId={c.id} />
+              <span className="chatrow__body">
+                <span className="chatrow__line">
+                  <b>{chatTitle(c)}</b>
+                  <time>{listTime(c.lastAt)}</time>
                 </span>
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : null}
-
-      {status === "error" || demo === "error" ? (
-        <EmptyState
-          icon="alert"
-          title="Sohbetler yüklenemedi"
-          description="Bağlantıyı kontrol edip yeniden deneyin."
-        >
-          <button type="button" className="btn btn--primary" onClick={reload}>
-            Yeniden dene
-          </button>
-        </EmptyState>
-      ) : null}
-
-      {status === "ready" && demo === "empty" ? (
-        <EmptyState
-          icon="inbox"
-          title="Henüz sohbet yok"
-          description="Hat bağlandığında gelen mesajlar burada listelenir."
-        />
-      ) : null}
-
-      {status === "ready" && demo !== "empty" && demo !== "error" ? (
-        visibleChats.length > 0 ? (
-          <ul className="chatlist">
-            {visibleChats.map((chat) => (
-              <ChatRow
-                key={chat.id}
-                chat={chat}
-                active={chat.id === activeId}
-                onSelect={() => onSelect(chat.id)}
-              />
-            ))}
-          </ul>
-        ) : (
-          <EmptyState
-            icon={query.length > 0 ? "search" : "inbox"}
-            title={query.length > 0 ? "Sonuç yok" : "Bu filtrede sohbet yok"}
-            description={
-              query.length > 0
-                ? `"${query}" için eşleşen sohbet bulunamadı.`
-                : `${title} filtresinde şu an sohbet bulunmuyor.`
-            }
-          >
-            {query.length > 0 ? (
-              <button type="button" className="btn" onClick={() => setQuery("")}>
-                Aramayı temizle
-              </button>
-            ) : null}
-          </EmptyState>
-        )
-      ) : null}
-
-      <div className="list__foot">
-        <span>{counts.all} açık sohbet</span>
-        <span className="list__foot-dot" aria-hidden="true" />
-        <span>salt okunur</span>
-      </div>
+                <span className="chatrow__preview">
+                  {c.lastDirection === "out" ? "Yanıt: " : ""}
+                  {c.preview ?? "Medya"}
+                </span>
+                <span className="chatrow__line">
+                  <span className="chatrow__tags">
+                    <span className="linetag">
+                      {lines.find((l) => l.id === c.lineId)?.name ?? "Hat"}
+                    </span>
+                    {c.waitingSince && <Wait since={c.waitingSince} />}
+                    {c.zohoError && (
+                      <span className="warnmark" title={c.zohoError}>
+                        <Icon name="alert" /> Zoho
+                      </span>
+                    )}
+                  </span>
+                  {c.unread > 0 && <span className="count">{c.unread}</span>}
+                </span>
+              </span>
+            </a>
+          </li>
+        ))}
+      </ul>
+      {visible.length === 0 && (
+        <p className="muted pad">
+          {chats.length === 0 ? "Henüz mesaj yok." : "Bu süzgece uyan sohbet yok."}
+        </p>
+      )}
     </section>
   );
 }

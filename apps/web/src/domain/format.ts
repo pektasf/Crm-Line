@@ -1,17 +1,13 @@
-import type { Message } from "./types";
+const zone = { timeZone: "Europe/Istanbul" } as const;
+const format = (iso: string, options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat("tr-TR", { ...options, ...zone }).format(new Date(iso));
 
-/** 12 -> "0:12" */
-export function formatSeconds(total: number): string {
-  const safe = Math.max(0, Math.floor(total));
-  const minutes = Math.floor(safe / 60);
-  const seconds = safe % 60;
-  return `${minutes}:${String(seconds).padStart(2, "0")}`;
-}
-
-/** 102 -> "1:42" */
-export function formatCountdown(total: number): string {
-  return formatSeconds(total);
-}
+export const clock = (iso: string) => format(iso, { hour: "2-digit", minute: "2-digit" });
+export const day = (iso: string) => format(iso, { day: "numeric", month: "long" });
+export const dayAndClock = (iso: string) => `${day(iso)} ${clock(iso)}`;
+/** Bugünse saat, değilse gün. */
+export const listTime = (iso: string, now = new Date()) =>
+  day(iso) === day(now.toISOString()) ? clock(iso) : day(iso);
 
 /** "Prof. Dr. Selim Karaaslan" -> "SK" */
 export function initials(name: string): string {
@@ -23,22 +19,4 @@ export function initials(name: string): string {
     .map((word) => word[0] ?? "")
     .join("")
     .toLocaleUpperCase("tr-TR");
-}
-
-/** Liste satırındaki tek satırlık önizleme. */
-export function previewOf(message: Message | undefined): string {
-  if (!message) return "Henüz mesaj yok";
-  const { body } = message;
-  switch (body.type) {
-    case "text":
-      return body.text;
-    case "image":
-      return "Fotoğraf";
-    case "audio":
-      return `Ses kaydı ${formatSeconds(body.seconds)}`;
-    case "file":
-      return body.name;
-    case "unavailable":
-      return "Medya indirilemedi";
-  }
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { ChatView, LineView } from "./api-types.js";
+import type { ChatView, LineView } from "../../../sandbox/src/api-types.js";
 import { lineSummaries, waited, waitingChats } from "./follow.js";
 
 const NOW = Date.parse("2026-01-01T12:00:00Z");

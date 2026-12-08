@@ -30,7 +30,10 @@ export type IconName =
   | "paperclip"
   | "smile"
   | "note"
-  | "send";
+  | "send"
+  | "mic"
+  | "logout"
+  | "chevron";
 
 const PATHS: Record<IconName, ReactNode> = {
   inbox: (
@@ -203,6 +206,21 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="M8.5 12h4.5" />
     </>
   ),
+  mic: (
+    <>
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0" />
+      <path d="M12 18v3" />
+    </>
+  ),
+  logout: (
+    <>
+      <path d="M14 4.5H6a1.5 1.5 0 0 0-1.5 1.5v12A1.5 1.5 0 0 0 6 19.5h8" />
+      <path d="M10 12h10" />
+      <path d="m16.5 8.5 3.5 3.5-3.5 3.5" />
+    </>
+  ),
+  chevron: <path d="m6 9 6 6 6-6" />,
   send: (
     <>
       <path d="M4 12 20 4.5 13.5 20l-2.3-6.2z" />
@@ -211,13 +229,7 @@ const PATHS: Record<IconName, ReactNode> = {
   ),
 };
 
-export function Icon({
-  name,
-  className,
-}: {
-  name: IconName;
-  className?: string;
-}) {
+export function Icon({ name, className }: { name: IconName; className?: string }) {
   return (
     <svg
       viewBox="0 0 24 24"

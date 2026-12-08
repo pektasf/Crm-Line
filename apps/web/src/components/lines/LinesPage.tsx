@@ -1,145 +1,130 @@
-import type { Line, LineStatus } from "../../domain/types";
+import { useCallback, useEffect, useState } from "react";
+
+import { formValues } from "../auth/Login";
+import { waitingChats } from "../../domain/follow";
+import { lineTone, statusLabel } from "../../domain/inbox";
 import { navigate } from "../../lib/use-route";
-import { useWorkspace } from "../../state/workspace";
+import { api, type StateView, type User } from "../../services/api";
 import { Icon } from "../ui/Icon";
-import { StatusPill, type PillTone } from "../ui/StatusPill";
 
-const STATUS_TEXT: Record<LineStatus, string> = {
-  connected: "Bağlı",
-  disconnected: "Koptu",
-  restricted: "Kısıtlı",
-  pending: "Bekliyor",
-};
+const ACTIVE = ["WORKING", "STARTING", "SCAN_QR_CODE"];
 
-const STATUS_TONE: Record<LineStatus, PillTone> = {
-  connected: "ok",
-  disconnected: "bad",
-  restricted: "warn",
-  pending: "neutral",
-};
+/** Yönetici: danışman başına hat açar, QR okutur, bağlantıyı keser. */
+export function LinesPage({ state, reload }: { state: StateView; reload: () => Promise<void> }) {
+  const [users, setUsers] = useState<User[]>([]);
+  const [note, setNote] = useState("");
+  const [tick, setTick] = useState(0);
+  const { lines } = state;
+  const waiting = waitingChats(state.chats);
 
-function Sparkline({ hourly }: { hourly: number[] }) {
-  const max = Math.max(1, ...hourly);
-  return (
-    <div className="sparkline" aria-hidden="true">
-      {hourly.map((value, index) => (
-        <span
-          key={index}
-          className={value > 0 ? "sparkline__bar is-on" : "sparkline__bar"}
-          style={{ height: `${Math.max(8, (value / max) * 100)}%` }}
-        />
-      ))}
-    </div>
-  );
-}
+  const loadUsers = useCallback(() => api.users().then(setUsers, () => setUsers([])), []);
+  useEffect(() => {
+    void loadUsers();
+  }, [loadUsers]);
 
-function LineCard({ line }: { line: Line }) {
-  const connected = line.status === "connected";
-  return (
-    <article className={connected ? "linecard" : "linecard linecard--bad"}>
-      <div className="linecard__main">
-        <div className="linecard__top">
-          <h3 className="linecard__name">{line.label}</h3>
-          <StatusPill tone={STATUS_TONE[line.status]}>{STATUS_TEXT[line.status]}</StatusPill>
-          <span className="linecard__phone">{line.phoneMasked}</span>
-        </div>
-        <p className="linecard__hint">{line.hint}</p>
-        <dl className="linecard__stats">
-          <div>
-            <dt>Bugün</dt>
-            <dd>{line.messagesToday} mesaj</dd>
-          </div>
-          <div>
-            <dt>Son mesaj</dt>
-            <dd>{line.lastMessageAt}</dd>
-          </div>
-          <div>
-            <dt>Kanal</dt>
-            <dd>WhatsApp</dd>
-          </div>
-        </dl>
-      </div>
+  // Bağlantı sırasında durum ve QR sık yenilenir.
+  const pairing = lines.some((l) => l.status === "SCAN_QR_CODE" || l.status === "STARTING");
+  useEffect(() => {
+    if (!pairing) return;
+    const timer = setInterval(() => {
+      setTick((t) => t + 1);
+      void reload();
+    }, 5_000);
+    return () => clearInterval(timer);
+  }, [pairing, reload]);
 
-      <div className="linecard__side">
-        <Sparkline hourly={line.hourly} />
-        <div className="linecard__actions">
-          {connected ? (
-            <button type="button" className="btn btn--danger" disabled title="Demo">
-              Bağlantıyı kes
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="btn btn--primary"
-              onClick={() => navigate("#/connect")}
-            >
-              <Icon name="refresh" />
-              Yeniden bağla
-            </button>
-          )}
-        </div>
-      </div>
-    </article>
-  );
-}
-
-export function LinesPage() {
-  const { lines } = useWorkspace();
-  const connected = lines.filter((line) => line.status === "connected").length;
+  const act = async (task: Promise<{ ok: boolean }>) => {
+    setNote("");
+    const res = await task.catch(() => null);
+    if (!res?.ok) setNote("İşlem yapılamadı.");
+    await reload();
+  };
+  const free = users.filter((u) => !lines.some((l) => l.userId === u.id));
 
   return (
     <div className="page">
-      <header className="pagehead">
-        <div>
-          <h1 className="pagehead__title">Hatlar</h1>
-          <p className="pagehead__sub">
-            WhatsApp bağlantıları ve hat sağlığı. Bu ekran salt okunurdur.
-          </p>
-        </div>
-        <button type="button" className="btn btn--primary" onClick={() => navigate("#/connect")}>
-          <Icon name="plus" />
-          Hat bağla
-        </button>
+      <header className="page__head">
+        <h1>WhatsApp hatları</h1>
+        <p className="muted">Danışman başına bir hat. Bağlantı QR ile kurulur.</p>
       </header>
+      {note && (
+        <p className="alert" role="alert">
+          {note}
+        </p>
+      )}
 
-      <div className="kpis">
-        <div className="kpi">
-          <span className="kpi__label">Bağlı hat</span>
-          <span className="kpi__value">{connected}</span>
-          <span className="kpi__hint">{lines.length} tanımlı hat</span>
-        </div>
-        <div className="kpi">
-          <span className="kpi__label">Bugün gelen</span>
-          <span className="kpi__value">42</span>
-          <span className="kpi__hint">08:00 – 12:04 arası</span>
-        </div>
-        <div className="kpi">
-          <span className="kpi__label">Son senkron</span>
-          <span className="kpi__value">12:04</span>
-          <span className="kpi__hint">otomatik yenilenir</span>
-        </div>
+      <div className="linegrid">
+        {lines.map((l) => {
+          const active = ACTIVE.includes(l.status);
+          const count = waiting.filter((c) => c.lineId === l.id).length;
+          return (
+            <article key={l.id} className={`card linecard line-tone-${lineTone(lines, l.id)}`}>
+              <header>
+                <h2>{l.name}</h2>
+                <span className={l.status === "WORKING" ? "badge badge--ok" : "badge badge--bad"}>
+                  {statusLabel(l.status)}
+                </span>
+              </header>
+              <p className="muted">
+                {count > 0 ? `${count} sohbet yanıt bekliyor` : "Bekleyen sohbet yok"}
+              </p>
+              {l.status === "SCAN_QR_CODE" && (
+                <figure className="qr">
+                  <img src={`/api/lines/${l.id}/qr?t=${tick}`} alt="WhatsApp bağlantı QR kodu" />
+                  <figcaption>Telefonda WhatsApp → Bağlı cihazlar → Cihaz bağla</figcaption>
+                </figure>
+              )}
+              <div className="linecard__actions">
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    sessionStorage.setItem("izgi-hat", l.id);
+                    navigate("#/inbox");
+                  }}
+                >
+                  <Icon name="inbox" /> Sohbetleri izle
+                </button>
+                <button
+                  type="button"
+                  className={active ? "btn btn--danger" : "btn btn--primary"}
+                  onClick={() => {
+                    if (!active) return void act(api.connectLine(l.id));
+                    if (window.confirm(`${l.name} bağlantısı kesilsin mi?`)) {
+                      void act(api.disconnectLine(l.id));
+                    }
+                  }}
+                >
+                  <Icon name={active ? "close" : "qr"} />
+                  {active ? "Bağlantıyı kes" : "Hat bağla"}
+                </button>
+              </div>
+            </article>
+          );
+        })}
       </div>
 
-      <div className="lines">
-        {lines.map((line) => (
-          <LineCard key={line.id} line={line} />
-        ))}
-
-        <button type="button" className="addline" onClick={() => navigate("#/connect")}>
-          <span className="addline__icon">
-            <Icon name="plus" />
-          </span>
-          <span>
-            <strong>Yeni hat bağla</strong>
-            <span className="muted small">QR ile WhatsApp bağlı cihaz ekle</span>
-          </span>
+      <form
+        className="card inlineform"
+        onSubmit={(e) => {
+          const { userId } = formValues(e);
+          if (userId) void act(api.createLine(userId));
+        }}
+      >
+        <label>
+          Hattı olmayan kullanıcı
+          <select name="userId" disabled={free.length === 0}>
+            {free.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button className="btn btn--primary" disabled={free.length === 0}>
+          <Icon name="plus" /> Bu kullanıcıya hat aç
         </button>
-      </div>
-
-      <p className="footnote">
-        Bir hat koptuğunda yeniden bağlanma otomatik yapılmaz; QR ekranından elle bağlanır.
-        Numara ve mesaj sayıları temsilidir.
-      </p>
+      </form>
     </div>
   );
 }

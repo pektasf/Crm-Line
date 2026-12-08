@@ -1,40 +1,66 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
-import { inboxHash } from "../../lib/route";
-import { navigate } from "../../lib/use-route";
-import { useWorkspace } from "../../state/workspace";
+import type { Tab } from "../../domain/inbox";
+import type { StateView } from "../../services/api";
+import { EmptyState } from "../ui/EmptyState";
 import { ChatList } from "./ChatList";
 import { Conversation } from "./Conversation";
 import { DetailsPanel } from "./DetailsPanel";
-import { MediaViewer } from "./MediaViewer";
 
-export function Inbox({ selectedId }: { selectedId: string | null }) {
-  const { currentChat, detailOpen, demo } = useWorkspace();
-  const [preview, setPreview] = useState<string | null>(null);
-
-  const chat = demo === "empty" || demo === "error" ? null : currentChat;
-  const chatOpen = selectedId !== null;
-  const classes = ["inbox"];
-
-  if (chatOpen) classes.push("is-chat");
-  if (!detailOpen || !chat) classes.push("is-nodetail");
-
-  useEffect(() => {
-    if (selectedId || !chat) return;
-    if (window.matchMedia("(min-width: 861px)").matches) {
-      navigate(inboxHash(chat.id));
-    }
-  }, [selectedId, chat]);
+export function Inbox({
+  state,
+  offline,
+  chatId,
+  reload,
+}: {
+  state: StateView;
+  offline: boolean;
+  chatId: string | null;
+  reload: () => Promise<void>;
+}) {
+  const [query, setQuery] = useState("");
+  const [lineId, setLineId] = useState(() => sessionStorage.getItem("izgi-hat") ?? "");
+  const [tab, setTab] = useState<Tab>("all");
+  const [details, setDetails] = useState(() => window.innerWidth >= 1360);
+  const chat = state.chats.find((c) => c.id === chatId) ?? null;
+  const selectLine = (id: string) => {
+    sessionStorage.setItem("izgi-hat", id);
+    setLineId(id);
+  };
 
   return (
-    <>
-      <div className={classes.join(" ")}>
-        <ChatList activeId={selectedId} onSelect={(id) => navigate(inboxHash(id))} />
-        <Conversation chat={chat} onOpenImage={setPreview} />
-        {detailOpen && chat ? <DetailsPanel chat={chat} /> : null}
-      </div>
-
-      {preview ? <MediaViewer alt={preview} onClose={() => setPreview(null)} /> : null}
-    </>
+    <div className={chat ? "inbox inbox--open" : "inbox"}>
+      <ChatList
+        state={state}
+        selected={chatId}
+        query={query}
+        onQuery={setQuery}
+        lineId={state.lines.some((l) => l.id === lineId) ? lineId : ""}
+        onLine={selectLine}
+        tab={tab}
+        onTab={setTab}
+      />
+      {chat ? (
+        <Conversation
+          key={chat.id}
+          chat={chat}
+          state={state}
+          offline={offline}
+          reload={reload}
+          detailsOpen={details}
+          onDetails={() => setDetails(!details)}
+        />
+      ) : (
+        <div className="inbox__empty">
+          <EmptyState
+            title="Bir sohbet seçin"
+            description="Soldaki listeden izlemek istediğiniz sohbeti açın."
+          />
+        </div>
+      )}
+      {chat && details && (
+        <DetailsPanel key={`zoho-${chat.id}`} chat={chat} onClose={() => setDetails(false)} />
+      )}
+    </div>
   );
 }
