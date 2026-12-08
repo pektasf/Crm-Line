@@ -230,6 +230,42 @@ describe.skipIf(!url)("sandbox store (gerçek PostgreSQL)", () => {
     expect(await store.knownRef([ref], line.id)).toBe(ref);
   });
 
+  it("bekleme, son yanıttan sonraki ilk gelen mesajdan başlar", async () => {
+    const store = createStore(db, randomBytes(32));
+    const who = `7${ref}`;
+    const of = (id: string, minute: number, direction: "in" | "out") => ({
+      ...message(id, minute),
+      messageId: `waha:${who}:${id}`,
+      chatRef: who,
+      direction,
+    });
+    const since = async () => (await store.listChats()).find((c) => c.ref === who)!.waitingSince;
+    await store.save(of("1", 1, "in"));
+    expect(await since()).toEqual(of("1", 1, "in").sentAt);
+    await store.save(of("2", 2, "out"));
+    expect(await since()).toBeNull();
+    await store.save(of("4", 4, "in"));
+    await store.save(of("3", 3, "in"));
+    expect(await since()).toEqual(of("3", 3, "in").sentAt);
+  });
+
+  it("eski bekleyen sohbet 200 sınırı yüzünden listeden düşmez", async () => {
+    const store = createStore(db, randomBytes(32));
+    const at = (who: string, minute: number, direction: "in" | "out") => ({
+      ...message(who, 0),
+      messageId: `waha:sinir:${who}${ref}`,
+      chatRef: `${who}${ref}`,
+      direction,
+      sentAt: new Date(Date.UTC(2024, 0, 1, 0, minute)),
+    });
+    await store.save(at("bekleyen", 0, "in"));
+    await store.save(at("yanitli", 1, "out"));
+    for (let i = 0; i < 200; i++) await store.save(at(`dolgu${i}-`, 10 + i, "out"));
+    const refs = (await store.listChats()).map((c) => c.ref);
+    expect(refs).toContain(`bekleyen${ref}`);
+    expect(refs).not.toContain(`yanitli${ref}`);
+  }, 30_000);
+
   it("izgi_app mesajı güncelleyemez ve silemez", async () => {
     for (const statement of [sql`UPDATE messages SET content = 'x'`, sql`DELETE FROM messages`]) {
       await expect(

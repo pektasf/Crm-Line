@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { ChatView, MessageView, StateView, OwnerPeriodView } from "../../src/api-types.js";
+import { Follow, Wait } from "./Follow.js";
 import { STATUS } from "./Lines.js";
 
 const TICKS = {
@@ -127,7 +128,14 @@ function Details({ chat }: { chat: ChatView }) {
   );
 }
 
-export function App() {
+export function App({
+  view = "chats",
+  onChats,
+}: {
+  view?: "chats" | "follow";
+  /** Takip ekranından sohbetlere geçiş. */
+  onChats?: () => void;
+}) {
   const [state, setState] = useState<StateView | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -146,7 +154,7 @@ export function App() {
     const request = ++latest.current;
     // Arka plandaki sekme sohbeti okunmuş saymaz.
     const params = new URLSearchParams(
-      selected ? { chat: selected, read: document.hidden ? "0" : "1" } : {},
+      selected && view === "chats" ? { chat: selected, read: document.hidden ? "0" : "1" } : {},
     );
     try {
       const res = await fetch(`/api/state?${params}`);
@@ -159,7 +167,7 @@ export function App() {
     } catch {
       setOffline(true);
     }
-  }, [selected]);
+  }, [selected, view]);
 
   useEffect(() => {
     void load();
@@ -176,7 +184,7 @@ export function App() {
   const count = state?.messages.length ?? 0;
   useEffect(() => {
     if (thread.current) thread.current.scrollTop = thread.current.scrollHeight;
-  }, [selected, count]);
+  }, [selected, count, view]);
 
   const select = (id: string) => {
     setSelected(id);
@@ -206,6 +214,15 @@ export function App() {
   const draft = selected ? (drafts[selected] ?? "") : "";
   const lines = state?.lines ?? [];
   const lineName = (id: string) => lines.find((l) => l.id === id)?.name ?? "";
+  const watched = lines.find((l) => l.id === line) ?? null;
+
+  /** Takipten gelindiğinde eski süzgeçler hedefi gizlemesin. */
+  const openChats = (lineId: string, next: Filter) => {
+    setQuery("");
+    setLine(lineId);
+    setFilter(next);
+    onChats?.();
+  };
 
   const send = async () => {
     if (!current || !draft.trim() || busy) return;
@@ -288,156 +305,179 @@ export function App() {
         <span className="muted">Deneme sandbox'ı: gerçek hasta verisi bağlanmaz.</span>
       </header>
 
-      <main>
-        <nav>
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Ad, numara veya Lead ara"
-          />
-          {lines.length > 1 && (
-            <select value={line} onChange={(e) => setLine(e.target.value)}>
-              <option value="">Tüm hatlar</option>
-              {lines.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.name}
-                </option>
-              ))}
-            </select>
-          )}
-          <div className="filters">
-            {FILTERS.map(([key, label]) => (
-              <button
-                key={key}
-                className={filter === key ? "on" : ""}
-                onClick={() => setFilter(key)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <ul>
-            {visible.map((c) => (
-              <li key={c.id}>
-                <button
-                  className={c.id === selected ? "chat sel" : "chat"}
-                  onClick={() => select(c.id)}
-                >
-                  <Avatar chat={c} />
-                  <span className="chat-body">
-                    <span className="row">
-                      <b>{title(c)}</b>
-                      <small>{listTime(c.lastAt)}</small>
-                    </span>
-                    <span className="row">
-                      <span className="preview">
-                        {c.lastDirection === "out" ? "Siz: " : ""}
-                        {c.preview ?? "[medya]"}
-                      </span>
-                      {c.unread > 0 && <span className="badge">{c.unread}</span>}
-                    </span>
-                    {c.zohoError ? (
-                      <small className="bad">{c.zohoError}</small>
-                    ) : (
-                      <small className={c.lead ? "ok" : ""}>
-                        {c.lead ? `Lead: ${c.lead}` : "Zoho bağı yok"}
-                        {c.owner ? ` · Sahip: ${c.owner}` : ""}
-                        {lines.length > 1 ? ` · Hat: ${lineName(c.lineId)}` : ""}
-                      </small>
-                    )}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-          {visible.length === 0 && <p className="muted pad">Sohbet yok.</p>}
-        </nav>
-
-        <section>
-          {current ? (
-            <>
-              <div className="title">
-                <Avatar key={current.id} chat={current} />
-                <b>{title(current)}</b>
-                {current.owner && <small className="muted">Sahip: {current.owner}</small>}
-              </div>
-              <div className="thread" ref={thread}>
-                {state?.messages.map((m, i) => (
-                  <div key={i} className="item">
-                    {day(m.sentAt) !== day(state.messages[i - 1]?.sentAt ?? "1970-01-01") && (
-                      <div className="day">{day(m.sentAt)}</div>
-                    )}
-                    <div className={m.direction === "out" ? "msg out" : "msg"}>
-                      {m.type === "media" && <Media message={m} />}
-                      {m.text && <span className="text">{m.text}</span>}
-                      <small>
-                        {clock(m.sentAt)}
-                        {m.direction === "out" && m.delivery && (
-                          <span className={`tick ${m.delivery}`} title={TICKS[m.delivery][1]}>
-                            {TICKS[m.delivery][0]}
-                          </span>
-                        )}
-                      </small>
-                    </div>
-                  </div>
+      {view === "follow" ? (
+        <Follow
+          lines={lines}
+          chats={chats}
+          onChat={(id) => {
+            select(id);
+            openChats("", "all");
+          }}
+          onLine={(id) => openChats(id, "waiting")}
+        />
+      ) : (
+        <main>
+          <nav>
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Ad, numara veya Lead ara"
+            />
+            {lines.length > 1 && (
+              <select value={line} onChange={(e) => setLine(e.target.value)}>
+                <option value="">Tüm hatlar</option>
+                {lines.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name}
+                  </option>
                 ))}
-              </div>
-              {notice && <p className="notice">{notice}</p>}
-              <div className="compose">
-                <label className={state?.sending && !busy ? "attach" : "attach off"}>
-                  Dosya
-                  <input
-                    type="file"
-                    hidden
-                    disabled={!state?.sending || busy}
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      e.target.value = "";
-                      if (file) void sendFile(current, file, file.name);
+              </select>
+            )}
+            <div className="filters">
+              {FILTERS.map(([key, label]) => (
+                <button
+                  key={key}
+                  className={filter === key ? "on" : ""}
+                  onClick={() => setFilter(key)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {watched && (
+              <p className="watching">
+                <span>
+                  <b>{watched.name}</b> hattını izliyorsunuz
+                </span>
+                <button className="link" onClick={() => setLine("")}>
+                  Tüm hatlar
+                </button>
+              </p>
+            )}
+            <ul>
+              {visible.map((c) => (
+                <li key={c.id}>
+                  <button
+                    className={c.id === selected ? "chat sel" : "chat"}
+                    onClick={() => select(c.id)}
+                  >
+                    <Avatar chat={c} />
+                    <span className="chat-body">
+                      <span className="row">
+                        <b>{title(c)}</b>
+                        <small>{listTime(c.lastAt)}</small>
+                      </span>
+                      <span className="row">
+                        <span className="preview">
+                          {c.lastDirection === "out" ? "Siz: " : ""}
+                          {c.preview ?? "[medya]"}
+                        </span>
+                        {c.waitingSince && <Wait since={c.waitingSince} />}
+                        {c.unread > 0 && <span className="badge">{c.unread}</span>}
+                      </span>
+                      {c.zohoError ? (
+                        <small className="bad">{c.zohoError}</small>
+                      ) : (
+                        <small className={c.lead ? "ok" : ""}>
+                          {c.lead ? `Lead: ${c.lead}` : "Zoho bağı yok"}
+                          {c.owner ? ` · Sahip: ${c.owner}` : ""}
+                          {lines.length > 1 ? ` · Hat: ${lineName(c.lineId)}` : ""}
+                        </small>
+                      )}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {visible.length === 0 && <p className="muted pad">Sohbet yok.</p>}
+          </nav>
+
+          <section>
+            {current ? (
+              <>
+                <div className="title">
+                  <Avatar key={current.id} chat={current} />
+                  <b>{title(current)}</b>
+                  {current.owner && <small className="muted">Sahip: {current.owner}</small>}
+                </div>
+                <div className="thread" ref={thread}>
+                  {state?.messages.map((m, i) => (
+                    <div key={i} className="item">
+                      {day(m.sentAt) !== day(state.messages[i - 1]?.sentAt ?? "1970-01-01") && (
+                        <div className="day">{day(m.sentAt)}</div>
+                      )}
+                      <div className={m.direction === "out" ? "msg out" : "msg"}>
+                        {m.type === "media" && <Media message={m} />}
+                        {m.text && <span className="text">{m.text}</span>}
+                        <small>
+                          {clock(m.sentAt)}
+                          {m.direction === "out" && m.delivery && (
+                            <span className={`tick ${m.delivery}`} title={TICKS[m.delivery][1]}>
+                              {TICKS[m.delivery][0]}
+                            </span>
+                          )}
+                        </small>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                {notice && <p className="notice">{notice}</p>}
+                <div className="compose">
+                  <label className={state?.sending && !busy ? "attach" : "attach off"}>
+                    Dosya
+                    <input
+                      type="file"
+                      hidden
+                      disabled={!state?.sending || busy}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = "";
+                        if (file) void sendFile(current, file, file.name);
+                      }}
+                    />
+                  </label>
+                  <button
+                    className={recording ? "on" : ""}
+                    disabled={!recording && (!state?.sending || busy)}
+                    onClick={() => void record(current)}
+                  >
+                    {recording ? "Kaydı bitir" : "Ses kaydet"}
+                  </button>
+                  <textarea
+                    rows={2}
+                    maxLength={2000}
+                    value={draft}
+                    disabled={!state?.sending}
+                    placeholder={
+                      state?.sending
+                        ? "Yanıt yazın (Enter: gönder, Shift+Enter: satır)"
+                        : "Yanıt için üstten gönderimi açın"
+                    }
+                    onChange={(e) => setDrafts((d) => ({ ...d, [current.id]: e.target.value }))}
+                    onKeyDown={(e) => {
+                      if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+                      e.preventDefault();
+                      // Basılı tutulan tuş ikinci gönderim üretmesin.
+                      if (!e.repeat) void send();
                     }}
                   />
-                </label>
-                <button
-                  className={recording ? "on" : ""}
-                  disabled={!recording && (!state?.sending || busy)}
-                  onClick={() => void record(current)}
-                >
-                  {recording ? "Kaydı bitir" : "Ses kaydet"}
-                </button>
-                <textarea
-                  rows={2}
-                  maxLength={2000}
-                  value={draft}
-                  disabled={!state?.sending}
-                  placeholder={
-                    state?.sending
-                      ? "Yanıt yazın (Enter: gönder, Shift+Enter: satır)"
-                      : "Yanıt için üstten gönderimi açın"
-                  }
-                  onChange={(e) => setDrafts((d) => ({ ...d, [current.id]: e.target.value }))}
-                  onKeyDown={(e) => {
-                    if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
-                    e.preventDefault();
-                    // Basılı tutulan tuş ikinci gönderim üretmesin.
-                    if (!e.repeat) void send();
-                  }}
-                />
-                <button
-                  disabled={!state?.sending || busy || !draft.trim()}
-                  onClick={() => void send()}
-                >
-                  Gönder
-                </button>
-              </div>
-            </>
-          ) : (
-            <p className="muted pad">Soldan bir sohbet seçin.</p>
-          )}
-        </section>
+                  <button
+                    disabled={!state?.sending || busy || !draft.trim()}
+                    onClick={() => void send()}
+                  >
+                    Gönder
+                  </button>
+                </div>
+              </>
+            ) : (
+              <p className="muted pad">Soldan bir sohbet seçin.</p>
+            )}
+          </section>
 
-        {current && <Details key={current.id} chat={current} />}
-      </main>
+          {current && <Details key={current.id} chat={current} />}
+        </main>
+      )}
     </div>
   );
 }

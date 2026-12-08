@@ -16,6 +16,8 @@ export interface ChatView {
   unread: number;
   preview: string | null;
   lastDirection: "in" | "out";
+  /** Son yanıttan sonraki ilk gelen mesaj; yanıt bekleyen yoksa null. */
+  waitingSince: string | null;
   lead: string | null;
   owner: string | null;
   leadUrl: string | null;
