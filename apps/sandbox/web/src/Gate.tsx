@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import type { User } from "../../src/api-types.js";
 import { App } from "./App.js";
+import { Lines } from "./Lines.js";
 
 interface Me {
   user: User | null;
@@ -87,7 +88,7 @@ function Users({ me }: { me: User }) {
 export function Gate() {
   const [me, setMe] = useState<Me | null>(null);
   const [note, setNote] = useState("");
-  const [users, setUsers] = useState(false);
+  const [page, setPage] = useState<"chats" | "users" | "lines">("chats");
   const load = useCallback(async () => {
     try {
       const res = await fetch("/api/me");
@@ -137,12 +138,21 @@ export function Gate() {
     <div className="shell">
       <div className="userbar">
         <span>{me.user.name}</span>
-        {me.user.role === "admin" && (
-          <button onClick={() => setUsers(!users)}>{users ? "Sohbetler" : "Kullanıcılar"}</button>
-        )}
+        {me.user.role === "admin" &&
+          (
+            [
+              ["chats", "Sohbetler"],
+              ["lines", "Hatlar"],
+              ["users", "Kullanıcılar"],
+            ] as const
+          ).map(([key, label]) => (
+            <button key={key} className={page === key ? "on" : ""} onClick={() => setPage(key)}>
+              {label}
+            </button>
+          ))}
         <button onClick={() => void send("/api/logout").then(load)}>Çıkış</button>
       </div>
-      {users ? <Users me={me.user} /> : <App />}
+      {page === "users" ? <Users me={me.user} /> : page === "lines" ? <Lines /> : <App />}
     </div>
   );
 }

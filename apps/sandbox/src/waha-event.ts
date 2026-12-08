@@ -39,11 +39,11 @@ const asObj = (v: unknown): Obj => (typeof v === "object" && v !== null ? (v as 
 const asText = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
 
 /** WAHA `message.any` olayı. Yalnızca birebir sohbet; grup, Status, kanal alınmaz. */
-export function parseWahaEvent(body: unknown): ParsedEvent {
+export function parseWahaEvent(body: unknown, session = SESSION_NAME): ParsedEvent {
   const envelope = asObj(body);
   const isAck = envelope.event === "message.ack";
   if (!isAck && envelope.event !== "message.any") return { kind: "ignored", reason: "event" };
-  if (envelope.session !== SESSION_NAME) return { kind: "ignored", reason: "session" };
+  if (envelope.session !== session) return { kind: "ignored", reason: "session" };
 
   const payload = asObj(envelope.payload);
   if (isAck) {

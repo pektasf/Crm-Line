@@ -78,7 +78,7 @@ describe.skipIf(!url)("sandbox store (gerçek PostgreSQL)", () => {
     expect((await mine()).preview).toBeTruthy();
     await store.markRead((await mine()).id);
     expect((await mine()).unread).toBe(0);
-    expect(await store.replyTarget((await mine()).id)).toBe(ref);
+    expect(await store.replyTarget((await mine()).id)).toMatchObject({ ref });
 
     const other = `9${ref}`;
     await store.save({ ...message("e", 8), chatRef: other, direction: "out" });
@@ -203,6 +203,31 @@ describe.skipIf(!url)("sandbox store (gerçek PostgreSQL)", () => {
     const log = await sql<{ prev: string | null; hash: string }>`
       SELECT prev_hash AS prev, row_hash AS hash FROM audit_logs ORDER BY id`.execute(db);
     log.rows.slice(1).forEach((row, i) => expect(row.prev).toBe(log.rows[i]!.hash));
+  });
+
+  it("aynı kişi iki hatta iki sohbet olur; danışman yalnız kendisininkini görür", async () => {
+    // Kurulum betiğinin yaptığı gibi ana hattın oturum adı.
+    await sql`UPDATE channels SET session_name = 'default'
+      WHERE id = ${CHANNEL_ID} AND session_name IS NULL`.execute(db);
+    const store = createStore(db, randomBytes(32));
+    const user = await sql<{ id: string }>`
+      INSERT INTO users (organization_id, email, full_name)
+      VALUES (${ORG_ID}, ${`h${Date.now()}@example.invalid`}, 'Sahte Hatlı') RETURNING id`.execute(
+      db,
+    );
+    const userId = user.rows[0]!.id;
+    expect(await store.createLine(userId)).toBe(true);
+    expect(await store.createLine(userId)).toBe(false);
+    const line = (await store.lines()).find((l) => l.userId === userId)!;
+    expect(line).toMatchObject({ name: "Sahte Hatlı" });
+
+    await store.save({ ...message("hat", 50), messageId: `waha:hat:${ref}` }, null, line.id);
+    const own = await store.listChats(userId);
+    expect(own).toHaveLength(1);
+    expect(own[0]).toMatchObject({ ref, lineId: line.id });
+    expect((await store.listChats()).filter((c) => c.ref === ref).length).toBeGreaterThan(1);
+    expect(await store.chatLine(own[0]!.id)).toMatchObject({ session: line.session, userId });
+    expect(await store.knownRef([ref], line.id)).toBe(ref);
   });
 
   it("izgi_app mesajı güncelleyemez ve silemez", async () => {

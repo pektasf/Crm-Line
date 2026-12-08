@@ -1,3 +1,5 @@
+import { randomBytes } from "node:crypto";
+
 import { sql, type Kysely } from "kysely";
 
 import { decryptContent, encryptContent } from "./crypto.js";
@@ -9,8 +11,24 @@ import type { ChatMessage, Delivery } from "./waha-event.js";
 export const ORG_ID = "00000000-0000-4000-8000-000000000001";
 export const CHANNEL_ID = "00000000-0000-4000-8000-000000000002";
 
+export interface Line {
+  id: string;
+  /** WAHA oturum adı. */
+  session: string;
+  /** Hattın danışmanı; ana hatta null olabilir. */
+  userId: string | null;
+  name: string;
+}
+
+export interface ChatTarget {
+  ref: string;
+  session: string;
+  userId: string | null;
+}
+
 export interface ChatSummary {
   id: string;
+  lineId: string;
   ref: string;
   name: string | null;
   lastAt: Date;
@@ -53,30 +71,34 @@ export interface SandboxStore extends FieldJobStore {
   /** Açılışta: yarım kalan işleri geri alır, işi olmayan bağlı sohbetlere iş açar. */
   recoverFieldJobs(): Promise<void>;
   /** true: yeni satır; false: tekrar gelen olay. */
-  save(message: ChatMessage, media?: StoredMedia | null): Promise<boolean>;
+  save(message: ChatMessage, media?: StoredMedia | null, channelId?: string): Promise<boolean>;
+  lines(): Promise<Line[]>;
+  /** Danışmana hat açar; kullanıcı yoksa veya hattı varsa false. */
+  createLine(userId: string): Promise<boolean>;
   saveDelivery(messageId: string, status: Delivery): Promise<void>;
   /** Hattaki en eski kayıtlı mesajın zamanı; hiç yoksa null. */
-  firstMessageAt(): Promise<Date | null>;
+  firstMessageAt(channelId?: string): Promise<Date | null>;
   /** Mesaj kayıtlıysa saklanan kimliği (sohbet kimliği @lid/@c.us farklı olsa da). */
-  storedId(messageId: string, direction: "in" | "out"): Promise<string | null>;
+  storedId(messageId: string, direction: "in" | "out", channelId?: string): Promise<string | null>;
   mediaOf(
     messageId: string,
-  ): Promise<{ key: string; mime: string; fileName: string | null } | null>;
-  listChats(): Promise<ChatSummary[]>;
+  ): Promise<{ key: string; mime: string; fileName: string | null; chatId?: string } | null>;
+  /** userId verilirse yalnızca o danışmanın hattı. */
+  listChats(userId?: string): Promise<ChatSummary[]>;
   listMessages(chatId: string): Promise<StoredMessage[]>;
   /** Karşı tarafın başlattığı, henüz Lead'e bağlanmamış sohbetler. */
-  unlinkedChats(): Promise<{ id: string; ref: string; name: string | null }[]>;
+  unlinkedChats(): Promise<{ id: string; ref: string; name: string | null; session?: string }[]>;
   linkLead(chatId: string, lead: { id: string; name: string }): Promise<void>;
   /** Lead'e bağlı sohbetler (en son hareketli 50). */
   linkedChats(): Promise<{ chatId: string; leadId: string }[]>;
   /** Sahip değiştiyse öncekini kapatıp yenisini yazar. */
   setOwner(chatId: string, owner: { id: string; name: string; email: string }): Promise<void>;
   markRead(chatId: string): Promise<void>;
-  /** Yanıt verilebilecek kimlik: yalnızca size yazmış sohbet, yoksa null. */
-  replyTarget(chatId: string): Promise<string | null>;
-  chatRef(chatId: string): Promise<string | null>;
-  /** Verilen kimliklerden sohbeti zaten olanı (öncelik sırasıyla); yoksa null. */
-  knownRef(refs: string[]): Promise<string | null>;
+  /** Yanıt verilebilecek hedef: yalnızca size yazmış sohbet, yoksa null. */
+  replyTarget(chatId: string): Promise<ChatTarget | null>;
+  chatLine(chatId: string): Promise<ChatTarget | null>;
+  /** Verilen kimliklerden o hatta sohbeti zaten olanı (öncelik sırasıyla); yoksa null. */
+  knownRef(refs: string[], channelId?: string): Promise<string | null>;
 }
 
 /** Durum sırası: yalnızca en ileri olan gösterilir; sırasız olay geri almaz. */
@@ -100,7 +122,7 @@ export function createStore(db: Kysely<unknown>, contentKey: Buffer): SandboxSto
   };
 
   return {
-    async save(m, media = null) {
+    async save(m, media = null, channelId = CHANNEL_ID) {
       return db.transaction().execute(async (tx) => {
         const contact = await sql<{ id: string }>`
           INSERT INTO contacts (organization_id, wa_id, wa_name)
@@ -110,7 +132,7 @@ export function createStore(db: Kysely<unknown>, contentKey: Buffer): SandboxSto
           RETURNING id`.execute(tx);
         const chat = await sql<{ id: string }>`
           INSERT INTO chats (organization_id, channel_id, contact_id)
-          VALUES (${ORG_ID}, ${CHANNEL_ID}, ${contact.rows[0]!.id})
+          VALUES (${ORG_ID}, ${channelId}, ${contact.rows[0]!.id})
           ON CONFLICT (channel_id, contact_id) DO UPDATE SET status = chats.status
           RETURNING id`.execute(tx);
         const chatId = chat.rows[0]!.id;
@@ -151,9 +173,31 @@ export function createStore(db: Kysely<unknown>, contentKey: Buffer): SandboxSto
       });
     },
 
-    async listChats() {
+    async lines() {
+      const { rows } = await sql<Line>`
+        SELECT h.id, h.session_name AS session, h.owner_user_id AS "userId",
+               COALESCE(u.full_name, 'Ana hat') AS name
+        FROM channels h LEFT JOIN users u ON u.id = h.owner_user_id
+        WHERE h.organization_id = ${ORG_ID} AND h.type = 'qr_session'
+          AND h.session_name IS NOT NULL
+        ORDER BY h.created_at, h.id`.execute(db);
+      return rows;
+    },
+
+    async createLine(userId) {
+      const session = `h${randomBytes(8).toString("hex")}`;
+      const { rows } = await sql`
+        INSERT INTO channels (organization_id, type, owner_user_id, session_name, status)
+        SELECT ${ORG_ID}::uuid, 'qr_session', u.id, ${session}, 'sandbox' FROM users u
+        WHERE u.id::text = ${userId} AND u.organization_id = ${ORG_ID} AND u.status = 'active'
+        ON CONFLICT DO NOTHING RETURNING id`.execute(db);
+      return rows.length === 1;
+    },
+
+    async listChats(userId) {
       const { rows } = await sql<ChatSummary & { content: string | null }>`
-        SELECT c.id, k.wa_id AS ref, k.wa_name AS name, c.unread_count AS unread,
+        SELECT c.id, c.channel_id AS "lineId", k.wa_id AS ref, k.wa_name AS name,
+               c.unread_count AS unread,
                last.sent_at AS "lastAt", last.direction AS "lastDirection", last.content,
                (SELECT count(*)::int FROM messages m WHERE m.chat_id = c.id) AS count,
                p.full_name AS lead, p.zoho_id AS "leadId",
@@ -171,7 +215,9 @@ export function createStore(db: Kysely<unknown>, contentKey: Buffer): SandboxSto
         ) last ON true
         LEFT JOIN chat_patient_links l ON l.chat_id = c.id AND l.valid_to IS NULL
         LEFT JOIN patients p ON p.id = l.patient_id
-        WHERE c.channel_id = ${CHANNEL_ID}
+        WHERE c.organization_id = ${ORG_ID}
+          AND (${userId ?? null}::uuid IS NULL OR EXISTS (SELECT 1 FROM channels h
+            WHERE h.id = c.channel_id AND h.owner_user_id = ${userId ?? null}::uuid))
         ORDER BY last.sent_at DESC
         LIMIT 200`.execute(db);
       return rows.map(({ content, ...chat }) => ({
@@ -184,7 +230,7 @@ export function createStore(db: Kysely<unknown>, contentKey: Buffer): SandboxSto
       await sql`UPDATE zoho_sync_jobs SET status = 'pending', next_attempt_at = now()
         WHERE job_type = 'write_fields' AND status = 'running'`.execute(db);
       const { rows } = await sql<{ id: string }>`
-        SELECT c.id FROM chats c WHERE c.channel_id = ${CHANNEL_ID}
+        SELECT c.id FROM chats c WHERE c.organization_id = ${ORG_ID}
           AND NOT EXISTS (SELECT 1 FROM zoho_sync_jobs j WHERE j.chat_id = c.id)`.execute(db);
       for (const { id } of rows) await ensureFieldJob(id).execute(db);
     },
@@ -224,7 +270,7 @@ export function createStore(db: Kysely<unknown>, contentKey: Buffer): SandboxSto
 
     async markRead(chatId) {
       await sql`UPDATE chats SET unread_count = 0
-        WHERE id = ${chatId} AND channel_id = ${CHANNEL_ID} AND unread_count > 0`.execute(db);
+        WHERE id = ${chatId} AND organization_id = ${ORG_ID} AND unread_count > 0`.execute(db);
     },
 
     async saveDelivery(messageId, status) {
@@ -243,63 +289,78 @@ export function createStore(db: Kysely<unknown>, contentKey: Buffer): SandboxSto
     },
 
     async mediaOf(messageId) {
-      const { rows } = await sql<{ key: string; mime: string; fileName: string | null }>`
-        SELECT o.storage_key AS key, o.mime_type AS mime, m.source_ref->>'file_name' AS "fileName"
+      const { rows } = await sql<{
+        key: string;
+        mime: string;
+        fileName: string | null;
+        chatId: string;
+      }>`
+        SELECT m.chat_id AS "chatId", o.storage_key AS key, o.mime_type AS mime, m.source_ref->>'file_name' AS "fileName"
         FROM messages m JOIN media_objects o ON o.id = m.media_object_id
         WHERE m.id = ${messageId} AND m.organization_id = ${ORG_ID}`.execute(db);
       const row = rows[0];
       return row ? { ...row, fileName: open(row.fileName) } : null;
     },
 
-    async firstMessageAt() {
+    async firstMessageAt(channelId = CHANNEL_ID) {
       const { rows } = await sql<{ at: Date | null }>`
         SELECT min(m.sent_at) AS at FROM messages m JOIN chats c ON c.id = m.chat_id
-        WHERE c.channel_id = ${CHANNEL_ID}`.execute(db);
+        WHERE c.channel_id = ${channelId}`.execute(db);
       return rows[0]?.at ?? null;
     },
 
-    async storedId(messageId, direction) {
+    async storedId(messageId, direction, channelId = CHANNEL_ID) {
       // WAHA kimliği "<fromMe>_<sohbet>_<mesaj>": son parça sohbet biçiminden bağımsızdır.
       const key = messageId.split("_")[2] ?? null;
       const { rows } = await sql<{ id: string }>`
-        SELECT wa_message_id AS id FROM messages
-        WHERE organization_id = ${ORG_ID} AND (wa_message_id = ${messageId}
-          OR (direction = ${direction} AND split_part(wa_message_id, '_', 3) = ${key}))
+        SELECT m.wa_message_id AS id FROM messages m JOIN chats c ON c.id = m.chat_id
+        WHERE c.channel_id = ${channelId} AND (m.wa_message_id = ${messageId}
+          OR (m.direction = ${direction} AND split_part(m.wa_message_id, '_', 3) = ${key}))
         LIMIT 1`.execute(db);
       return rows[0]?.id ?? null;
     },
 
-    async knownRef(refs) {
+    async knownRef(refs, channelId = CHANNEL_ID) {
       const { rows } = await sql<{ ref: string }>`
         SELECT k.wa_id AS ref FROM contacts k
-        JOIN chats c ON c.contact_id = k.id AND c.channel_id = ${CHANNEL_ID}
+        JOIN chats c ON c.contact_id = k.id AND c.channel_id = ${channelId}
         WHERE k.organization_id = ${ORG_ID} AND k.wa_id = ANY(${refs}::text[])
         ORDER BY array_position(${refs}::text[], k.wa_id) LIMIT 1`.execute(db);
       return rows[0]?.ref ?? null;
     },
 
-    async chatRef(chatId) {
-      const { rows } = await sql<{ ref: string }>`
-        SELECT k.wa_id AS ref FROM chats c JOIN contacts k ON k.id = c.contact_id
-        WHERE c.id = ${chatId} AND c.channel_id = ${CHANNEL_ID}`.execute(db);
-      return rows[0]?.ref ?? null;
+    async chatLine(chatId) {
+      const { rows } = await sql<ChatTarget>`
+        SELECT k.wa_id AS ref, h.session_name AS session, h.owner_user_id AS "userId"
+        FROM chats c JOIN contacts k ON k.id = c.contact_id
+        JOIN channels h ON h.id = c.channel_id
+        WHERE c.id = ${chatId} AND c.organization_id = ${ORG_ID}`.execute(db);
+      return rows[0] ?? null;
     },
 
     async replyTarget(chatId) {
-      const { rows } = await sql<{ ref: string }>`
-        SELECT k.wa_id AS ref FROM chats c JOIN contacts k ON k.id = c.contact_id
-        WHERE c.id = ${chatId} AND c.channel_id = ${CHANNEL_ID}
+      const { rows } = await sql<ChatTarget>`
+        SELECT k.wa_id AS ref, h.session_name AS session, h.owner_user_id AS "userId"
+        FROM chats c JOIN contacts k ON k.id = c.contact_id
+        JOIN channels h ON h.id = c.channel_id
+        WHERE c.id = ${chatId} AND c.organization_id = ${ORG_ID}
           AND EXISTS (SELECT 1 FROM messages m WHERE m.chat_id = c.id AND m.direction = 'in')`.execute(
         db,
       );
-      return rows[0]?.ref ?? null;
+      return rows[0] ?? null;
     },
 
     async unlinkedChats() {
-      const { rows } = await sql<{ id: string; ref: string; name: string | null }>`
-        SELECT c.id, k.wa_id AS ref, k.wa_name AS name
+      const { rows } = await sql<{
+        id: string;
+        ref: string;
+        name: string | null;
+        session: string;
+      }>`
+        SELECT c.id, k.wa_id AS ref, k.wa_name AS name, h.session_name AS session
         FROM chats c JOIN contacts k ON k.id = c.contact_id
-        WHERE c.channel_id = ${CHANNEL_ID}
+        JOIN channels h ON h.id = c.channel_id
+        WHERE c.organization_id = ${ORG_ID}
           AND NOT EXISTS (SELECT 1 FROM chat_patient_links l
                           WHERE l.chat_id = c.id AND l.valid_to IS NULL)
           AND (SELECT m.direction FROM messages m WHERE m.chat_id = c.id
@@ -328,7 +389,7 @@ export function createStore(db: Kysely<unknown>, contentKey: Buffer): SandboxSto
         SELECT c.id AS "chatId", p.zoho_id AS "leadId" FROM chats c
         JOIN chat_patient_links l ON l.chat_id = c.id AND l.valid_to IS NULL
         JOIN patients p ON p.id = l.patient_id
-        WHERE c.channel_id = ${CHANNEL_ID}
+        WHERE c.organization_id = ${ORG_ID}
         ORDER BY GREATEST(c.last_inbound_at, c.last_outbound_at) DESC NULLS LAST
         LIMIT 50`.execute(db);
       return rows;

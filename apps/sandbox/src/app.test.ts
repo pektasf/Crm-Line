@@ -52,7 +52,9 @@ function setup(overrides: Partial<SandboxStore> = {}) {
     replyTarget: async () => null,
     saveDelivery: async () => {},
     mediaOf: async () => null,
-    chatRef: async () => "111@lid",
+    chatLine: async () => ({ ref: "111@lid", session: "default", userId: null }),
+    lines: async () => [{ id: "hat", session: "default", userId: null, name: "Ana hat" }],
+    createLine: vi.fn(async () => true),
     knownRef: async () => null,
     firstMessageAt: async () => null,
     storedId: async () => null,
@@ -101,7 +103,7 @@ function setup(overrides: Partial<SandboxStore> = {}) {
     auth,
     port: PORT,
     store,
-    waha,
+    waha: () => waha,
     logError,
     zohoNote: () => null,
     leadUrl: () => null,
@@ -192,7 +194,13 @@ describe("panel", () => {
 
   it("oturumsuz içerik, medya ve QR vermez; kodlanmış adres de geçmez", async () => {
     const { app } = setup();
-    for (const url of ["/qr.png", "/api/state", "/api/users", "/api/media/x", "/%61pi/state"]) {
+    for (const url of [
+      "/api/lines/x/qr",
+      "/api/state",
+      "/api/users",
+      "/api/media/x",
+      "/%61pi/state",
+    ]) {
       for (const headers of [{ host: HOST }, { host: HOST, cookie: "izgi=sahte-yok" }]) {
         expect((await app.inject({ url, headers })).statusCode).toBe(401);
       }
@@ -203,7 +211,12 @@ describe("panel", () => {
   it("danışman hattı yönetemez ve kullanıcı ekleyemez; sohbetleri görür", async () => {
     const { app, waha, auth } = setup();
     const headers = { host: HOST, origin: `http://${HOST}`, cookie: AGENT_COOKIE };
-    for (const url of ["/api/connect", "/api/disconnect", "/api/sending", "/api/users"]) {
+    for (const url of [
+      "/api/lines/connect",
+      "/api/lines/disconnect",
+      "/api/sending",
+      "/api/users",
+    ]) {
       expect((await app.inject({ method: "POST", url, headers })).statusCode).toBe(403);
     }
     expect(waha.connect).not.toHaveBeenCalled();
@@ -215,14 +228,16 @@ describe("panel", () => {
     const { app, waha } = setup();
     const bad = await app.inject({
       method: "POST",
-      url: "/api/disconnect",
+      url: "/api/lines/disconnect",
+      payload: JSON.stringify({ id: "hat" }),
       headers: { host: HOST, origin: "http://kotu.example", cookie: ADMIN_COOKIE },
     });
     expect(bad.statusCode).toBe(403);
     expect(waha.logout).not.toHaveBeenCalled();
     const good = await app.inject({
       method: "POST",
-      url: "/api/connect",
+      url: "/api/lines/connect",
+      payload: JSON.stringify({ id: "hat" }),
       headers: { host: HOST, origin: `http://${HOST}`, cookie: ADMIN_COOKIE },
     });
     expect(good.statusCode).toBe(200);
@@ -248,7 +263,7 @@ describe("panel", () => {
     });
     const url = "/api/state?chat=00000000-0000-4000-8000-000000000009";
     const res = await app.inject({ url, headers: { host: HOST, cookie: ADMIN_COOKIE } });
-    expect(res.json()).toMatchObject({ status: "SCAN_QR_CODE", sending: false });
+    expect(res.json()).toMatchObject({ lines: [{ status: "SCAN_QR_CODE" }], sending: false });
     expect(res.headers["content-type"]).toContain("application/json");
     expect(res.headers["content-security-policy"]).not.toContain("unsafe");
     expect(res.headers["cache-control"]).toBe("no-store");
@@ -352,5 +367,44 @@ describe("dosya gönderme", () => {
     expect((await post("application/pdf", "http://kotu.example")).statusCode).toBe(403);
     expect((await post("application/pdf")).json().result).toBe("sent");
     expect(waha.sendMedia).toHaveBeenCalledOnce();
+  });
+});
+
+describe("hat ayrımı", () => {
+  const chat = "00000000-0000-4000-8000-000000000009";
+  const headers = { host: HOST, origin: `http://${HOST}`, cookie: AGENT_COOKIE };
+
+  it("danışman başkasının sohbetini okuyamaz ve ona yazamaz", async () => {
+    const listMessages = vi.fn(async () => []);
+    const listChats = vi.fn(async () => []);
+    const { app, waha } = setup({
+      listMessages,
+      listChats,
+      mediaOf: async () => ({ key: "k", mime: "application/pdf", fileName: null, chatId: chat }),
+    });
+    const state = await app.inject({ url: `/api/state?chat=${chat}&read=1`, headers });
+    expect(state.json()).toMatchObject({ lines: [], messages: [] });
+    expect(listMessages).not.toHaveBeenCalled();
+    expect(listChats).toHaveBeenCalledWith("sahte-danisman");
+    for (const path of ["avatar", "history", "info"]) {
+      const res = await app.inject({ url: `/api/chats/${chat}/${path}`, headers });
+      expect(res.statusCode).toBe(404);
+    }
+    expect((await app.inject({ url: `/api/media/${chat}`, headers })).statusCode).toBe(404);
+    const reply = await app.inject({
+      method: "POST",
+      url: "/api/reply",
+      headers,
+      payload: JSON.stringify({ chat, text: "sahte" }),
+    });
+    expect(reply.json().result).toBe("no_target");
+    expect(waha.sendText).not.toHaveBeenCalled();
+  });
+
+  it("tanınmayan oturumun mesajını kaydetmez", async () => {
+    const { app, saved } = setup();
+    const res = await ingest(app, { ...event(), session: "baska" });
+    expect(res.json()).toEqual({ result: "ignored" });
+    expect(saved).toHaveLength(0);
   });
 });

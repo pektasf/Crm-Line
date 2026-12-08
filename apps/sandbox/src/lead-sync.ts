@@ -16,7 +16,7 @@ export interface LeadSync {
 export function createLeadSync(deps: {
   store: Pick<SandboxStore, "unlinkedChats" | "linkLead">;
   zoho: Pick<ZohoLeads, "searchByPhone" | "createLead">;
-  phoneOf: (chatRef: string) => Promise<string | null>;
+  phoneOf: (chatRef: string, session?: string) => Promise<string | null>;
   logError: (context: string, code: string) => void;
   /** Verilmezse bellekte tutulur. */
   ledger?: LeadLedger;
@@ -83,7 +83,7 @@ export function createLeadSync(deps: {
           if ((notes.get(chat.id)?.retryAt ?? 0) > now()) continue;
           try {
             step = "numara";
-            const phone = await deps.phoneOf(chat.ref);
+            const phone = await deps.phoneOf(chat.ref, chat.session);
             if (!phone) {
               wait(chat.id, "Telefon numarası çözülemedi; Zoho'ya bağlanmadı.");
               continue;

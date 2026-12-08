@@ -36,6 +36,7 @@ export function createWahaClient(
   baseUrl: string,
   apiKey: string,
   fetchFn: typeof fetch = fetch,
+  sessionName: string = SESSION_NAME,
 ): WahaClient {
   const call = (method: string, path: string, body?: unknown) =>
     fetchFn(`${baseUrl}${path}`, {
@@ -50,7 +51,7 @@ export function createWahaClient(
   const ensureOk = (res: Response) => {
     if (!res.ok) throw new Error(`waha_http_${res.status}`);
   };
-  const session = `/api/sessions/${SESSION_NAME}`;
+  const session = `/api/sessions/${sessionName}`;
 
   async function status(): Promise<string> {
     try {
@@ -68,7 +69,7 @@ export function createWahaClient(
   const pictures = new Map<string, { at: number; picture: Picture | null }>();
 
   async function fetchPicture(chatRef: string): Promise<Picture | null> {
-    const query = new URLSearchParams({ contactId: chatRef, session: SESSION_NAME });
+    const query = new URLSearchParams({ contactId: chatRef, session: sessionName });
     const res = await call("GET", `/api/contacts/profile-picture?${query}`);
     if (!res.ok) return null;
     const { profilePictureURL } = (await res.json()) as { profilePictureURL?: unknown };
@@ -93,7 +94,7 @@ export function createWahaClient(
     },
     status,
     async qr() {
-      const res = await call("GET", `/api/${SESSION_NAME}/auth/qr`);
+      const res = await call("GET", `/api/${sessionName}/auth/qr`);
       return res.ok ? Buffer.from(await res.arrayBuffer()) : null;
     },
     // docs/how-to/chats (2026-12-08): "all" yalnızca NOWEB ve GOWS'ta.
@@ -104,14 +105,14 @@ export function createWahaClient(
         offset: String(offset),
         downloadMedia: "false",
       });
-      const res = await call("GET", `/api/${SESSION_NAME}/chats/all/messages?${query}`);
+      const res = await call("GET", `/api/${sessionName}/chats/all/messages?${query}`);
       ensureOk(res);
       const body: unknown = await res.json();
       if (!Array.isArray(body)) throw new Error("waha_bad_history");
       return body;
     },
     async messageWithMedia(chatRef, messageId) {
-      const path = `/api/${SESSION_NAME}/chats/${encodeURIComponent(chatRef)}/messages/`;
+      const path = `/api/${sessionName}/chats/${encodeURIComponent(chatRef)}/messages/`;
       const res = await call("GET", `${path}${encodeURIComponent(messageId)}?downloadMedia=true`);
       ensureOk(res);
       return res.json();
@@ -119,7 +120,7 @@ export function createWahaClient(
     async otherRef(chatRef) {
       const lid = chatRef.endsWith("@lid");
       const key = lid ? chatRef : `pn/${chatRef.split("@")[0]}`;
-      const path = `/api/${SESSION_NAME}/lids/${lid ? encodeURIComponent(key) : key}`;
+      const path = `/api/${sessionName}/lids/${lid ? encodeURIComponent(key) : key}`;
       const res = await call("GET", path);
       if (!res.ok) return null;
       const body = (await res.json()) as { pn?: unknown; lid?: unknown };
@@ -133,7 +134,7 @@ export function createWahaClient(
       };
       if (!chatRef.endsWith("@lid")) return toPhone(chatRef);
       // Gizli kimlik: belgeye göre depo ister; depo kapalıyken çoğunlukla null döner.
-      const res = await call("GET", `/api/${SESSION_NAME}/lids/${encodeURIComponent(chatRef)}`);
+      const res = await call("GET", `/api/${sessionName}/lids/${encodeURIComponent(chatRef)}`);
       if (!res.ok) return null;
       return toPhone(((await res.json()) as { pn?: unknown }).pn);
     },
@@ -147,17 +148,17 @@ export function createWahaClient(
         noweb: { markOnline: false, store: { enabled: true, fullSync: false } },
       };
       if (current === "NONE") {
-        ensureOk(await call("POST", "/api/sessions", { name: SESSION_NAME, config }));
+        ensureOk(await call("POST", "/api/sessions", { name: sessionName, config }));
       } else if (current === "STOPPED") {
         // Depo ayarı yalnızca QR okutulmadan önce değiştirilir.
-        ensureOk(await call("PUT", session, { name: SESSION_NAME, config }));
+        ensureOk(await call("PUT", session, { name: sessionName, config }));
       }
       // Oluşturmak oturumu başlatmıyor (2026.11.1 ile denendi); start tekrarlanabilir.
       ensureOk(await call("POST", `${session}/start`));
     },
     async sendText(chatRef, text) {
       ensureOk(
-        await call("POST", "/api/sendText", { session: SESSION_NAME, chatId: chatRef, text }),
+        await call("POST", "/api/sendText", { session: sessionName, chatId: chatRef, text }),
       );
     },
     // docs/how-to/send-messages (2026-12-08). Ses OGG/Opus ister: convert WAHA'ya yaptırır.
@@ -171,7 +172,7 @@ export function createWahaClient(
       const { kind, mimetype, filename, data } = file;
       ensureOk(
         await call("POST", `/api/${endpoint[kind]}`, {
-          session: SESSION_NAME,
+          session: sessionName,
           chatId: chatRef,
           file: { mimetype, filename, data: data.toString("base64") },
           ...(kind === "voice" ? { convert: true } : {}),
