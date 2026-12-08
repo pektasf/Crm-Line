@@ -31,6 +31,8 @@ Bulgular Codex incelemesinden; kodda doğrulandı. A1–A8 `feat/faz-a-saglamlik
 
 Ürün sahibi işi (Zoho deneme hesabı): mükerrer yanıtı, zorunlu alanlar ve Lead açınca tetiklenen otomasyonlar denenir.
 
+Canlı deneme geçti (ürün sahibi beyanı, 2026-12-09): Lead açma ve alan yazımı, medya, sahip değişimi ve geçmişi, danışman ekranı, kaçan mesaj tamamlama, çoklu hat. **Kalan: Codex ve DeepSeek incelemesi.**
+
 Kapanış: iki incelemede BLOCK yok; veritabanı testleri koşmuş; 3 hat aynı anda canlı denenmiş; gelen ve giden mesaj Zoho'da doğru alanlara yazılmış.
 
 ## Faz B. Yönetici takibi
