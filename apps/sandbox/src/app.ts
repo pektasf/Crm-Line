@@ -50,6 +50,7 @@ function samePassword(given: string, password: string): boolean {
 const PUBLIC = new Set(["/api/me", "/api/login", "/api/setup"]);
 /** Yalnızca yönetici. Danışman yalnız kendi hattının durumunu görür (K36). */
 const ADMIN = new Set([
+  "/api/events",
   "/api/media/:id",
   "/api/chats/:id/avatar",
   "/api/chats/:id/history",

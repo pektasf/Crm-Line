@@ -91,7 +91,7 @@ export interface SandboxStore extends FieldJobStore {
   /** Karşı tarafın başlattığı, henüz Lead'e bağlanmamış sohbetler. */
   unlinkedChats(): Promise<{ id: string; ref: string; name: string | null; session?: string }[]>;
   linkLead(chatId: string, lead: { id: string; name: string }): Promise<void>;
-  /** Lead'e bağlı sohbetler: kimlik sırasıyla, verilen kimlikten sonraki en çok 50 kayıt. */
+  /** Lead'e bağlı sohbetler: kimlik sırasıyla, verilen kimlikten sonraki bir sayfa (OWNER_PAGE). */
   linkedChats(after?: string): Promise<{ chatId: string; leadId: string }[]>;
   /** Sahip değiştiyse öncekini kapatıp yenisini yazar. */
   setOwner(chatId: string, owner: { id: string; name: string; email: string }): Promise<void>;
@@ -102,6 +102,9 @@ export interface SandboxStore extends FieldJobStore {
   /** Verilen kimliklerden o hatta sohbeti zaten olanı (öncelik sırasıyla); yoksa null. */
   knownRef(refs: string[], channelId?: string): Promise<string | null>;
 }
+
+/** Sahip eşitlemesinin tur başına sohbet sayısı. */
+export const OWNER_PAGE = 50;
 
 /** Durum sırası: yalnızca en ileri olan gösterilir; sırasız olay geri almaz. */
 const RANKS: Delivery[] = ["failed", "sent", "delivered", "read", "played"];
@@ -410,7 +413,7 @@ export function createStore(db: Kysely<unknown>, contentKey: Buffer): SandboxSto
         WHERE c.organization_id = ${ORG_ID}
           AND (${after ?? null}::uuid IS NULL OR c.id > ${after ?? null}::uuid)
         ORDER BY c.id
-        LIMIT 50`.execute(db);
+        LIMIT ${OWNER_PAGE}`.execute(db);
       return rows;
     },
 

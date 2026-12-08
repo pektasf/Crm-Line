@@ -59,9 +59,9 @@ export function createSender<T = string>(deps: {
     if (sent.length > 0 && now() - sent[sent.length - 1]! < LIMITS.minGapMs) return "busy";
     if (!enabled) return "off";
     sent.push(now());
-    // Gönderimden önce yazılır: yarıda kapanırsa sınır aşılmaz.
-    deps.counts?.save(Object.fromEntries(counters));
     try {
+      // Gönderimden önce yazılır: yarıda kapanırsa sınır aşılmaz.
+      deps.counts?.save(Object.fromEntries(counters));
       await deliver(chatRef);
       return "sent";
     } catch (error) {

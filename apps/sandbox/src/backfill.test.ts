@@ -71,6 +71,15 @@ describe("açılışta eksik mesajları tamamlama", () => {
     expect(t.saved.map((m) => m.text)).toEqual(["sahte YENI"]);
   });
 
+  it("mesajı olan hatta bağlanma zamanı dosyasına bakmaz", async () => {
+    const t = setup([[payload("A", 1)]], new Date("2026-06-09T00:00:00Z"), () => {
+      throw new SyntaxError("bozuk dosya");
+    });
+    await t.backfill.run();
+    expect(t.saved).toHaveLength(1);
+    expect(t.backfill.note()).toBeNull();
+  });
+
   it("sınırdan eski veya grup mesajını kaydetmez", async () => {
     const t = setup([
       [payload("X", 60 * 24 * 30), payload("G", 1, { id: "false_1-2@g.us_G", from: "1-2@g.us" })],

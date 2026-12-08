@@ -123,8 +123,9 @@ async function runBackfills(): Promise<void> {
         logError,
         connectedSince: () => {
           const all = lineSince.load();
-          if (!all[line.id]) lineSince.save({ ...all, [line.id]: new Date().toISOString() });
-          return new Date(lineSince.load()[line.id]!);
+          const since = all[line.id] ?? new Date().toISOString();
+          if (!all[line.id]) lineSince.save({ ...all, [line.id]: since });
+          return new Date(since);
         },
       });
       entry = { name: line.name, job };

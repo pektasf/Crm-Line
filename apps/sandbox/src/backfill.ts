@@ -43,8 +43,7 @@ export function createBackfill(deps: {
 
   async function complete(): Promise<void> {
     // Panelin ilk kaydından eskisi alınmaz: bağlanmadan önceki yazışma içeri girmez.
-    const connected = deps.connectedSince?.();
-    const first = (await deps.store.firstMessageAt()) ?? connected;
+    const first = (await deps.store.firstMessageAt()) ?? deps.connectedSince?.();
     if (!first) return;
     const since = new Date(Math.max(first.getTime(), now().getTime() - WINDOW_MS));
     const sinceSeconds = Math.floor(since.getTime() / 1000);

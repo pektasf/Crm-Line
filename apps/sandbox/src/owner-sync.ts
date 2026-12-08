@@ -2,10 +2,8 @@
  * K13/K20: Zoho'da Lead sahibi kimse sohbet sahibi odur; değişince geçmiş tutulur (chat_owners).
  * Yalnızca gösterim: erişim yetkisi Zoho'dan türetilmez (AGENTS kural 4).
  */
-import type { SandboxStore } from "./store.js";
+import { OWNER_PAGE, type SandboxStore } from "./store.js";
 import { ZohoError, type ZohoLeads } from "./zoho.js";
-
-export const OWNER_PAGE = 50;
 
 /** Tur başına bir sayfa işler; sonraki turun başlangıcını döndürür (undefined: baştan). */
 export async function runOwnerSync(

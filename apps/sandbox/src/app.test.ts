@@ -399,7 +399,7 @@ describe("hat ayrımı", () => {
     expect(listMessages).not.toHaveBeenCalled();
     expect(listChats).not.toHaveBeenCalled();
     const urls = ["avatar", "history", "info"].map((p) => `/api/chats/${chat}/${p}`);
-    for (const url of [...urls, `/api/media/${chat}`]) {
+    for (const url of [...urls, `/api/media/${chat}`, "/api/events"]) {
       expect((await app.inject({ url, headers })).statusCode).toBe(403);
     }
     for (const url of ["/api/reply", `/api/reply-file?chat=${chat}`]) {
