@@ -1,15 +1,26 @@
-# MVP planı: tek kullanıcılı, TimelinesAI benzeri (2026-12-08, ürün sahibi yönü)
+# MVP planı: çok kullanıcılı, kullanıcı başına hat (2026-12-08, K34)
 
-Durum: PLAN, Codex analizi ve ürün sahibi onayı bekliyor. Kurallar: `AGENTS.md`; mevcut kapsam K30–K32, ADR-011.
+Kurallar: `AGENTS.md`; kapsam K30–K34, ADR-011.
 
-## Kapsam
-Tek kullanıcı, kendi deneme WhatsApp ve Zoho hesabı, yerel bilgisayar. Hedef: medya ve ses, mesaj takibi, Zoho'da son mesaj bilgisi, kullanışlı arayüz.
-Kapsam dışı (sonraya): kullanıcılar/roller, devir, widget, çok şirket, sunucuya dağıtım, grup, toplu/otomatik gönderim.
+## Adımlar (her biri ayrı branch ve PR)
+| Adım | İçerik | Kabul ölçütü |
+|---|---|---|
+| 1. Kullanıcı ve giriş | Kullanıcı başına giriş, yönetici/danışman rolü, oturum, işlem kaydı | Parolasız erişim yok; giriş testleri geçer |
+| 2. Kullanıcı başına hat | Her danışman kendi QR'ını okutur; gelen olay doğru hatta yazılır; yanıt yalnız sohbetin hattından gider | 3 hat aynı anda bağlı; mesaj başka hatta görünmez veya gitmez |
+| 3. Yetki ve geçmiş | Danışman kendi sohbetlerini, yönetici hepsini görür; mesajda yazan (panel: kullanıcı, telefon: hattın sahibi) | Başkasının sohbeti API'den de okunamaz |
+| 4. Günlük kullanım | Hazır yanıtlar, not/etiket, yanıt bekleme süresi | Danışman işini panelden yürütür |
+| 5. Tasarım | Ürün sahibinin vereceği iki tasarımdan seçileni | Yeni arayüz |
+| 6. Pilot (3-4 telefon) | Güvenlik incelemesi, hukuk teyidi, K1, sunucu, yedek, saklama süreleri | Kapılar kapanmadan gerçek veri yok |
 
-## Mevcut durum (`apps/sandbox`, PR #22 ve #23)
-QR bağlantısı, birebir metin mesajı alma/gösterme (şifreli), numarayla Lead eşleme/açma, elle yanıt, arama, okunmamış sayacı.
+MVP dışı: Zoho içi widget, grup, çoklu şirket, toplu/otomatik gönderim.
 
-## Paketler (her biri ayrı branch ve PR)
+## Tasarım öncesi açık noktalar (ADR'de netleşir)
+- Aynı hasta iki hatta yazarsa: iki sohbet, tek Lead.
+- Hat sahibi ile Zoho Lead sahibi farklıysa kim görür ve kim yazar.
+- Gönderim sınırı hat başına uygulanır.
+- Giriş yöntemi: öneri panelin kendi kullanıcı adı ve parolası (parola alanı için migration gerekir, insan onayı şart).
+
+## Önceki sürüm (tek kullanıcı) paketleri
 | # | Paket | İçerik | Kabul ölçütü |
 |---|---|---|---|
 | M1 | Zoho mesaj takibi | Son gelen / son giden tarihi ve son yön Lead'e yazılır (mevcut worker'daki alan eşitleme mantığı örnek alınır); kalıcı iş (yeniden başlatmada kaybolmaz); mesaj metni gitmez | Gelen ve giden mesajdan sonra Zoho'da doğru alanlar güncellenir; tekrar olayda gereksiz yazma yok |
