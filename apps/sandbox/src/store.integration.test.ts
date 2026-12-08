@@ -66,6 +66,22 @@ describe.skipIf(!url)("sandbox store (gerçek PostgreSQL)", () => {
     expect((await store.listChats()).find((c) => c.ref === ref)!.lead).toBe("Sahte Lead");
   });
 
+  it("okunmamışı sayar, sıfırlar ve yalnızca yazan sohbete yanıt hedefi verir", async () => {
+    const store = createStore(db, randomBytes(32));
+    const mine = async () => (await store.listChats()).find((c) => c.ref === ref)!;
+    await store.save(message("d", 7));
+    expect((await mine()).unread).toBeGreaterThan(0);
+    expect((await mine()).preview).toBeTruthy();
+    await store.markRead((await mine()).id);
+    expect((await mine()).unread).toBe(0);
+    expect(await store.replyTarget((await mine()).id)).toBe(ref);
+
+    const other = `9${ref}`;
+    await store.save({ ...message("e", 8), chatRef: other, direction: "out" });
+    const chat = (await store.listChats()).find((c) => c.ref === other)!;
+    expect(await store.replyTarget(chat.id)).toBeNull();
+  });
+
   it("izgi_app mesajı güncelleyemez ve silemez", async () => {
     for (const statement of [sql`UPDATE messages SET content = 'x'`, sql`DELETE FROM messages`]) {
       await expect(

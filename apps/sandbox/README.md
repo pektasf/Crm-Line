@@ -1,6 +1,6 @@
 # QR izleme sandbox'ı (K30, ADR-011)
 
-**Yalnızca boş test hattı.** Hasta veya şahsi yazışma olan numara bağlanmaz. Gönderim yoktur.
+**Yalnızca boş test hattı.** Hasta veya şahsi yazışma olan numara bağlanmaz. Yanıt gönderimi kapalı başlar; panelden açılır, yalnızca size yazmış sohbete tek tek gönderilir.
 Numara ve ad şifresiz saklanır: panel ekran görüntüsü veya DB dökümü paylaşmayın, test bitince `down -v`.
 
 ## Çalıştırma (depo kökünden, Docker Desktop açık)

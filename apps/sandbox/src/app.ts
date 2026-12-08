@@ -3,7 +3,8 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import Fastify, { type FastifyInstance } from "fastify";
 
 import { isValidWahaSignature } from "./crypto.js";
-import { renderPage } from "./page.js";
+import { PANEL_SCRIPT, renderPage } from "./page.js";
+import { SEND_RESULTS, type Sender, type SendResult } from "./sender.js";
 import type { SandboxStore } from "./store.js";
 import type { WahaClient } from "./waha-client.js";
 import { InvalidEventError, parseWahaEvent } from "./waha-event.js";
@@ -17,8 +18,10 @@ export interface SandboxDeps {
   port: number;
   store: SandboxStore;
   waha: WahaClient;
-  /** Zoho kapalıysa veya sohbet beklemedeyse açıklama. */
+  sender: Sender;
+  /** chatId null: Zoho'nun genel durumu; aksi hâlde sohbetin bekleme nedeni. */
   zohoNote: (chatId: string | null) => string | null;
+  leadUrl: (leadId: string) => string | null;
   /** Yalnızca hata adı/kodu alır; mesaj metni, kimlik veya yük verilmez. */
   logError: (context: string, code: string) => void;
 }
@@ -50,7 +53,7 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
     reply.headers({
       "Cache-Control": "no-store",
       "Content-Security-Policy":
-        "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+        "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "same-origin",
     });
@@ -91,17 +94,56 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
     return reply.code(200).send({ result: isNew ? "saved" : "duplicate" });
   });
 
+  const uuid = (v: unknown) => (typeof v === "string" && UUID.test(v) ? v : null);
+  const back = (chat: string | null, result?: SendResult) =>
+    `/?${new URLSearchParams({ ...(chat ? { chat } : {}), ...(result ? { r: result } : {}) })}`;
+  const form = (body: unknown) =>
+    new URLSearchParams(Buffer.isBuffer(body) ? body.toString("utf8") : "");
+
   app.get("/", async (request, reply) => {
-    const { chat } = request.query as { chat?: unknown };
-    const selected = typeof chat === "string" && UUID.test(chat) ? chat : null;
+    const { chat, q, r } = request.query as { chat?: unknown; q?: unknown; r?: unknown };
+    const selected = uuid(chat);
+    if (selected) await deps.store.markRead(selected);
     const [status, chats, messages] = await Promise.all([
       deps.waha.status(),
       deps.store.listChats(),
       selected ? deps.store.listMessages(selected) : [],
     ]);
-    return reply
-      .type("text/html; charset=utf-8")
-      .send(renderPage({ status, chats, selected, messages, zohoNote: deps.zohoNote(selected) }));
+    // Sorgu dizesinden yalnızca bilinen sonuç kodu alınır; serbest metin gösterilmez.
+    const flash =
+      typeof r === "string" && Object.hasOwn(SEND_RESULTS, r)
+        ? SEND_RESULTS[r as SendResult]
+        : null;
+    return reply.type("text/html; charset=utf-8").send(
+      renderPage({
+        status,
+        chats: chats.map((c) => ({ ...c, note: deps.zohoNote(c.id) })),
+        selected,
+        messages,
+        query: typeof q === "string" ? q.slice(0, 100) : "",
+        zohoNote: deps.zohoNote(null),
+        leadUrl: deps.leadUrl,
+        sending: deps.sender.enabled(),
+        flash,
+      }),
+    );
+  });
+
+  app.get("/panel.js", async (_request, reply) =>
+    reply.type("text/javascript; charset=utf-8").send(PANEL_SCRIPT),
+  );
+
+  app.post("/sending", async (request, reply) => {
+    const fields = form(request.body);
+    deps.sender.setEnabled(fields.get("enabled") === "1");
+    return reply.redirect(back(uuid(fields.get("chat"))), 303);
+  });
+
+  app.post("/reply", async (request, reply) => {
+    const fields = form(request.body);
+    const chat = uuid(fields.get("chat"));
+    const result = chat ? await deps.sender.send(chat, fields.get("text") ?? "") : "no_target";
+    return reply.redirect(back(chat, result), 303);
   });
 
   app.get("/qr.png", async (_request, reply) => {

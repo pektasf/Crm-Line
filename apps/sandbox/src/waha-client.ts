@@ -6,12 +6,14 @@ export interface WahaClient {
   qr(): Promise<Buffer | null>;
   connect(): Promise<void>;
   logout(): Promise<void>;
+  /** Tek mesaj. Yalnızca gönderim kapısından (sender.ts) çağrılır. */
+  sendText(chatRef: string, text: string): Promise<void>;
   /** Sohbet kimliğinden "+<numara>"; çözülemezse null. */
   phoneOf(chatRef: string): Promise<string | null>;
 }
 
 /**
- * Yalnızca oturum yönetimi çağrılır. Mesaj gönderen hiçbir uç nokta bilerek yoktur.
+ * Oturum yönetimi ve tek metin gönderimi (docs/how-to/send-messages, 2026-12-08).
  */
 export function createWahaClient(
   baseUrl: string,
@@ -79,6 +81,11 @@ export function createWahaClient(
       }
       // Oluşturmak oturumu başlatmıyor (2026.11.1 ile denendi); start tekrarlanabilir.
       ensureOk(await call("POST", `${session}/start`));
+    },
+    async sendText(chatRef, text) {
+      ensureOk(
+        await call("POST", "/api/sendText", { session: SESSION_NAME, chatId: chatRef, text }),
+      );
     },
     async logout() {
       // Çıkış başarısız olsa da oturum durdurulur: hat mesaj almayı sürdürmesin.

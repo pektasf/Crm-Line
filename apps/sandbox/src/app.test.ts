@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { buildApp, INGEST_PATH } from "./app.js";
 import { decryptContent, encryptContent } from "./crypto.js";
+import { createSender } from "./sender.js";
 import type { SandboxStore } from "./store.js";
 import type { WahaClient } from "./waha-client.js";
 import { parseWahaEvent, type ChatMessage } from "./waha-event.js";
@@ -41,6 +42,8 @@ function setup(overrides: Partial<SandboxStore> = {}) {
     listMessages: async () => [],
     unlinkedChats: async () => [],
     linkLead: async () => {},
+    markRead: async () => {},
+    replyTarget: async () => null,
     ...overrides,
   };
   const waha: WahaClient = {
@@ -49,6 +52,7 @@ function setup(overrides: Partial<SandboxStore> = {}) {
     connect: vi.fn(async () => {}),
     logout: vi.fn(async () => {}),
     phoneOf: async () => null,
+    sendText: vi.fn(async () => {}),
   };
   const app = buildApp({
     hmacKey: HMAC_KEY,
@@ -58,6 +62,12 @@ function setup(overrides: Partial<SandboxStore> = {}) {
     waha,
     logError,
     zohoNote: () => null,
+    leadUrl: () => null,
+    sender: createSender({
+      target: async () => "111@lid",
+      sendText: waha.sendText,
+      logError,
+    }),
   });
   return { app, saved, logError, waha };
 }
@@ -179,8 +189,29 @@ describe("panel", () => {
     });
     expect(res.body).toContain("QR kodu bekleniyor");
     expect(res.body).toContain("&lt;script&gt;");
-    expect(res.body).not.toContain("<script>");
+    expect(res.body).not.toContain("<script>x");
     expect(res.headers["cache-control"]).toBe("no-store");
+  });
+});
+
+describe("yanıt", () => {
+  const post = (app: ReturnType<typeof setup>["app"], url: string, body: string, origin = HOST) =>
+    app.inject({
+      method: "POST",
+      url,
+      headers: { host: HOST, origin: `http://${origin}`, authorization: AUTH },
+      payload: body,
+    });
+  const chat = "00000000-0000-4000-8000-000000000009";
+
+  it("yalnızca gönderim açıkken ve kendi panelinden gönderir", async () => {
+    const { app, waha } = setup();
+    const reply = `chat=${chat}&text=sahte+yanit`;
+    expect((await post(app, "/reply", reply)).headers.location).toContain("r=off");
+    expect((await post(app, "/sending", "enabled=1", "kotu.example")).statusCode).toBe(403);
+    await post(app, "/sending", "enabled=1");
+    expect((await post(app, "/reply", reply)).headers.location).toContain("r=sent");
+    expect(waha.sendText).toHaveBeenCalledExactlyOnceWith("111@lid", "sahte yanit");
   });
 });
 

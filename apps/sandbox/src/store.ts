@@ -14,6 +14,10 @@ export interface ChatSummary {
   lastAt: Date;
   count: number;
   lead: string | null;
+  leadId: string | null;
+  unread: number;
+  preview: string | null;
+  lastDirection: "in" | "out";
 }
 
 export interface StoredMessage {
@@ -31,9 +35,21 @@ export interface SandboxStore {
   /** Karşı tarafın başlattığı, henüz Lead'e bağlanmamış sohbetler. */
   unlinkedChats(): Promise<{ id: string; ref: string; name: string | null }[]>;
   linkLead(chatId: string, lead: { id: string; name: string }): Promise<void>;
+  markRead(chatId: string): Promise<void>;
+  /** Yanıt verilebilecek kimlik: yalnızca size yazmış sohbet, yoksa null. */
+  replyTarget(chatId: string): Promise<string | null>;
 }
 
 export function createStore(db: Kysely<unknown>, contentKey: Buffer): SandboxStore {
+  const open = (content: string | null): string | null => {
+    if (content === null) return null;
+    try {
+      return decryptContent(content, contentKey);
+    } catch {
+      return "[içerik çözülemedi: anahtar farklı]";
+    }
+  };
+
   return {
     async save(m) {
       return db.transaction().execute(async (tx) => {
@@ -60,26 +76,50 @@ export function createStore(db: Kysely<unknown>, contentKey: Buffer): SandboxSto
         if (inserted.rows.length === 0) return false;
         // GREATEST: sıra dışı gelen eski mesaj zamanı geri almaz.
         const column = sql.ref(m.direction === "in" ? "last_inbound_at" : "last_outbound_at");
-        await sql`UPDATE chats SET ${column} = GREATEST(${column}, ${sentAt}::timestamptz)
-          WHERE id = ${chatId}`.execute(tx);
+        // Telefondan veya panelden yanıt verildiyse sohbet okunmuş sayılır.
+        const unread = m.direction === "in" ? sql`unread_count + 1` : sql`0`;
+        await sql`UPDATE chats SET ${column} = GREATEST(${column}, ${sentAt}::timestamptz),
+          unread_count = ${unread} WHERE id = ${chatId}`.execute(tx);
         return true;
       });
     },
 
     async listChats() {
-      const { rows } = await sql<ChatSummary>`
-        SELECT c.id, k.wa_id AS ref, k.wa_name AS name,
-               max(m.sent_at) AS "lastAt", count(m.id)::int AS count, p.full_name AS lead
+      const { rows } = await sql<ChatSummary & { content: string | null }>`
+        SELECT c.id, k.wa_id AS ref, k.wa_name AS name, c.unread_count AS unread,
+               last.sent_at AS "lastAt", last.direction AS "lastDirection", last.content,
+               (SELECT count(*)::int FROM messages m WHERE m.chat_id = c.id) AS count,
+               p.full_name AS lead, p.zoho_id AS "leadId"
         FROM chats c
         JOIN contacts k ON k.id = c.contact_id
-        JOIN messages m ON m.chat_id = c.id
+        JOIN LATERAL (
+          SELECT sent_at, direction, content FROM messages m WHERE m.chat_id = c.id
+          ORDER BY sent_at DESC, created_at DESC, id DESC LIMIT 1
+        ) last ON true
         LEFT JOIN chat_patient_links l ON l.chat_id = c.id AND l.valid_to IS NULL
         LEFT JOIN patients p ON p.id = l.patient_id
         WHERE c.channel_id = ${CHANNEL_ID}
-        GROUP BY c.id, k.wa_id, k.wa_name, p.full_name
-        ORDER BY max(m.sent_at) DESC
+        ORDER BY last.sent_at DESC
         LIMIT 200`.execute(db);
-      return rows;
+      return rows.map(({ content, ...chat }) => ({
+        ...chat,
+        preview: open(content)?.slice(0, 80) ?? null,
+      }));
+    },
+
+    async markRead(chatId) {
+      await sql`UPDATE chats SET unread_count = 0
+        WHERE id = ${chatId} AND channel_id = ${CHANNEL_ID} AND unread_count > 0`.execute(db);
+    },
+
+    async replyTarget(chatId) {
+      const { rows } = await sql<{ ref: string }>`
+        SELECT k.wa_id AS ref FROM chats c JOIN contacts k ON k.id = c.contact_id
+        WHERE c.id = ${chatId} AND c.channel_id = ${CHANNEL_ID}
+          AND EXISTS (SELECT 1 FROM messages m WHERE m.chat_id = c.id AND m.direction = 'in')`.execute(
+        db,
+      );
+      return rows[0]?.ref ?? null;
     },
 
     async unlinkedChats() {
@@ -118,17 +158,12 @@ export function createStore(db: Kysely<unknown>, contentKey: Buffer): SandboxSto
           ORDER BY sent_at DESC, created_at DESC, id DESC
           LIMIT 200
         ) latest ORDER BY "sentAt", created_at, id`.execute(db);
-      return rows.map((r) => {
-        let text: string | null = null;
-        if (r.content !== null) {
-          try {
-            text = decryptContent(r.content, contentKey);
-          } catch {
-            text = "[içerik çözülemedi: anahtar farklı]";
-          }
-        }
-        return { direction: r.direction, type: r.type, text, sentAt: r.sentAt };
-      });
+      return rows.map((r) => ({
+        direction: r.direction,
+        type: r.type,
+        text: open(r.content),
+        sentAt: r.sentAt,
+      }));
     },
   };
 }

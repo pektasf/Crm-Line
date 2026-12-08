@@ -3,6 +3,7 @@ import pg from "pg";
 
 import { buildApp } from "./app.js";
 import { createLeadSync } from "./lead-sync.js";
+import { createSender } from "./sender.js";
 import { createStore } from "./store.js";
 import { createWahaClient } from "./waha-client.js";
 import { createZohoLeads, readZohoOptions } from "./zoho.js";
@@ -47,13 +48,23 @@ const leads = zohoOptions
     })
   : null;
 
+const zohoTld = zohoOptions && new URL(zohoOptions.apiBase).hostname.split("zohoapis.")[1];
+
 const app = buildApp({
   hmacKey: required("SANDBOX_HMAC_KEY"),
   port,
   panelPassword: required("SANDBOX_PANEL_PASSWORD"),
   store,
   zohoNote: (chatId) =>
-    leads ? (chatId ? leads.note(chatId) : null) : "Zoho kapalı (anahtar yok).",
+    chatId ? (leads?.note(chatId) ?? null) : leads ? null : "Zoho kapalı (anahtar yok).",
+  // [DOĞRULANACAK] CRM kayıt adresi biçimi resmî belgede aranmadı.
+  leadUrl: (id) =>
+    zohoTld && /^[0-9]+$/.test(id) ? `https://crm.zoho.${zohoTld}/crm/tab/Leads/${id}` : null,
+  sender: createSender({
+    target: (chatId) => store.replyTarget(chatId),
+    sendText: (ref, text) => waha.sendText(ref, text),
+    logError,
+  }),
   waha,
   logError,
 });
