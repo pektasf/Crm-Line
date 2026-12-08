@@ -1,0 +1,195 @@
+import { createHmac, randomBytes } from "node:crypto";
+
+import { describe, expect, it, vi } from "vitest";
+
+import { buildApp, INGEST_PATH } from "./app.js";
+import { decryptContent, encryptContent } from "./crypto.js";
+import type { SandboxStore } from "./store.js";
+import type { WahaClient } from "./waha-client.js";
+import { parseWahaEvent, type ChatMessage } from "./waha-event.js";
+
+const HMAC_KEY = "sahte-hmac-anahtari";
+const PORT = 3100;
+const HOST = `127.0.0.1:${PORT}`;
+const AUTH = `Basic ${Buffer.from("x:sahte-parola").toString("base64")}`;
+
+const event = (payload: Record<string, unknown> = {}) => ({
+  event: "message.any",
+  session: "default",
+  payload: {
+    id: "false_111@lid_AAA",
+    from: "111@lid",
+    fromMe: false,
+    timestamp: 1_790_000_000,
+    body: "sahte mesaj",
+    hasMedia: false,
+    _data: { pushName: "Sahte Kişi" },
+    ...payload,
+  },
+});
+
+function setup(overrides: Partial<SandboxStore> = {}) {
+  const saved: ChatMessage[] = [];
+  const logError = vi.fn();
+  const store: SandboxStore = {
+    save: async (m) => {
+      const isNew = !saved.some((s) => s.messageId === m.messageId);
+      if (isNew) saved.push(m);
+      return isNew;
+    },
+    listChats: async () => [],
+    listMessages: async () => [],
+    unlinkedChats: async () => [],
+    linkLead: async () => {},
+    ...overrides,
+  };
+  const waha: WahaClient = {
+    status: async () => "SCAN_QR_CODE",
+    qr: async () => Buffer.from("png"),
+    connect: vi.fn(async () => {}),
+    logout: vi.fn(async () => {}),
+    phoneOf: async () => null,
+  };
+  const app = buildApp({
+    hmacKey: HMAC_KEY,
+    panelPassword: "sahte-parola",
+    port: PORT,
+    store,
+    waha,
+    logError,
+    zohoNote: () => null,
+  });
+  return { app, saved, logError, waha };
+}
+
+function ingest(app: ReturnType<typeof setup>["app"], body: unknown, key = HMAC_KEY) {
+  const payload = JSON.stringify(body);
+  return app.inject({
+    method: "POST",
+    url: INGEST_PATH,
+    headers: {
+      host: `host.docker.internal:${PORT}`,
+      "content-type": "application/json",
+      "x-webhook-hmac": createHmac("sha512", key).update(payload).digest("hex"),
+    },
+    payload,
+  });
+}
+
+describe("ingest", () => {
+  it("aynı olay iki kez gelirse tek mesaj kaydeder", async () => {
+    const { app, saved } = setup();
+    expect((await ingest(app, event())).json()).toEqual({ result: "saved" });
+    expect((await ingest(app, event())).json()).toEqual({ result: "duplicate" });
+    expect(saved).toHaveLength(1);
+    expect(saved[0]).toMatchObject({ chatRef: "111@lid", direction: "in", text: "sahte mesaj" });
+  });
+
+  it("yanlış veya eksik imzayı reddeder", async () => {
+    const { app, saved } = setup();
+    expect((await ingest(app, event(), "baska-anahtar")).statusCode).toBe(401);
+    const unsigned = await app.inject({ method: "POST", url: INGEST_PATH, payload: "{}" });
+    expect(unsigned.statusCode).toBe(401);
+    expect(saved).toHaveLength(0);
+  });
+
+  it("eksik kimlikli olayı reddeder", async () => {
+    const { app, saved } = setup();
+    expect((await ingest(app, event({ id: undefined }))).statusCode).toBe(400);
+    expect(saved).toHaveLength(0);
+  });
+
+  it("grup, Status ve kanal mesajını kaydetmez", async () => {
+    const { app, saved } = setup();
+    for (const chat of ["123@g.us", "status@broadcast", "123@newsletter"]) {
+      const res = await ingest(app, event({ id: `false_${chat}_AAA`, from: chat }));
+      expect(res.json()).toEqual({ result: "ignored" });
+    }
+    expect(saved).toHaveLength(0);
+  });
+
+  it("kayıt hatasında 500 döner; log metin, kimlik ve sır taşımaz", async () => {
+    const { app, logError } = setup({
+      save: async () => {
+        throw Object.assign(new Error("sahte mesaj 111@lid"), { code: "23505" });
+      },
+    });
+    expect((await ingest(app, event())).statusCode).toBe(500);
+    expect(logError.mock.calls).toEqual([["istek", "23505"]]);
+  });
+});
+
+describe("olay ayrıştırma", () => {
+  it("giden mesajda sohbeti kimlikten alır ve kendi adımızı yazmaz", () => {
+    const parsed = parseWahaEvent(
+      event({ id: "true_222@c.us_BBB", from: "999@c.us", to: null, fromMe: true }),
+    );
+    expect(parsed).toMatchObject({
+      kind: "message",
+      message: { chatRef: "222@c.us", direction: "out", name: null },
+    });
+  });
+});
+
+describe("panel", () => {
+  it("yabancı Host başlığını reddeder", async () => {
+    const res = await setup().app.inject({ url: "/", headers: { host: "kotu.example" } });
+    expect(res.statusCode).toBe(421);
+  });
+
+  it("parolasız veya yanlış parolayla içerik ve QR vermez", async () => {
+    const { app } = setup();
+    const wrong = `Basic ${Buffer.from("x:yanlis").toString("base64")}`;
+    for (const url of ["/", "/qr.png"]) {
+      for (const headers of [{ host: HOST }, { host: HOST, authorization: wrong }]) {
+        const res = await app.inject({ url, headers });
+        expect(res.statusCode).toBe(401);
+        expect(res.body).toBe("");
+      }
+    }
+  });
+
+  it("siteler arası POST ile bağlantıyı değiştirtmez", async () => {
+    const { app, waha } = setup();
+    const bad = await app.inject({
+      method: "POST",
+      url: "/disconnect",
+      headers: { host: HOST, origin: "http://kotu.example", authorization: AUTH },
+    });
+    expect(bad.statusCode).toBe(403);
+    expect(waha.logout).not.toHaveBeenCalled();
+    const good = await app.inject({
+      method: "POST",
+      url: "/connect",
+      headers: { host: HOST, origin: `http://${HOST}`, authorization: AUTH },
+    });
+    expect(good.statusCode).toBe(303);
+    expect(waha.connect).toHaveBeenCalled();
+  });
+
+  it("durumu gösterir ve mesaj metnini kaçışlar", async () => {
+    const { app } = setup({
+      listMessages: async () => [
+        { direction: "in", type: "text", text: "<script>x()</script>", sentAt: new Date(0) },
+      ],
+    });
+    const res = await app.inject({
+      url: "/?chat=00000000-0000-4000-8000-000000000009",
+      headers: { host: HOST, authorization: AUTH },
+    });
+    expect(res.body).toContain("QR kodu bekleniyor");
+    expect(res.body).toContain("&lt;script&gt;");
+    expect(res.body).not.toContain("<script>");
+    expect(res.headers["cache-control"]).toBe("no-store");
+  });
+});
+
+describe("içerik şifreleme", () => {
+  it("düz metni saklamaz ve geri çözer", () => {
+    const key = randomBytes(32);
+    const stored = encryptContent("sahte mesaj", key);
+    expect(stored).not.toContain("sahte");
+    expect(decryptContent(stored, key)).toBe("sahte mesaj");
+    expect(() => decryptContent(stored, randomBytes(32))).toThrow();
+  });
+});

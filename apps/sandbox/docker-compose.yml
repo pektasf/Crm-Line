@@ -1,0 +1,43 @@
+# QR izleme sandbox'ı (ADR-011). Yalnızca yerel; portlar yalnızca 127.0.0.1.
+# Değişkenler apps/sandbox/.env.local dosyasından gelir (scripts/setup.mjs üretir, git dışı).
+name: izgi-sandbox
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: izgi
+      POSTGRES_PASSWORD: ${SANDBOX_DB_PASSWORD:?once setup.mjs}
+      POSTGRES_DB: izgi_sandbox
+    ports: ["127.0.0.1:55440:5432"]
+    volumes: [db:/var/lib/postgresql/data]
+  waha:
+    # Sürüm ve özet sabit (2026-12-08). Yükseltme bilinçli yapılır.
+    image: devlikeapro/waha:noweb-2026.11.1@sha256:64aa714ae0c25441e2e94f2bcc91ad2174656c5598d7861be4052c9fe5b53022
+    ports: ["127.0.0.1:3010:3000"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    environment:
+      WHATSAPP_DEFAULT_ENGINE: NOWEB
+      WAHA_API_KEY: ${SANDBOX_WAHA_API_KEY_HASH:?once setup.mjs}
+      WAHA_DASHBOARD_ENABLED: "false"
+      WHATSAPP_SWAGGER_ENABLED: "false"
+      WAHA_LOG_LEVEL: warn
+      WAHA_EVENTS_DOWNLOAD_MEDIA: "false"
+      WAHA_API_DOWNLOAD_MEDIA: "false"
+      WAHA_SESSION_CONFIG_IGNORE_STATUS: "true"
+      WAHA_SESSION_CONFIG_IGNORE_GROUPS: "true"
+      WAHA_SESSION_CONFIG_IGNORE_CHANNELS: "true"
+      WAHA_SESSION_CONFIG_IGNORE_BROADCAST: "true"
+      WHATSAPP_HOOK_URL: http://host.docker.internal:3100/ingest/waha
+      WHATSAPP_HOOK_EVENTS: message.any
+      WHATSAPP_HOOK_HMAC_KEY: ${SANDBOX_HMAC_KEY:?once setup.mjs}
+      WHATSAPP_HOOK_RETRIES_POLICY: exponential
+      WHATSAPP_HOOK_RETRIES_DELAY_SECONDS: "2"
+      WHATSAPP_HOOK_RETRIES_ATTEMPTS: "10"
+    # Oturum anahtarı burada; şifreleme belgelenmemiş. Silmek: down -v.
+    volumes: [sessions:/app/.sessions]
+    logging:
+      driver: json-file
+      options: { max-size: "1m", max-file: "1" }
+volumes:
+  db:
+  sessions:

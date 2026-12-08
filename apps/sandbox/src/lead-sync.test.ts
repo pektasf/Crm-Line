@@ -1,0 +1,121 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { createLeadSync } from "./lead-sync.js";
+import { createZohoLeads, readZohoOptions, type Lead } from "./zoho.js";
+
+function setup(matches: Lead[], phone: string | null = "+10000000001", chats = 1) {
+  const zoho = {
+    searchByPhone: vi.fn(async () => matches),
+    createLead: vi.fn(async () => ({ id: "yeni", name: "Sahte" })),
+  };
+  const linkLead = vi.fn(async () => {});
+  const sync = createLeadSync({
+    store: {
+      unlinkedChats: async () =>
+        Array.from({ length: chats }, (_, i) => ({ id: `c${i}`, ref: `${i}`, name: null })),
+      linkLead,
+    },
+    zoho,
+    phoneOf: async (ref) => (phone && chats > 2 ? `${phone}${ref}` : phone),
+    logError: vi.fn(),
+  });
+  return { sync, zoho, linkLead };
+}
+
+describe("Lead eşleme", () => {
+  it("var olan Lead'e bağlar, yenisini açmaz", async () => {
+    const { sync, zoho, linkLead } = setup([{ id: "7", name: "Sahte" }]);
+    await sync.run();
+    expect(zoho.createLead).not.toHaveBeenCalled();
+    expect(linkLead).toHaveBeenCalledWith("c0", { id: "7", name: "Sahte" });
+  });
+
+  it("eşleşme yoksa iki biçimde arayıp Lead açar", async () => {
+    const { sync, zoho, linkLead } = setup([]);
+    await sync.run();
+    expect(zoho.searchByPhone.mock.calls).toEqual([["+10000000001"], ["10000000001"]]);
+    expect(zoho.createLead).toHaveBeenCalledWith({
+      lastName: "WhatsApp 0001",
+      phone: "+10000000001",
+    });
+    expect(linkLead).toHaveBeenCalledOnce();
+  });
+
+  it("birden çok eşleşmede veya numara yoksa bağlamaz", async () => {
+    for (const s of [
+      setup([
+        { id: "1", name: "a" },
+        { id: "2", name: "b" },
+      ]),
+      setup([], null),
+    ]) {
+      await s.sync.run();
+      expect(s.zoho.createLead).not.toHaveBeenCalled();
+      expect(s.linkLead).not.toHaveBeenCalled();
+      expect(s.sync.note("c0")).not.toBeNull();
+    }
+  });
+
+  it("aynı numaralı iki sohbette tek Lead açar", async () => {
+    const { sync, zoho, linkLead } = setup([], "+10000000001", 2);
+    await sync.run();
+    expect(zoho.createLead).toHaveBeenCalledOnce();
+    expect(linkLead).toHaveBeenCalledTimes(2);
+  });
+
+  it("sonucu belirsiz Lead açmayı tekrarlamaz", async () => {
+    let time = 0;
+    const createLead = vi.fn(async (): Promise<Lead> => {
+      throw new DOMException("zaman aşımı", "TimeoutError");
+    });
+    const sync = createLeadSync({
+      store: {
+        unlinkedChats: async () => [{ id: "c", ref: "1@lid", name: null }],
+        linkLead: async () => {},
+      },
+      zoho: { searchByPhone: async () => [], createLead },
+      phoneOf: async () => "+10000000001",
+      logError: () => {},
+      now: () => time,
+    });
+    await sync.run();
+    time = 3_600_000;
+    await sync.run();
+    expect(createLead).toHaveBeenCalledOnce();
+    expect(sync.note("c")).toContain("belirsiz");
+  });
+
+  it("saatlik sınırı aşmaz ve eşzamanlı çalışmaz", async () => {
+    const { sync, zoho } = setup([], "+10000000001", 12);
+    await Promise.all([sync.run(), sync.run()]);
+    expect(zoho.createLead).toHaveBeenCalledTimes(8);
+  });
+});
+
+describe("Zoho istemcisi", () => {
+  const env = {
+    ZOHO_ACCOUNTS_BASE: "https://accounts.zoho.eu",
+    ZOHO_API_BASE: "https://www.zohoapis.eu/crm/v8",
+    ZOHO_CLIENT_ID: "sahte",
+    ZOHO_CLIENT_SECRET: "sahte",
+    ZOHO_REFRESH_TOKEN: "sahte",
+  };
+
+  it("yabancı hosta sır göndermez", () => {
+    expect(() => readZohoOptions({ ...env, ZOHO_API_BASE: "https://kotu.example" })).toThrow();
+    expect(readZohoOptions({})).toBeNull();
+  });
+
+  it("boş aramayı ve kapsam hatasını ayırır", async () => {
+    let status = 204;
+    const zoho = createZohoLeads(readZohoOptions(env)!, async (url) => {
+      if (String(url).includes("/oauth/")) return Response.json({ access_token: "t" });
+      return status === 204
+        ? new Response(null, { status })
+        : Response.json({ code: "OAUTH_SCOPE_MISMATCH" }, { status });
+    });
+    expect(await zoho.searchByPhone("+10000000001")).toEqual([]);
+    status = 401;
+    await expect(zoho.searchByPhone("+10000000001")).rejects.toThrow("OAUTH_SCOPE_MISMATCH");
+  });
+});

@@ -1,0 +1,92 @@
+import { SESSION_NAME } from "./waha-event.js";
+
+/** Panelin gördüğü bağlantı durumu. `UNREACHABLE` ve `NONE` açıkça gösterilir. */
+export interface WahaClient {
+  status(): Promise<string>;
+  qr(): Promise<Buffer | null>;
+  connect(): Promise<void>;
+  logout(): Promise<void>;
+  /** Sohbet kimliğinden "+<numara>"; çözülemezse null. */
+  phoneOf(chatRef: string): Promise<string | null>;
+}
+
+/**
+ * Yalnızca oturum yönetimi çağrılır. Mesaj gönderen hiçbir uç nokta bilerek yoktur.
+ */
+export function createWahaClient(
+  baseUrl: string,
+  apiKey: string,
+  fetchFn: typeof fetch = fetch,
+): WahaClient {
+  const call = (method: string, path: string, body?: unknown) =>
+    fetchFn(`${baseUrl}${path}`, {
+      method,
+      headers: {
+        "X-Api-Key": apiKey,
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      signal: AbortSignal.timeout(10_000),
+    });
+  const ensureOk = (res: Response) => {
+    if (!res.ok) throw new Error(`waha_http_${res.status}`);
+  };
+  const session = `/api/sessions/${SESSION_NAME}`;
+
+  async function status(): Promise<string> {
+    try {
+      const res = await call("GET", session);
+      if (res.status === 404) return "NONE";
+      if (!res.ok) return `ERROR_${res.status}`;
+      const body = (await res.json()) as { status?: unknown };
+      return typeof body.status === "string" ? body.status : "ERROR";
+    } catch {
+      return "UNREACHABLE";
+    }
+  }
+
+  return {
+    status,
+    async qr() {
+      const res = await call("GET", `/api/${SESSION_NAME}/auth/qr`);
+      return res.ok ? Buffer.from(await res.arrayBuffer()) : null;
+    },
+    async phoneOf(chatRef) {
+      const toPhone = (ref: unknown) => {
+        const digits = typeof ref === "string" ? /^([0-9]{8,15})@c\.us$/.exec(ref)?.[1] : null;
+        return digits ? `+${digits}` : null;
+      };
+      if (!chatRef.endsWith("@lid")) return toPhone(chatRef);
+      // Gizli kimlik: belgeye göre depo ister; depo kapalıyken çoğunlukla null döner.
+      const res = await call("GET", `/api/${SESSION_NAME}/lids/${encodeURIComponent(chatRef)}`);
+      if (!res.ok) return null;
+      return toPhone(((await res.json()) as { pn?: unknown }).pn);
+    },
+    async connect() {
+      const current = await status();
+      if (current === "FAILED") return ensureOk(await call("POST", `${session}/restart`));
+      const config = {
+        ignore: { status: true, groups: true, channels: true, broadcast: true },
+        // Telefon bildirimleri kesilmesin. Depo, @lid → numara çevirisi için açık (ürün sahibi,
+        // 2026-12-08, seçenek A). Geçmiş WAHA diskinde kalır, panele düşmez; tam geçmiş kapalı.
+        noweb: { markOnline: false, store: { enabled: true, fullSync: false } },
+      };
+      if (current === "NONE") {
+        ensureOk(await call("POST", "/api/sessions", { name: SESSION_NAME, config }));
+      } else if (current === "STOPPED") {
+        // Depo ayarı yalnızca QR okutulmadan önce değiştirilir.
+        ensureOk(await call("PUT", session, { name: SESSION_NAME, config }));
+      }
+      // Oluşturmak oturumu başlatmıyor (2026.11.1 ile denendi); start tekrarlanabilir.
+      ensureOk(await call("POST", `${session}/start`));
+    },
+    async logout() {
+      // Çıkış başarısız olsa da oturum durdurulur: hat mesaj almayı sürdürmesin.
+      try {
+        ensureOk(await call("POST", `${session}/logout`));
+      } finally {
+        ensureOk(await call("POST", `${session}/stop`));
+      }
+    },
+  };
+}

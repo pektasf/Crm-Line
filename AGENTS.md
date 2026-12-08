@@ -5,7 +5,7 @@ Bu dosya tüm ajanların ve geliştiricilerin tek kural kaynağıdır. `CLAUDE.m
 ## Mevcut durum
 - **Faz: 2** (G0 geçildi; **G1 KOŞULLU geçildi, 2026-12-05, ürün sahibi onayı**). Hedef ve kapı: `docs/yol-haritasi.md`.
 - **Faz 2 koduna, G1 koşulları kapanana kadar başlanmaz** (kural 5): K1 migration'ların gerçek ortama insan eliyle uygulanması (T-05), K2 Zoho alan metadata doğrulaması (T-02), K3 güvenlik sertleştirmeleri (T-19). **K1 ertelendi (karar-kaydi K29, 2026-12-06, ürün sahibi):** Faz 2 geliştirmesi yerel DB ve sahte veriyle başlayabilir; K1 kapanmadan canlı/pilot DB'ye, gerçek veriye ve dağıtıma çıkılmaz (çıkış kapısı). QR kodu bu karardan etkilenmez: T-23 + ADR + hukuk teyidi şart. Ayrıntı: `docs/takip.md` "G1 kararı". Tasarım, ADR ve araştırma paralel sürer.
-- **Ürün yönü (K12, 2026-12-06):** birincil kanal QR/bağlı cihaz, Cloud API ikincil. QR kodu, T-23 doğrulamaları + ADR + hukuk teyidi olmadan yazılmaz.
+- **Ürün yönü (K12, 2026-12-06):** birincil kanal QR/bağlı cihaz, Cloud API ikincil. QR kodu, T-23 doğrulamaları + ADR + hukuk teyidi olmadan yazılmaz. **Tek istisna (K30, 2026-12-08):** `apps/sandbox`, yalnızca deneme WhatsApp ve deneme Zoho hesabı, yerel, izleme + Lead eşleme/açma (ADR-011, K31); gönderim, gerçek veri, dağıtım veya başka kapsam yeni ürün sahibi kararı ister.
 - Kaynak belgeler: `docs/rapor/` (rapor v2.1), `docs/karar-kaydi.md`, `docs/yol-haritasi.md`, `docs/adr/`.
 
 ## Sert kurallar

@@ -1,0 +1,102 @@
+// Sandbox'ı kurar: sır üretir (yazdırmaz), kapları başlatır, BOŞ sandbox DB'sine
+// 0001-0004 uygular. Yalnızca bu compose projesinin yerel, atılabilir veritabanına dokunur.
+import { execFileSync } from "node:child_process";
+import { createHash, randomBytes } from "node:crypto";
+import { appendFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const envFile = `${root}.env.local`;
+const migrations = fileURLToPath(
+  new URL("../../../packages/database/migrations/", import.meta.url),
+);
+
+if (!existsSync(envFile)) {
+  const wahaKey = randomBytes(32).toString("hex");
+  const env = {
+    SANDBOX_DB_PASSWORD: randomBytes(24).toString("hex"),
+    SANDBOX_APP_DB_PASSWORD: randomBytes(24).toString("hex"),
+    SANDBOX_WAHA_API_KEY: wahaKey,
+    SANDBOX_WAHA_API_KEY_HASH: `sha512:${createHash("sha512").update(wahaKey).digest("hex")}`,
+    SANDBOX_HMAC_KEY: randomBytes(32).toString("hex"),
+    SANDBOX_CONTENT_KEY: randomBytes(32).toString("base64"),
+  };
+  const lines = Object.entries(env).map(([k, v]) => `${k}=${v}`);
+  writeFileSync(envFile, `${lines.join("\n")}\n`, { mode: 0o600, flag: "wx" });
+}
+process.loadEnvFile(envFile);
+if (!process.env.SANDBOX_PANEL_PASSWORD) {
+  appendFileSync(
+    envFile,
+    `SANDBOX_PANEL_PASSWORD=${randomBytes(12).toString("hex")}
+`,
+  );
+}
+
+const compose = ["compose", "--env-file", envFile, "-f", `${root}docker-compose.yml`];
+const docker = (args, input) =>
+  execFileSync("docker", [...compose, ...args], {
+    input,
+    stdio: ["pipe", "pipe", "inherit"],
+    encoding: "utf8",
+  });
+const psql = (sqlText) =>
+  docker(
+    [
+      "exec",
+      "-T",
+      "db",
+      "psql",
+      "-U",
+      "izgi",
+      "-d",
+      "izgi_sandbox",
+      "-v",
+      "ON_ERROR_STOP=1",
+      "-qtA",
+    ],
+    sqlText,
+  ).trim();
+
+docker(["up", "-d"]);
+// İlk açılışta Postgres geçici bir sunucu da başlatır; TCP yanıtı gerçek sunucuyu gösterir.
+for (let i = 0; ; i++) {
+  try {
+    docker([
+      "exec",
+      "-T",
+      "db",
+      "pg_isready",
+      "-h",
+      "127.0.0.1",
+      "-U",
+      "izgi",
+      "-d",
+      "izgi_sandbox",
+    ]);
+    break;
+  } catch (error) {
+    if (i >= 60) throw error;
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+}
+
+if (psql("SELECT to_regclass('public.organizations') IS NULL") === "t") {
+  // Parola komut satırına değil, stdin'e gider; değer onaltılıktır.
+  psql(`DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'izgi_app') THEN CREATE ROLE izgi_app; END IF;
+  END $$;
+  ALTER ROLE izgi_app LOGIN PASSWORD '${process.env.SANDBOX_APP_DB_PASSWORD}';`);
+  for (const file of readdirSync(migrations)
+    .filter((f) => /^000[1-4]_.*\.sql$/.test(f))
+    .sort()) {
+    psql(readFileSync(`${migrations}${file}`, "utf8"));
+    process.stdout.write(`uygulandı: ${file}\n`);
+  }
+  // Sahte kuruluş ve hat. Numara uydurmadır; gerçek hat numarası yazılmaz.
+  psql(`INSERT INTO organizations (id, name) VALUES ('00000000-0000-4000-8000-000000000001', 'Sandbox');
+    INSERT INTO channels (id, organization_id, type, phone_e164, display_name, status)
+    VALUES ('00000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000001',
+            'qr_session', '+10000000000', 'Test hattı', 'sandbox');`);
+}
+process.stdout.write("Sandbox hazır.\n");

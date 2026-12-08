@@ -1,0 +1,33 @@
+# QR izleme sandbox'ı (K30, ADR-011)
+
+**Yalnızca boş test hattı.** Hasta veya şahsi yazışma olan numara bağlanmaz. Gönderim yoktur.
+Numara ve ad şifresiz saklanır: panel ekran görüntüsü veya DB dökümü paylaşmayın, test bitince `down -v`.
+
+## Çalıştırma (depo kökünden, Docker Desktop açık)
+
+    pnpm install
+    node apps/sandbox/scripts/setup.mjs
+    pnpm --filter @izgi/sandbox build
+    pnpm --filter @izgi/sandbox start
+
+Parola: `apps/sandbox/.env.local` içindeki `SANDBOX_PANEL_PASSWORD` (kullanıcı adı boş kalabilir).
+
+Panel: http://127.0.0.1:3100 → "Hat bağla" → test telefonunda WhatsApp → Bağlı cihazlar → QR'ı okut.
+QR süresi dolarsa durum "başarısız" olur; "Hat bağla"ya yeniden basın.
+
+`pnpm` yoksa: `npx pnpm@12.25.1 ...`
+
+## Zoho (yalnız deneme hesabı, K31)
+Kök `.env` içindeki `ZOHO_ACCOUNTS_BASE`, `ZOHO_API_BASE`, `ZOHO_CLIENT_ID`, `ZOHO_CLIENT_SECRET`, `ZOHO_REFRESH_TOKEN` kullanılır; `.env.local` aynı adı taşırsa o geçerlidir. Anahtar yoksa Zoho kapalıdır.
+
+Yeni anahtar: Zoho API Console → Self Client → Generate Code, kapsam
+`ZohoCRM.modules.leads.READ,ZohoCRM.modules.leads.CREATE,ZohoCRM.modules.leads.UPDATE,ZohoSearch.securesearch.READ,ZohoCRM.settings.fields.READ`,
+ardından `node apps/sandbox/scripts/zoho-token.mjs` (kodu terminale yapıştırın).
+
+## Kapatma
+- Bağlantıyı kes: paneldeki düğme; ayrıca telefonda Bağlı cihazlar listesinden kaldırın.
+- Durdur: `docker compose --env-file apps/sandbox/.env.local -f apps/sandbox/docker-compose.yml stop`
+- Her şeyi sil (mesajlar ve oturum anahtarı): aynı komutta `stop` yerine `down -v`; sonra `apps/sandbox/.env.local` dosyasını silin.
+
+## Test
+`pnpm test`. Veritabanı testleri yalnızca `IZGI_SANDBOX_TEST_DATABASE_URL` (yerel `izgi_sandbox_test`, 0001–0004 uygulanmış) verilirse koşar.
