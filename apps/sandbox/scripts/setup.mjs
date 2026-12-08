@@ -99,4 +99,9 @@ if (psql("SELECT to_regclass('public.organizations') IS NULL") === "t") {
     VALUES ('00000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000001',
             'qr_session', '+10000000000', 'Test hattı', 'sandbox');`);
 }
+// 0005 (ADR-013, ürün sahibi onayı 2026-12-08): var olan veriye dokunmadan bir kez uygulanır.
+if (psql("SELECT to_regclass('public.user_credentials') IS NULL") === "t") {
+  psql(readFileSync(`${migrations}0005_sandbox_auth_lines.sql`, "utf8"));
+  process.stdout.write("uygulandı: 0005_sandbox_auth_lines.sql\n");
+}
 process.stdout.write("Sandbox hazır.\n");

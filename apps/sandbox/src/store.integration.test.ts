@@ -4,6 +4,8 @@ import { Kysely, PostgresDialect, sql } from "kysely";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { createAuthStore } from "./auth-store.js";
+import { createAuth } from "./auth.js";
 import { CHANNEL_ID, createStore, ORG_ID } from "./store.js";
 import type { ChatMessage } from "./waha-event.js";
 
@@ -165,6 +167,34 @@ describe.skipIf(!url)("sandbox store (gerçek PostgreSQL)", () => {
     const rows = await sql<{ open: boolean }>`SELECT valid_to IS NULL AS open FROM chat_owners
       WHERE chat_id = ${chat.id} ORDER BY valid_from`.execute(db);
     expect(rows.rows.map((r) => r.open)).toEqual([false, true]);
+  });
+
+  it("giriş, oturum, askı, zincirli işlem kaydı; Zoho sahibi e-postayla eşleşir", async () => {
+    const auth = createAuth(createAuthStore(db));
+    const email = `${Date.now()}@example.invalid`;
+    const password = "sahte-parola";
+    await auth.setup({ email, name: "Sahte Yönetici", password });
+    const me = (await auth.user((await auth.login(email, password))!))!;
+    expect(me).toMatchObject({ email, role: "admin" });
+
+    const other = { email: `d${email}`, name: "Sahte Danışman", password, role: "agent" as const };
+    expect(await auth.createUser(me, other)).toBe("created");
+    expect(await auth.createUser(me, other)).toBe("exists");
+    const token = (await auth.login(other.email, password))!;
+    const agent = (await auth.user(token))!;
+    expect(agent.role).toBe("agent");
+    expect(await auth.disableUser(me, me.id)).toBe(false);
+    expect(await auth.disableUser(me, agent.id)).toBe(true);
+    expect(await auth.user(token)).toBeNull();
+
+    const store = createStore(db, randomBytes(32));
+    const chat = (await store.listChats()).find((c) => c.ref === ref)!;
+    await store.setOwner(chat.id, { id: `z${ref}`, name: "Zoho Adı", email });
+    expect((await store.listChats()).find((c) => c.ref === ref)!.owner).toBe("Sahte Yönetici");
+
+    const log = await sql<{ prev: string | null; hash: string }>`
+      SELECT prev_hash AS prev, row_hash AS hash FROM audit_logs ORDER BY id`.execute(db);
+    log.rows.slice(1).forEach((row, i) => expect(row.prev).toBe(log.rows[i]!.hash));
   });
 
   it("izgi_app mesajı güncelleyemez ve silemez", async () => {

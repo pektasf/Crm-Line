@@ -325,13 +325,25 @@ export function createStore(db: Kysely<unknown>, contentKey: Buffer): SandboxSto
 
     async setOwner(chatId, owner) {
       await db.transaction().execute(async (tx) => {
-        const user = await sql<{ id: string }>`
-          INSERT INTO users (organization_id, email, full_name, zoho_user_id)
-          VALUES (${ORG_ID}, ${owner.email}, ${owner.name}, ${owner.id})
-          ON CONFLICT (zoho_user_id)
-          DO UPDATE SET email = EXCLUDED.email, full_name = EXCLUDED.full_name
-          RETURNING id`.execute(tx);
-        const userId = user.rows[0]!.id;
+        // Panel kullanıcısı aynı e-postayla varsa Zoho kimliği ona bağlanır.
+        const known = await sql<{ id: string; login: boolean }>`
+          SELECT u.id, EXISTS (SELECT 1 FROM user_credentials c WHERE c.user_id = u.id) AS login
+          FROM users u
+          WHERE u.zoho_user_id = ${owner.id} OR lower(u.email) = lower(${owner.email})
+          ORDER BY (u.zoho_user_id = ${owner.id}) DESC NULLS LAST LIMIT 1`.execute(tx);
+        let userId = known.rows[0]?.id;
+        if (!userId) {
+          const inserted = await sql<{ id: string }>`
+            INSERT INTO users (organization_id, email, full_name, zoho_user_id)
+            VALUES (${ORG_ID}, ${owner.email}, ${owner.name}, ${owner.id})
+            RETURNING id`.execute(tx);
+          userId = inserted.rows[0]!.id;
+        } else {
+          // Panel kullanıcısının adı korunur.
+          const name = known.rows[0]!.login ? sql`full_name` : sql`${owner.name}`;
+          await sql`UPDATE users SET zoho_user_id = ${owner.id}, full_name = ${name}
+            WHERE id = ${userId}`.execute(tx);
+        }
         // Aynı sohbet için eşzamanlı iki yazım olmasın.
         await sql`SELECT 1 FROM chats WHERE id = ${chatId} FOR UPDATE`.execute(tx);
         const current = await sql<{ userId: string | null }>`

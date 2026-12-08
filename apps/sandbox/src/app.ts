@@ -1,7 +1,10 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 
-import Fastify, { type FastifyInstance } from "fastify";
+import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 
+import { registerAuthRoutes, sessionToken } from "./auth-routes.js";
+import type { User } from "./auth-store.js";
+import type { Auth } from "./auth.js";
 import { isValidWahaSignature } from "./crypto.js";
 import { createIngest } from "./ingest.js";
 import { downloadName, mediaKind, type MediaStore } from "./media.js";
@@ -20,7 +23,9 @@ export interface SandboxDeps {
   /** Derlenmiş arayüz dosyaları (yol → içerik). */
   assets: Map<string, { type: string; body: Buffer | string }>;
   hmacKey: string;
+  /** Yalnızca ilk yöneticiyi kurarken sorulur. */
   panelPassword: string;
+  auth: Auth;
   port: number;
   store: SandboxStore;
   waha: WahaClient;
@@ -33,14 +38,22 @@ export interface SandboxDeps {
   logError: (context: string, code: string) => void;
 }
 
-/** HTTP Basic; kullanıcı adı önemsiz. Diğer kaplar host.docker.internal ile panele ulaşabilir. */
-function hasPassword(header: unknown, password: string): boolean {
-  if (typeof header !== "string" || !header.startsWith("Basic ")) return false;
-  const decoded = Buffer.from(header.slice(6), "base64").toString("utf8");
-  const given = decoded.slice(decoded.indexOf(":") + 1);
+function samePassword(given: string, password: string): boolean {
   const hash = (v: string) => createHash("sha256").update(v).digest();
   return timingSafeEqual(hash(given), hash(password));
 }
+
+/** Oturumsuz açık uçlar (arayüz dosyaları da açıktır). */
+const PUBLIC = new Set(["/api/me", "/api/login", "/api/setup"]);
+/** Yalnızca yönetici. */
+const ADMIN = new Set([
+  "/api/connect",
+  "/api/disconnect",
+  "/api/sending",
+  "/api/users",
+  "/api/users/disable",
+  "/qr.png",
+]);
 
 const errorCode = (e: unknown): string => {
   const code = (e as { code?: unknown } | null)?.code;
@@ -55,6 +68,9 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
 
   app.removeAllContentTypeParsers();
   app.addContentTypeParser("*", { parseAs: "buffer" }, (_req, body, done) => done(null, body));
+
+  const users = new WeakMap<FastifyRequest, User>();
+  const userOf = (request: FastifyRequest) => users.get(request)!;
 
   app.addHook("onRequest", async (request, reply) => {
     reply.headers({
@@ -72,9 +88,14 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
     if (request.method === "POST" && request.headers.origin !== `http://${host}`) {
       return reply.code(403).send();
     }
-    if (!hasPassword(request.headers.authorization, deps.panelPassword)) {
-      return reply.header("WWW-Authenticate", 'Basic realm="izgi-sandbox"').code(401).send();
-    }
+    // Yönlendiricinin eşlediği yol esas alınır; kodlanmış adres denetimi atlatamaz.
+    const path = request.routeOptions.url ?? "";
+    if (deps.assets.has(path) || PUBLIC.has(path)) return;
+    const user = await deps.auth.user(sessionToken(request));
+    if (!user) return reply.code(401).send({ code: "login_required" });
+    if (ADMIN.has(path) && user.role !== "admin")
+      return reply.code(403).send({ code: "forbidden" });
+    users.set(request, user);
   });
 
   app.setErrorHandler((error, _request, reply) => {
@@ -117,6 +138,13 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
     }
   };
   const idOf = (params: unknown) => uuid((params as { id?: unknown }).id);
+
+  registerAuthRoutes(app, {
+    auth: deps.auth,
+    setupPassword: (given) => samePassword(given, deps.panelPassword),
+    body: json,
+    userOf,
+  });
 
   for (const [path, asset] of deps.assets) {
     app.get(path, async (_request, reply) => reply.type(asset.type).send(asset.body));
@@ -212,6 +240,7 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
       : file
         ? await deps.sender.sendFile(id, file)
         : "bad_file";
+    if (result === "sent") await deps.auth.audit(userOf(request), "message.send_file", id!);
     return { result, message: SEND_RESULTS[result] };
   });
 
@@ -221,6 +250,7 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
     const result: SendResult = id
       ? await deps.sender.send(id, typeof text === "string" ? text : "")
       : "no_target";
+    if (result === "sent") await deps.auth.audit(userOf(request), "message.send", id!);
     return { result, message: SEND_RESULTS[result] };
   });
 

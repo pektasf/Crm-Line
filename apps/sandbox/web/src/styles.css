@@ -304,3 +304,38 @@ section {
   cursor: default;
   opacity: 0.5;
 }
+
+.shell {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+}
+
+.shell > .app {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+
+.userbar {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  align-items: center;
+  padding: 4px 12px;
+}
+
+.gate {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(440px, 100% - 32px);
+  margin: 32px auto;
+  overflow: auto;
+}
+
+.gate form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
