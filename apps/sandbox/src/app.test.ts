@@ -48,9 +48,11 @@ function setup(overrides: Partial<SandboxStore> = {}) {
     completeFieldJob: async () => {},
     failFieldJob: async () => {},
     replyTarget: async () => null,
+    chatRef: async () => "111@lid",
     ...overrides,
   };
   const waha: WahaClient = {
+    avatar: async () => null,
     status: async () => "SCAN_QR_CODE",
     qr: async () => Buffer.from("png"),
     connect: vi.fn(async () => {}),
@@ -59,6 +61,7 @@ function setup(overrides: Partial<SandboxStore> = {}) {
     sendText: vi.fn(async () => {}),
   };
   const app = buildApp({
+    assets: new Map([["/", { type: "text/html", body: "<div id=root></div>" }]]),
     hmacKey: HMAC_KEY,
     panelPassword: "sahte-parola",
     port: PORT,
@@ -167,54 +170,57 @@ describe("panel", () => {
     const { app, waha } = setup();
     const bad = await app.inject({
       method: "POST",
-      url: "/disconnect",
+      url: "/api/disconnect",
       headers: { host: HOST, origin: "http://kotu.example", authorization: AUTH },
     });
     expect(bad.statusCode).toBe(403);
     expect(waha.logout).not.toHaveBeenCalled();
     const good = await app.inject({
       method: "POST",
-      url: "/connect",
+      url: "/api/connect",
       headers: { host: HOST, origin: `http://${HOST}`, authorization: AUTH },
     });
-    expect(good.statusCode).toBe(303);
+    expect(good.statusCode).toBe(200);
     expect(waha.connect).toHaveBeenCalled();
   });
 
-  it("durumu gösterir ve mesaj metnini kaçışlar", async () => {
+  it("durumu ve mesajı JSON olarak verir; okundu yalnız istenince işaretlenir", async () => {
+    const markRead = vi.fn(async () => {});
     const { app } = setup({
+      markRead,
       listMessages: async () => [
         { direction: "in", type: "text", text: "<script>x()</script>", sentAt: new Date(0) },
       ],
     });
-    const res = await app.inject({
-      url: "/?chat=00000000-0000-4000-8000-000000000009",
-      headers: { host: HOST, authorization: AUTH },
-    });
-    expect(res.body).toContain("QR kodu bekleniyor");
-    expect(res.body).toContain("&lt;script&gt;");
-    expect(res.body).not.toContain("<script>x");
+    const url = "/api/state?chat=00000000-0000-4000-8000-000000000009";
+    const res = await app.inject({ url, headers: { host: HOST, authorization: AUTH } });
+    expect(res.json()).toMatchObject({ status: "SCAN_QR_CODE", sending: false });
+    expect(res.headers["content-type"]).toContain("application/json");
+    expect(res.headers["content-security-policy"]).not.toContain("unsafe");
     expect(res.headers["cache-control"]).toBe("no-store");
+    expect(markRead).not.toHaveBeenCalled();
+    await app.inject({ url: `${url}&read=1`, headers: { host: HOST, authorization: AUTH } });
+    expect(markRead).toHaveBeenCalledOnce();
   });
 });
 
 describe("yanıt", () => {
-  const post = (app: ReturnType<typeof setup>["app"], url: string, body: string, origin = HOST) =>
+  const post = (app: ReturnType<typeof setup>["app"], url: string, body: object, origin = HOST) =>
     app.inject({
       method: "POST",
       url,
       headers: { host: HOST, origin: `http://${origin}`, authorization: AUTH },
-      payload: body,
+      payload: JSON.stringify(body),
     });
-  const chat = "00000000-0000-4000-8000-000000000009";
+  const reply = { chat: "00000000-0000-4000-8000-000000000009", text: "sahte yanit" };
 
   it("yalnızca gönderim açıkken ve kendi panelinden gönderir", async () => {
     const { app, waha } = setup();
-    const reply = `chat=${chat}&text=sahte+yanit`;
-    expect((await post(app, "/reply", reply)).headers.location).toContain("r=off");
-    expect((await post(app, "/sending", "enabled=1", "kotu.example")).statusCode).toBe(403);
-    await post(app, "/sending", "enabled=1");
-    expect((await post(app, "/reply", reply)).headers.location).toContain("r=sent");
+    expect((await post(app, "/api/reply", reply)).json()).toMatchObject({ result: "off" });
+    const foreign = await post(app, "/api/sending", { enabled: true }, "kotu.example");
+    expect(foreign.statusCode).toBe(403);
+    await post(app, "/api/sending", { enabled: true });
+    expect((await post(app, "/api/reply", reply)).json()).toMatchObject({ result: "sent" });
     expect(waha.sendText).toHaveBeenCalledExactlyOnceWith("111@lid", "sahte yanit");
   });
 });

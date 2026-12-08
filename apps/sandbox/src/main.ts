@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { Kysely, PostgresDialect } from "kysely";
 import pg from "pg";
 
@@ -53,7 +55,17 @@ const leads = zoho
 
 const zohoTld = zohoOptions && new URL(zohoOptions.apiBase).hostname.split("zohoapis.")[1];
 
+const asset = (file: string, type: string) => ({
+  type: `${type}; charset=utf-8`,
+  body: readFileSync(new URL(`./web/${file}`, import.meta.url)),
+});
+
 const app = buildApp({
+  assets: new Map([
+    ["/", asset("index.html", "text/html")],
+    ["/app.js", asset("app.js", "text/javascript")],
+    ["/app.css", asset("app.css", "text/css")],
+  ]),
   hmacKey: required("SANDBOX_HMAC_KEY"),
   port,
   panelPassword: required("SANDBOX_PANEL_PASSWORD"),

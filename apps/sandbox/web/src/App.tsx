@@ -1,0 +1,317 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import type { ChatView, StateView } from "../../src/api-types.js";
+
+const STATUS: Record<string, string> = {
+  WORKING: "Bağlı",
+  SCAN_QR_CODE: "QR bekleniyor",
+  STARTING: "Başlatılıyor…",
+  STOPPED: "Durduruldu",
+  FAILED: "Bağlantı başarısız",
+  NONE: "Hat bağlı değil",
+  UNREACHABLE: "WAHA'ya ulaşılamıyor",
+};
+
+const FILTERS = [
+  ["all", "Tümü"],
+  ["unread", "Okunmamış"],
+  ["waiting", "Yanıt bekliyor"],
+] as const;
+type Filter = (typeof FILTERS)[number][0];
+
+const format = (iso: string, options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat("tr-TR", { ...options, timeZone: "Europe/Istanbul" }).format(
+    new Date(iso),
+  );
+const clock = (iso: string) => format(iso, { hour: "2-digit", minute: "2-digit" });
+const day = (iso: string) => format(iso, { day: "numeric", month: "long" });
+const listTime = (iso: string) =>
+  day(iso) === day(new Date().toISOString()) ? clock(iso) : day(iso);
+const title = (c: ChatView) => c.name ?? c.ref.split("@")[0]!;
+
+async function post(path: string, body: object = {}) {
+  const res = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(String(res.status));
+  return (await res.json()) as { result?: string; message?: string };
+}
+
+function Avatar({ chat, large }: { chat: ChatView; large?: boolean }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <span className={large ? "avatar large" : "avatar"}>
+      {failed ? (
+        title(chat).slice(0, 1).toLocaleUpperCase("tr")
+      ) : (
+        <img src={`/api/chats/${chat.id}/avatar`} alt="" onError={() => setFailed(true)} />
+      )}
+    </span>
+  );
+}
+
+function Details({ chat }: { chat: ChatView }) {
+  const [phone, setPhone] = useState<string | null>(null);
+  useEffect(() => {
+    void fetch(`/api/chats/${chat.id}/info`)
+      .then((r) => (r.ok ? (r.json() as Promise<{ phone: string | null }>) : null))
+      .then((info) => setPhone(info?.phone ?? null))
+      .catch(() => setPhone(null));
+  }, [chat.id]);
+
+  return (
+    <aside className="details">
+      <Avatar chat={chat} large />
+      <h2>{title(chat)}</h2>
+      <dl>
+        <dt>Telefon</dt>
+        <dd>{phone ?? "çözülemedi"}</dd>
+        <dt>Zoho Lead</dt>
+        <dd>
+          {chat.lead ?? "bağlı değil"}
+          {chat.leadUrl && (
+            <a href={chat.leadUrl} target="_blank" rel="noreferrer">
+              Zoho'da aç
+            </a>
+          )}
+        </dd>
+        {chat.zohoError && <dd className="bad">{chat.zohoError}</dd>}
+        <dt>Son mesaj</dt>
+        <dd>
+          {day(chat.lastAt)} {clock(chat.lastAt)} ·{" "}
+          {chat.lastDirection === "in" ? "gelen" : "giden"}
+        </dd>
+        <dt>Mesaj sayısı</dt>
+        <dd>{chat.count}</dd>
+      </dl>
+    </aside>
+  );
+}
+
+export function App() {
+  const [state, setState] = useState<StateView | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [offline, setOffline] = useState(false);
+  const thread = useRef<HTMLDivElement>(null);
+  const latest = useRef(0);
+
+  const load = useCallback(async () => {
+    const request = ++latest.current;
+    // Arka plandaki sekme sohbeti okunmuş saymaz.
+    const params = new URLSearchParams(
+      selected ? { chat: selected, read: document.hidden ? "0" : "1" } : {},
+    );
+    try {
+      const res = await fetch(`/api/state?${params}`);
+      if (!res.ok) throw new Error(String(res.status));
+      const next = (await res.json()) as StateView;
+      // Eski bir yanıt, seçili sohbetin mesajlarının üzerine yazmasın.
+      if (request !== latest.current) return;
+      setState(next);
+      setOffline(false);
+    } catch {
+      setOffline(true);
+    }
+  }, [selected]);
+
+  useEffect(() => {
+    void load();
+    const timer = setInterval(() => void load(), 3000);
+    return () => clearInterval(timer);
+  }, [load]);
+
+  const count = state?.messages.length ?? 0;
+  useEffect(() => {
+    if (thread.current) thread.current.scrollTop = thread.current.scrollHeight;
+  }, [selected, count]);
+
+  const select = (id: string) => {
+    setSelected(id);
+    setNotice(null);
+    setState((s) => s && { ...s, messages: [] });
+  };
+
+  const act = async (path: string, body?: object) => {
+    try {
+      await post(path, body);
+    } catch {
+      setNotice("İşlem yapılamadı.");
+    }
+    await load();
+  };
+
+  const chats = state?.chats ?? [];
+  const current = chats.find((c) => c.id === selected) ?? null;
+  const needle = query.toLocaleLowerCase("tr");
+  const visible = chats.filter(
+    (c) =>
+      (filter !== "unread" || c.unread > 0) &&
+      (filter !== "waiting" || c.lastDirection === "in") &&
+      [c.name, c.ref, c.lead].some((v) => v?.toLocaleLowerCase("tr").includes(needle)),
+  );
+  const draft = selected ? (drafts[selected] ?? "") : "";
+  const connected = ["WORKING", "STARTING", "SCAN_QR_CODE"].includes(state?.status ?? "");
+
+  const send = async () => {
+    if (!current || !draft.trim() || busy) return;
+    const chat = current.id;
+    setBusy(true);
+    try {
+      const { result, message } = await post("/api/reply", { chat, text: draft });
+      if (result === "sent") setDrafts((d) => ({ ...d, [chat]: "" }));
+      setNotice(result === "sent" ? null : (message ?? "Gönderilemedi."));
+    } catch {
+      setNotice("Sonuç bilinmiyor; tekrar göndermeden önce telefondan kontrol edin.");
+    } finally {
+      setBusy(false);
+      await load();
+    }
+  };
+
+  return (
+    <div className="app">
+      <header>
+        <b className="brand">izgi</b>
+        <span className={state?.status === "WORKING" && !offline ? "pill ok" : "pill bad"}>
+          {offline ? "Panele ulaşılamıyor" : (STATUS[state?.status ?? ""] ?? state?.status ?? "…")}
+        </span>
+        <button onClick={() => void act(connected ? "/api/disconnect" : "/api/connect")}>
+          {connected ? "Bağlantıyı kes" : "Hat bağla"}
+        </button>
+        <button
+          className={state?.sending ? "on" : ""}
+          onClick={() => void act("/api/sending", { enabled: !state?.sending })}
+        >
+          Gönderim: {state?.sending ? "açık" : "kapalı"}
+        </button>
+        {state?.zohoNote && <span className="pill bad">{state.zohoNote}</span>}
+        <span className="muted">Deneme sandbox'ı: gerçek hasta verisi bağlanmaz.</span>
+      </header>
+
+      {state?.status === "SCAN_QR_CODE" && (
+        <div className="qr">
+          <p>Test telefonunda WhatsApp → Bağlı cihazlar → Cihaz bağla</p>
+          <img src={`/qr.png?t=${latest.current}`} alt="QR" width={264} height={264} />
+        </div>
+      )}
+
+      <main>
+        <nav>
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Ad, numara veya Lead ara"
+          />
+          <div className="filters">
+            {FILTERS.map(([key, label]) => (
+              <button
+                key={key}
+                className={filter === key ? "on" : ""}
+                onClick={() => setFilter(key)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <ul>
+            {visible.map((c) => (
+              <li key={c.id}>
+                <button
+                  className={c.id === selected ? "chat sel" : "chat"}
+                  onClick={() => select(c.id)}
+                >
+                  <Avatar chat={c} />
+                  <span className="chat-body">
+                    <span className="row">
+                      <b>{title(c)}</b>
+                      <small>{listTime(c.lastAt)}</small>
+                    </span>
+                    <span className="row">
+                      <span className="preview">
+                        {c.lastDirection === "out" ? "Siz: " : ""}
+                        {c.preview ?? "[medya]"}
+                      </span>
+                      {c.unread > 0 && <span className="badge">{c.unread}</span>}
+                    </span>
+                    {c.zohoError ? (
+                      <small className="bad">{c.zohoError}</small>
+                    ) : (
+                      <small className={c.lead ? "ok" : ""}>
+                        {c.lead ? `Lead: ${c.lead}` : "Zoho bağı yok"}
+                      </small>
+                    )}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {visible.length === 0 && <p className="muted pad">Sohbet yok.</p>}
+        </nav>
+
+        <section>
+          {current ? (
+            <>
+              <div className="title">
+                <Avatar key={current.id} chat={current} />
+                <b>{title(current)}</b>
+              </div>
+              <div className="thread" ref={thread}>
+                {state?.messages.map((m, i) => (
+                  <div key={i} className="item">
+                    {day(m.sentAt) !== day(state.messages[i - 1]?.sentAt ?? "1970-01-01") && (
+                      <div className="day">{day(m.sentAt)}</div>
+                    )}
+                    <div className={m.direction === "out" ? "msg out" : "msg"}>
+                      {m.type === "media" && <em>[medya henüz indirilmiyor] </em>}
+                      {m.text}
+                      <small>{clock(m.sentAt)}</small>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              {notice && <p className="notice">{notice}</p>}
+              <div className="compose">
+                <textarea
+                  rows={2}
+                  maxLength={2000}
+                  value={draft}
+                  disabled={!state?.sending}
+                  placeholder={
+                    state?.sending
+                      ? "Yanıt yazın (Enter: gönder, Shift+Enter: satır)"
+                      : "Yanıt için üstten gönderimi açın"
+                  }
+                  onChange={(e) => setDrafts((d) => ({ ...d, [current.id]: e.target.value }))}
+                  onKeyDown={(e) => {
+                    if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+                    e.preventDefault();
+                    // Basılı tutulan tuş ikinci gönderim üretmesin.
+                    if (!e.repeat) void send();
+                  }}
+                />
+                <button
+                  disabled={!state?.sending || busy || !draft.trim()}
+                  onClick={() => void send()}
+                >
+                  Gönder
+                </button>
+              </div>
+            </>
+          ) : (
+            <p className="muted pad">Soldan bir sohbet seçin.</p>
+          )}
+        </section>
+
+        {current && <Details key={current.id} chat={current} />}
+      </main>
+    </div>
+  );
+}

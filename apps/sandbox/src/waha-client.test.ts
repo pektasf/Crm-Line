@@ -30,6 +30,25 @@ describe("WAHA istemcisi", () => {
     expect(calls).toEqual(["/api/sessions/default/logout", "/api/sessions/default/stop"]);
   });
 
+  it("profil fotoğrafını yalnızca WhatsApp sunucusundan alır", async () => {
+    for (const [url, expected] of [
+      ["https://pps.whatsapp.net/x.jpg", 2],
+      ["https://kotu.example/x.jpg", 1],
+      ["http://pps.whatsapp.net/x.jpg", 1],
+    ] as const) {
+      let calls = 0;
+      const waha = createWahaClient("http://waha.invalid", "sahte", async () => {
+        calls++;
+        return calls === 1
+          ? Response.json({ profilePictureURL: url })
+          : new Response("x", { headers: { "content-type": "image/jpeg" } });
+      });
+      await waha.avatar("1@lid");
+      await waha.avatar("1@lid");
+      expect(calls).toBe(expected);
+    }
+  });
+
   it("başarısız oturumu yeniden başlatır", async () => {
     const { calls, waha } = client(200, { status: "FAILED" });
     await waha.connect();

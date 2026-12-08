@@ -1,0 +1,30 @@
+/** Sunucu ile arayüz arasındaki JSON sözleşmesi. Tarihler ISO metnidir. */
+export interface ChatView {
+  id: string;
+  ref: string;
+  name: string | null;
+  lastAt: string;
+  count: number;
+  unread: number;
+  preview: string | null;
+  lastDirection: "in" | "out";
+  lead: string | null;
+  leadUrl: string | null;
+  /** Zoho bekleme veya yazma hatası açıklaması. */
+  zohoError: string | null;
+}
+
+export interface MessageView {
+  direction: "in" | "out";
+  type: string;
+  text: string | null;
+  sentAt: string;
+}
+
+export interface StateView {
+  status: string;
+  sending: boolean;
+  zohoNote: string | null;
+  chats: ChatView[];
+  messages: MessageView[];
+}

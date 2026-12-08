@@ -1,7 +1,14 @@
 import { SESSION_NAME } from "./waha-event.js";
 
 /** Panelin gördüğü bağlantı durumu. `UNREACHABLE` ve `NONE` açıkça gösterilir. */
+export interface Picture {
+  type: string;
+  data: Buffer;
+}
+
 export interface WahaClient {
+  /** Profil fotoğrafı; yoksa veya alınamazsa null. */
+  avatar(chatRef: string): Promise<Picture | null>;
   status(): Promise<string>;
   qr(): Promise<Buffer | null>;
   connect(): Promise<void>;
@@ -47,7 +54,33 @@ export function createWahaClient(
     }
   }
 
+  // WAHA 24 saat önbellekler; sık yenileme sınır hatası verir (docs/how-to/contacts).
+  const pictures = new Map<string, { at: number; picture: Picture | null }>();
+
+  async function fetchPicture(chatRef: string): Promise<Picture | null> {
+    const query = new URLSearchParams({ contactId: chatRef, session: SESSION_NAME });
+    const res = await call("GET", `/api/contacts/profile-picture?${query}`);
+    if (!res.ok) return null;
+    const { profilePictureURL } = (await res.json()) as { profilePictureURL?: unknown };
+    if (typeof profilePictureURL !== "string") return null;
+    const url = new URL(profilePictureURL);
+    // Yalnızca WhatsApp medya sunucusu: başka adrese (iç ağ dahil) istek atılmaz.
+    if (url.protocol !== "https:" || !url.hostname.endsWith(".whatsapp.net")) return null;
+    const image = await fetchFn(url, { redirect: "error", signal: AbortSignal.timeout(10_000) });
+    const type = image.headers.get("content-type") ?? "";
+    if (!image.ok || !/^image\/(jpeg|png|webp)$/.test(type)) return null;
+    const data = Buffer.from(await image.arrayBuffer());
+    return data.length <= 1_000_000 ? { type, data } : null;
+  }
+
   return {
+    async avatar(chatRef) {
+      const cached = pictures.get(chatRef);
+      if (cached && Date.now() - cached.at < 3_600_000) return cached.picture;
+      const picture = await fetchPicture(chatRef).catch(() => null);
+      pictures.set(chatRef, { at: Date.now(), picture });
+      return picture;
+    },
     status,
     async qr() {
       const res = await call("GET", `/api/${SESSION_NAME}/auth/qr`);

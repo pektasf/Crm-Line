@@ -43,6 +43,7 @@ export interface SandboxStore extends FieldJobStore {
   markRead(chatId: string): Promise<void>;
   /** Yanıt verilebilecek kimlik: yalnızca size yazmış sohbet, yoksa null. */
   replyTarget(chatId: string): Promise<string | null>;
+  chatRef(chatId: string): Promise<string | null>;
 }
 
 /** Sohbet için bekleyen iş yoksa açar. Çalışan iş varken açılır: sonradan gelen mesaj kaçmaz. */
@@ -169,6 +170,13 @@ export function createStore(db: Kysely<unknown>, contentKey: Buffer): SandboxSto
     async markRead(chatId) {
       await sql`UPDATE chats SET unread_count = 0
         WHERE id = ${chatId} AND channel_id = ${CHANNEL_ID} AND unread_count > 0`.execute(db);
+    },
+
+    async chatRef(chatId) {
+      const { rows } = await sql<{ ref: string }>`
+        SELECT k.wa_id AS ref FROM chats c JOIN contacts k ON k.id = c.contact_id
+        WHERE c.id = ${chatId} AND c.channel_id = ${CHANNEL_ID}`.execute(db);
+      return rows[0]?.ref ?? null;
     },
 
     async replyTarget(chatId) {
