@@ -218,9 +218,10 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
       sending: deps.sender.enabled(),
       zohoNote: deps.zohoNote(null),
       backfillNote: deps.backfillNote?.() ?? null,
-      chats: chats.map(({ leadId, syncError, lastAt, ...c }) => ({
+      chats: chats.map(({ leadId, syncError, lastAt, waitingSince, ...c }) => ({
         ...c,
         lastAt: lastAt.toISOString(),
+        waitingSince: waitingSince?.toISOString() ?? null,
         leadUrl: leadId ? deps.leadUrl(leadId) : null,
         zohoError: deps.zohoNote(c.id) ?? (syncError ? `Alan yazılamadı: ${syncError}` : null),
       })),

@@ -38,6 +38,8 @@ export interface ChatSummary {
   unread: number;
   preview: string | null;
   lastDirection: "in" | "out";
+  /** Son yanıttan sonraki ilk gelen mesaj; yanıt bekleyen yoksa null. */
+  waitingSince: Date | null;
   /** Zoho Lead sahibinden gelen sohbet sahibi. */
   owner: string | null;
   /** Zoho alan yazımı bekliyorsa son hata kodu. */
@@ -195,8 +197,12 @@ export function createStore(db: Kysely<unknown>, contentKey: Buffer): SandboxSto
     },
 
     async listChats(userId) {
-      const { rows } = await sql<ChatSummary & { content: string | null }>`
+      // En son hareketli 200 sohbet; yanıt bekleyenler eski olsa da düşmez.
+      const { rows } = await sql<ChatSummary & { content: string | null; recency: string }>`
+        SELECT * FROM (
         SELECT c.id, c.channel_id AS "lineId", k.wa_id AS ref, k.wa_name AS name,
+               wait.since AS "waitingSince",
+               row_number() OVER (ORDER BY last.sent_at DESC) AS recency,
                c.unread_count AS unread,
                last.sent_at AS "lastAt", last.direction AS "lastDirection", last.content,
                (SELECT count(*)::int FROM messages m WHERE m.chat_id = c.id) AS count,
@@ -213,14 +219,26 @@ export function createStore(db: Kysely<unknown>, contentKey: Buffer): SandboxSto
           SELECT sent_at, direction, content FROM messages m WHERE m.chat_id = c.id
           ORDER BY sent_at DESC, created_at DESC, id DESC LIMIT 1
         ) last ON true
+        LEFT JOIN LATERAL (
+          SELECT min(m.sent_at) AS since FROM messages m
+          LEFT JOIN LATERAL (
+            SELECT sent_at, created_at, id FROM messages
+            WHERE chat_id = c.id AND direction = 'out'
+            ORDER BY sent_at DESC, created_at DESC, id DESC LIMIT 1
+          ) reply ON true
+          WHERE m.chat_id = c.id AND m.direction = 'in' AND (reply.id IS NULL
+            OR (m.sent_at, m.created_at, m.id) > (reply.sent_at, reply.created_at, reply.id))
+        ) wait ON true
         LEFT JOIN chat_patient_links l ON l.chat_id = c.id AND l.valid_to IS NULL
         LEFT JOIN patients p ON p.id = l.patient_id
         WHERE c.organization_id = ${ORG_ID}
           AND (${userId ?? null}::uuid IS NULL OR EXISTS (SELECT 1 FROM channels h
             WHERE h.id = c.channel_id AND h.owner_user_id = ${userId ?? null}::uuid))
-        ORDER BY last.sent_at DESC
-        LIMIT 200`.execute(db);
-      return rows.map(({ content, ...chat }) => ({
+        ) listed WHERE recency <= 200 OR "waitingSince" IS NOT NULL
+        ORDER BY "lastAt" DESC`.execute(db);
+      // recency yalnız sorgunun sınırı içindir; dışarı verilmez.
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      return rows.map(({ content, recency, ...chat }) => ({
         ...chat,
         preview: open(content)?.slice(0, 80) ?? null,
       }));

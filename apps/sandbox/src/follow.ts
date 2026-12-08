@@ -1,0 +1,45 @@
+/** Takip ekranının hesapları. Arayüz de kullanır: yalnız tür içe aktarır. */
+import type { ChatView, LineView } from "./api-types.js";
+
+/** Görsel eşikler (dakika); SLA kuralı veya bildirim değildir. */
+const LATE = 15;
+const OVERDUE = 60;
+
+type Waiting = ChatView & { waitingSince: string };
+
+/** Yanıt bekleyen sohbetler, en uzun bekleyen önde. */
+export const waitingChats = (chats: ChatView[]): Waiting[] =>
+  chats
+    .filter((c): c is Waiting => c.waitingSince !== null)
+    .sort((a, b) => a.waitingSince.localeCompare(b.waitingSince));
+
+/** Hat başına bekleyen sayısı ve en eski bekleme; en geciken hat önde. */
+export function lineSummaries(lines: LineView[], chats: ChatView[]) {
+  const waiting = waitingChats(chats);
+  return lines
+    .map((line) => {
+      const own = waiting.filter((c) => c.lineId === line.id);
+      return { ...line, waiting: own.length, since: own[0]?.waitingSince ?? null };
+    })
+    .sort(
+      (a, b) =>
+        (a.since ? Date.parse(a.since) : Infinity) - (b.since ? Date.parse(b.since) : Infinity) ||
+        0,
+    );
+}
+
+export function waited(since: string, now = Date.now()) {
+  const minutes = Math.max(0, Math.floor((now - Date.parse(since)) / 60_000));
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  const text =
+    minutes < 1
+      ? "<1 dk"
+      : hours < 1
+        ? `${minutes} dk`
+        : hours < 48
+          ? `${hours} sa${rest ? ` ${rest} dk` : ""}`
+          : `${Math.floor(hours / 24)} gün`;
+  const level = minutes >= OVERDUE ? "overdue" : minutes >= LATE ? "late" : "fresh";
+  return { text, level } as const;
+}

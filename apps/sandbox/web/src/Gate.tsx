@@ -88,7 +88,7 @@ function Users({ me }: { me: User }) {
 export function Gate() {
   const [me, setMe] = useState<Me | null>(null);
   const [note, setNote] = useState("");
-  const [page, setPage] = useState<"chats" | "users" | "lines">("chats");
+  const [page, setPage] = useState<"chats" | "follow" | "users" | "lines">("chats");
   const load = useCallback(async () => {
     try {
       const res = await fetch("/api/me");
@@ -142,6 +142,7 @@ export function Gate() {
           (
             [
               ["chats", "Sohbetler"],
+              ["follow", "Takip"],
               ["lines", "Hatlar"],
               ["users", "Kullanıcılar"],
             ] as const
@@ -152,7 +153,13 @@ export function Gate() {
           ))}
         <button onClick={() => void send("/api/logout").then(load)}>Çıkış</button>
       </div>
-      {page === "users" ? <Users me={me.user} /> : page === "lines" ? <Lines /> : <App />}
+      {page === "users" ? (
+        <Users me={me.user} />
+      ) : page === "lines" ? (
+        <Lines />
+      ) : (
+        <App view={page} onChats={() => setPage("chats")} />
+      )}
     </div>
   );
 }
