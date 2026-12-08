@@ -293,3 +293,14 @@ section {
 .tick.failed {
   color: var(--bad);
 }
+
+.attach {
+  align-self: center;
+  cursor: pointer;
+  padding: 6px 10px;
+}
+
+.attach.off {
+  cursor: default;
+  opacity: 0.5;
+}

@@ -5,13 +5,15 @@ import { createSender, LIMITS } from "./sender.js";
 function setup(target: string | null = "1@lid") {
   let time = 1_000_000;
   const sendText = vi.fn(async () => {});
+  const sendMedia = vi.fn(async () => {});
   const sender = createSender({
     target: async () => target,
     sendText,
+    sendMedia,
     logError: vi.fn(),
     now: () => time,
   });
-  return { sender, sendText, advance: (ms: number) => (time += ms) };
+  return { sender, sendText, sendMedia, advance: (ms: number) => (time += ms) };
 }
 
 describe("gönderim kapısı", () => {
@@ -44,6 +46,17 @@ describe("gönderim kapısı", () => {
     advance(LIMITS.minGapMs);
     expect(await sender.send("c", "x")).toBe("limit");
     expect(sendText).toHaveBeenCalledTimes(LIMITS.perHour);
+  });
+
+  it("dosya aynı kapıdan geçer: kapalıyken gitmez, sayaç ortaktır", async () => {
+    const { sender, sendMedia } = setup();
+    const file = { kind: "file", mimetype: "application/pdf", filename: "a.pdf" } as const;
+    const pdf = { ...file, data: Buffer.from("sahte") };
+    expect(await sender.sendFile("c", pdf)).toBe("off");
+    sender.setEnabled(true);
+    expect(await sender.send("c", "sahte")).toBe("sent");
+    expect(await sender.sendFile("c", pdf)).toBe("busy");
+    expect(sendMedia).not.toHaveBeenCalled();
   });
 
   it("hata olursa tekrar denemez ve kendini kapatır", async () => {

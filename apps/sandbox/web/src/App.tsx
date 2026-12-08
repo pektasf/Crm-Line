@@ -121,6 +121,8 @@ export function App() {
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const recorder = useRef<MediaRecorder | null>(null);
   const [offline, setOffline] = useState(false);
   const thread = useRef<HTMLDivElement>(null);
   const latest = useRef(0);
@@ -195,6 +197,50 @@ export function App() {
     } finally {
       setBusy(false);
       await load();
+    }
+  };
+
+  /** Alıcı, seçim/kayıt anındaki sohbettir; sonradan başka sohbete geçmek değiştirmez. */
+  const sendFile = async (chat: ChatView, file: Blob, name: string) => {
+    if (busy || !window.confirm(`"${name}" → ${title(chat)} gönderilsin mi?`)) return;
+    setBusy(true);
+    try {
+      const query = new URLSearchParams({ chat: chat.id, name });
+      const res = await fetch(`/api/reply-file?${query}`, {
+        method: "POST",
+        headers: { "Content-Type": file.type || "application/octet-stream" },
+        body: file,
+      });
+      if (res.status === 413) return setNotice("Dosya 16 MB sınırını aşıyor.");
+      if (!res.ok) throw new Error("send");
+      const { result, message } = (await res.json()) as { result: string; message?: string };
+      setNotice(result === "sent" ? null : (message ?? "Gönderilemedi."));
+    } catch {
+      setNotice("Sonuç bilinmiyor; tekrar göndermeden önce telefondan kontrol edin.");
+    } finally {
+      setBusy(false);
+      await load();
+    }
+  };
+
+  const record = async (chat: ChatView) => {
+    if (recorder.current) return recorder.current.stop();
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const active = new MediaRecorder(stream);
+      const chunks: Blob[] = [];
+      active.ondataavailable = (e) => chunks.push(e.data);
+      active.onstop = () => {
+        recorder.current = null;
+        setRecording(false);
+        stream.getTracks().forEach((t) => t.stop());
+        void sendFile(chat, new Blob(chunks, { type: active.mimeType }), "ses kaydı");
+      };
+      active.start();
+      recorder.current = active;
+      setRecording(true);
+    } catch {
+      setNotice("Mikrofon açılamadı.");
     }
   };
 
@@ -310,6 +356,26 @@ export function App() {
               </div>
               {notice && <p className="notice">{notice}</p>}
               <div className="compose">
+                <label className={state?.sending && !busy ? "attach" : "attach off"}>
+                  Dosya
+                  <input
+                    type="file"
+                    hidden
+                    disabled={!state?.sending || busy}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = "";
+                      if (file) void sendFile(current, file, file.name);
+                    }}
+                  />
+                </label>
+                <button
+                  className={recording ? "on" : ""}
+                  disabled={!recording && (!state?.sending || busy)}
+                  onClick={() => void record(current)}
+                >
+                  {recording ? "Kaydı bitir" : "Ses kaydet"}
+                </button>
                 <textarea
                   rows={2}
                   maxLength={2000}

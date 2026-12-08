@@ -67,6 +67,7 @@ function setup(overrides: Partial<SandboxStore> = {}) {
     history: async () => [],
     messageWithMedia: async () => null,
     sendText: vi.fn(async () => {}),
+    sendMedia: vi.fn(async () => {}),
   };
   const app = buildApp({
     media: { fetch: async () => null, read: async () => Buffer.from("sahte") },
@@ -82,6 +83,7 @@ function setup(overrides: Partial<SandboxStore> = {}) {
     sender: createSender({
       target: async () => "111@lid",
       sendText: waha.sendText,
+      sendMedia: waha.sendMedia,
       logError,
     }),
   });
@@ -291,5 +293,29 @@ describe("içerik şifreleme", () => {
     expect(stored).not.toContain("sahte");
     expect(decryptContent(stored, key)).toBe("sahte mesaj");
     expect(() => decryptContent(stored, randomBytes(32))).toThrow();
+  });
+});
+
+describe("dosya gönderme", () => {
+  it("izinli dosyayı kapıdan gönderir, izinsizi ve yabancı Origin'i reddeder", async () => {
+    const { app, waha } = setup();
+    const post = (type: string, origin = `http://${HOST}`) =>
+      app.inject({
+        method: "POST",
+        url: "/api/reply-file?chat=00000000-0000-4000-8000-000000000009&name=a.pdf",
+        headers: { host: HOST, origin, authorization: AUTH, "content-type": type },
+        payload: Buffer.alloc(2 * 1024 * 1024, 1),
+      });
+    expect((await post("application/pdf")).json().result).toBe("off");
+    await app.inject({
+      method: "POST",
+      url: "/api/sending",
+      headers: { host: HOST, origin: `http://${HOST}`, authorization: AUTH },
+      payload: JSON.stringify({ enabled: true }),
+    });
+    expect((await post("text/html")).json().result).toBe("bad_file");
+    expect((await post("application/pdf", "http://kotu.example")).statusCode).toBe(403);
+    expect((await post("application/pdf")).json().result).toBe("sent");
+    expect(waha.sendMedia).toHaveBeenCalledOnce();
   });
 });

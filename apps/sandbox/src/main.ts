@@ -98,6 +98,7 @@ const app = buildApp({
   sender: createSender({
     target: (chatId) => store.replyTarget(chatId),
     sendText: (ref, text) => waha.sendText(ref, text),
+    sendMedia: (ref, file) => waha.sendMedia(ref, file),
     logError,
   }),
   waha,
