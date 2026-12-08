@@ -38,7 +38,18 @@ export interface StoredMessage {
   sentAt: Date;
 }
 
+export interface OwnerPeriod {
+  owner: string | null;
+  from: Date | null;
+  to: Date | null;
+  inbound: number;
+  outbound: number;
+  lastOutboundAt: Date | null;
+}
+
 export interface SandboxStore extends FieldJobStore {
+  /** Sahiplik dönemleri (yeniden eskiye) ve her dönemde sohbetteki mesajlar. */
+  ownerHistory(chatId: string): Promise<OwnerPeriod[]>;
   /** Açılışta: yarım kalan işleri geri alır, işi olmayan bağlı sohbetlere iş açar. */
   recoverFieldJobs(): Promise<void>;
   /** true: yeni satır; false: tekrar gelen olay. */
@@ -355,6 +366,29 @@ export function createStore(db: Kysely<unknown>, contentKey: Buffer): SandboxSto
         await sql`INSERT INTO chat_owners (organization_id, chat_id, owner_user_id, reason)
           VALUES (${ORG_ID}, ${chatId}, ${userId}, 'auto')`.execute(tx);
       });
+    },
+
+    async ownerHistory(chatId) {
+      // Mesajı kimin yazdığı bilinmez (giriş yok): dönem, o sıradaki sahibi gösterir.
+      const { rows } = await sql<OwnerPeriod>`
+        WITH owned AS (
+          SELECT u.full_name AS owner, o.valid_from AS f, o.valid_to AS t
+          FROM chat_owners o JOIN users u ON u.id = o.owner_user_id
+          WHERE o.organization_id = ${ORG_ID} AND o.chat_id = ${chatId}
+        ), periods AS (
+          SELECT owner, f, t FROM owned
+          UNION ALL SELECT NULL, NULL, (SELECT min(f) FROM owned)
+        )
+        SELECT p.owner, p.f AS "from", p.t AS "to",
+               count(m.id) FILTER (WHERE m.direction = 'in')::int AS inbound,
+               count(m.id) FILTER (WHERE m.direction = 'out')::int AS outbound,
+               max(m.sent_at) FILTER (WHERE m.direction = 'out') AS "lastOutboundAt"
+        FROM periods p LEFT JOIN messages m ON m.chat_id = ${chatId}
+          AND (p.f IS NULL OR m.sent_at >= p.f) AND (p.t IS NULL OR m.sent_at < p.t)
+        GROUP BY p.owner, p.f, p.t
+        HAVING p.owner IS NOT NULL OR count(m.id) > 0
+        ORDER BY p.f DESC NULLS LAST`.execute(db);
+      return rows;
     },
 
     async listMessages(chatId) {
