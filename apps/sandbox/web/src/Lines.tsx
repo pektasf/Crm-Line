@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 
-import type { LineView, User } from "../../src/api-types.js";
+import type { LineView, StateView, User } from "../../src/api-types.js";
 
 export const STATUS: Record<string, string> = {
   WORKING: "Bağlı",
@@ -95,6 +95,40 @@ export function Lines() {
         <button disabled={free.length === 0}>Bu kullanıcıya hat aç</button>
       </form>
       <p>{note}</p>
+    </div>
+  );
+}
+
+/** Danışman: yalnız kendi hattının bağlantı durumu (K36). */
+export function MyLine() {
+  const [lines, setLines] = useState<LineView[] | null>(null);
+  const [offline, setOffline] = useState(false);
+  useEffect(() => {
+    const load = () =>
+      fetch("/api/state")
+        .then(async (res) => {
+          if (!res.ok) throw new Error(String(res.status));
+          setLines(((await res.json()) as StateView).lines);
+          setOffline(false);
+        })
+        .catch(() => setOffline(true));
+    void load();
+    const timer = setInterval(() => void load(), 5000);
+    return () => clearInterval(timer);
+  }, []);
+
+  return (
+    <div className="gate">
+      <h2>Hattım</h2>
+      {offline && <p className="bad">Panele ulaşılamıyor.</p>}
+      {lines?.length === 0 && <p>Size henüz hat açılmadı; yöneticinize başvurun.</p>}
+      <ul>
+        {lines?.map((l) => (
+          <li key={l.id}>
+            <b>{l.name}</b> · {offline ? "bilinmiyor" : (STATUS[l.status] ?? l.status)}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

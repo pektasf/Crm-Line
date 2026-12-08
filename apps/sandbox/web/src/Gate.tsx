@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import type { User } from "../../src/api-types.js";
 import { App } from "./App.js";
-import { Lines } from "./Lines.js";
+import { Lines, MyLine } from "./Lines.js";
 
 interface Me {
   user: User | null;
@@ -153,7 +153,9 @@ export function Gate() {
           ))}
         <button onClick={() => void send("/api/logout").then(load)}>Çıkış</button>
       </div>
-      {page === "users" ? (
+      {me.user.role !== "admin" ? (
+        <MyLine />
+      ) : page === "users" ? (
         <Users me={me.user} />
       ) : page === "lines" ? (
         <Lines />

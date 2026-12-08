@@ -1,4 +1,4 @@
-import { downloadName, mediaKind } from "./media.js";
+import { downloadName, matchesContent, mediaKind } from "./media.js";
 
 export const MAX_SEND_BYTES = 16 * 1024 * 1024;
 
@@ -19,7 +19,7 @@ export function outgoingFile(
   if (data.length === 0 || data.length > MAX_SEND_BYTES) return null;
   // Tarayıcı ses kaydı webm üretir; yalnızca gönderimde kabul edilir, WAHA dönüştürür.
   const kind = mimetype === "audio/webm" ? "audio" : mediaKind(mimetype);
-  if (!kind) return null;
+  if (!kind || !matchesContent(mimetype, data)) return null;
   if (kind === "audio") return { kind: "voice", mimetype, filename: "ses", data };
   // WAHA belgesi: fotoğraf JPEG, video MP4 olmalı. Diğerleri belge olarak gider.
   if (mimetype === "image/jpeg") return { kind: "image", mimetype, filename: "foto.jpg", data };

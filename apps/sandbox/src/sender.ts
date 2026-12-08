@@ -36,12 +36,14 @@ export function createSender<T = string>(deps: {
   lineOf?: (target: T) => string;
   logError: (context: string, code: string) => void;
   now?: () => number;
+  /** Hat başına gönderim zamanları; verilmezse bellekte tutulur. */
+  counts?: { load(): Record<string, number[]>; save(value: Record<string, number[]>): void };
 }): Sender {
   const now = deps.now ?? Date.now;
   let enabled = false;
   let busy = false;
-  // Sayaçlar bellektedir; yeniden başlatınca sıfırlanır ve gönderim yine kapalı başlar.
-  const counters = new Map<string, number[]>();
+  // Sayaçlar yeniden başlatmada korunur; gönderim yine kapalı başlar.
+  const counters = new Map<string, number[]>(Object.entries(deps.counts?.load() ?? {}));
 
   async function attempt(
     chatId: string,
@@ -58,6 +60,8 @@ export function createSender<T = string>(deps: {
     if (!enabled) return "off";
     sent.push(now());
     try {
+      // Gönderimden önce yazılır: yarıda kapanırsa sınır aşılmaz.
+      deps.counts?.save(Object.fromEntries(counters));
       await deliver(chatRef);
       return "sent";
     } catch (error) {

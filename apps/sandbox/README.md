@@ -32,7 +32,7 @@ Lead açma günlüğü `apps/sandbox/data/` içindedir; her şeyi silerken bu kl
 Panel açılışta ve 2 dakikada bir WAHA deposundan eksik mesajları tamamlar: en fazla 7 gün geriye ve panelin ilk kaydından eskiye gitmez. "Kayıp yok" garantisi değildir; tamamlanamazsa panelde uyarı görünür.
 
 ## Zoho (yalnız deneme hesabı, K31)
-Kök `.env` içindeki `ZOHO_ACCOUNTS_BASE`, `ZOHO_API_BASE`, `ZOHO_CLIENT_ID`, `ZOHO_CLIENT_SECRET`, `ZOHO_REFRESH_TOKEN` kullanılır; `.env.local` aynı adı taşırsa o geçerlidir. Anahtar yoksa Zoho kapalıdır.
+Kök `.env` içindeki `ZOHO_ACCOUNTS_BASE`, `ZOHO_API_BASE`, `ZOHO_CLIENT_ID`, `ZOHO_CLIENT_SECRET`, `ZOHO_REFRESH_TOKEN` kullanılır; `.env.local` aynı adı taşırsa o geçerlidir. Anahtar yoksa Zoho kapalıdır. `www.zohoapis` adresinde ayrıca `ZOHO_TRIAL_LEAD_ID` gerekir: deneme hesabındaki bir Lead'in kimliği (CRM'de kaydı açınca adres çubuğunun sonundaki sayı). O kayıt okunamazsa Zoho'ya hiçbir şey yazılmaz.
 
 Yeni anahtar: Zoho API Console → Self Client → Generate Code, kapsam
 `ZohoCRM.modules.leads.READ,ZohoCRM.modules.leads.CREATE,ZohoCRM.modules.leads.UPDATE,ZohoSearch.securesearch.READ,ZohoCRM.settings.fields.READ`,

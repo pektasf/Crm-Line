@@ -153,7 +153,11 @@ describe.skipIf(!url)("sandbox store (gerçek PostgreSQL)", () => {
   it("Lead sahibi sohbet sahibi olur; değişince geçmiş kalır", async () => {
     const store = createStore(db, randomBytes(32));
     const chat = (await store.listChats()).find((c) => c.ref === ref)!;
-    expect((await store.linkedChats()).some((c) => c.chatId === chat.id)).toBe(true);
+    const linked = await store.linkedChats();
+    expect(linked.some((c) => c.chatId === chat.id)).toBe(true);
+    // İmleçten sonrası: verilen sohbet ve öncekiler gelmez.
+    const rest = await store.linkedChats(linked[0]!.chatId);
+    expect(rest.map((c) => c.chatId)).toEqual(linked.slice(1).map((c) => c.chatId));
     const owner = (n: string) => ({
       id: `${n}${ref}`,
       name: `Sahte ${n}`,

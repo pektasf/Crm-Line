@@ -13,6 +13,15 @@ export interface LeadSync {
   note(chatId: string): string | null;
 }
 
+/** Ülke kodlu rakam dizisi. Ülke kodu yazılmamış yerel biçim Türkiye sayılır (K9). */
+function international(value: string): string {
+  const digits = value.replace(/\D/g, "");
+  if (value.trim().startsWith("+")) return digits;
+  if (digits.startsWith("00")) return digits.slice(2);
+  if (digits.length === 11 && digits.startsWith("0")) return `90${digits.slice(1)}`;
+  return digits.length === 10 ? `90${digits}` : digits;
+}
+
 export function createLeadSync(deps: {
   store: Pick<SandboxStore, "unlinkedChats" | "linkLead">;
   zoho: Pick<ZohoLeads, "searchByPhone" | "createLead">;
@@ -46,10 +55,9 @@ export function createLeadSync(deps: {
     ];
     const found = [...new Map(results.map((lead) => [lead.id, lead])).values()];
     if (found.length > 1) return "Zoho'da bu numarayla birden çok Lead var; bağlanmadı.";
-    // Arama benzer değer de döndürebilir: numara birebir (son 10 hane) doğrulanmadan bağlanmaz.
-    const tail = (value: string) => value.replace(/\D/g, "").slice(-10);
+    // Arama benzer değer de döndürebilir: numara ülke koduyla doğrulanmadan bağlanmaz.
     if (found[0]) {
-      return found[0].phones?.some((p) => tail(p) === tail(phone))
+      return found[0].phones?.some((p) => international(p) === international(phone))
         ? found[0]
         : "Zoho araması sonucundaki numara eşleşmiyor; elle kontrol edin.";
     }
@@ -68,7 +76,7 @@ export function createLeadSync(deps: {
       return lead;
     } catch (error) {
       // Zoho açıkça reddettiyse kayıt yoktur, sonra yeniden denenir.
-      if (error instanceof ZohoError) ledger.remove(phone);
+      if (error instanceof ZohoError && !error.uncertain) ledger.remove(phone);
       throw error;
     }
   }

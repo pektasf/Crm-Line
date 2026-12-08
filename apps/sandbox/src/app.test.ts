@@ -213,7 +213,7 @@ describe("panel", () => {
     expect((await app.inject({ url: "/", headers: { host: HOST } })).statusCode).toBe(200);
   });
 
-  it("danışman hattı yönetemez ve kullanıcı ekleyemez; sohbetleri görür", async () => {
+  it("danışman hattı yönetemez ve kullanıcı ekleyemez; hat durumunu alır", async () => {
     const { app, waha, auth } = setup();
     const headers = { host: HOST, origin: `http://${HOST}`, cookie: AGENT_COOKIE };
     for (const url of [
@@ -359,7 +359,7 @@ describe("dosya gönderme", () => {
         method: "POST",
         url: "/api/reply-file?chat=00000000-0000-4000-8000-000000000009&name=a.pdf",
         headers: { host: HOST, origin, cookie: ADMIN_COOKIE, "content-type": type },
-        payload: Buffer.alloc(2 * 1024 * 1024, 1),
+        payload: Buffer.concat([Buffer.from("%PDF-1.7"), Buffer.alloc(2 * 1024 * 1024, 1)]),
       });
     expect((await post("application/pdf")).json().result).toBe("off");
     await app.inject({
@@ -379,30 +379,34 @@ describe("hat ayrımı", () => {
   const chat = "00000000-0000-4000-8000-000000000009";
   const headers = { host: HOST, origin: `http://${HOST}`, cookie: AGENT_COOKIE };
 
-  it("danışman başkasının sohbetini okuyamaz ve ona yazamaz", async () => {
+  it("danışman kendi hattında bile içerik okuyamaz ve yazamaz (K36)", async () => {
     const listMessages = vi.fn(async () => []);
     const listChats = vi.fn(async () => []);
     const { app, waha } = setup({
       listMessages,
       listChats,
+      lines: async () => [
+        { id: "hat", session: "default", userId: "sahte-danisman", name: "Kendi" },
+        { id: "hat2", session: "h2", userId: "baska", name: "Başka" },
+      ],
+      chatLine: async () => ({ ref: "111@lid", session: "default", userId: "sahte-danisman" }),
       mediaOf: async () => ({ key: "k", mime: "application/pdf", fileName: null, chatId: chat }),
     });
     const state = await app.inject({ url: `/api/state?chat=${chat}&read=1`, headers });
-    expect(state.json()).toMatchObject({ lines: [], messages: [] });
+    expect(state.json()).toMatchObject({ chats: [], messages: [], backfillNote: null });
+    expect(state.json().lines).toMatchObject([{ id: "hat" }]);
+    expect(state.json().lines).toHaveLength(1);
     expect(listMessages).not.toHaveBeenCalled();
-    expect(listChats).toHaveBeenCalledWith("sahte-danisman");
-    for (const path of ["avatar", "history", "info"]) {
-      const res = await app.inject({ url: `/api/chats/${chat}/${path}`, headers });
-      expect(res.statusCode).toBe(404);
+    expect(listChats).not.toHaveBeenCalled();
+    const urls = ["avatar", "history", "info"].map((p) => `/api/chats/${chat}/${p}`);
+    for (const url of [...urls, `/api/media/${chat}`, "/api/events"]) {
+      expect((await app.inject({ url, headers })).statusCode).toBe(403);
     }
-    expect((await app.inject({ url: `/api/media/${chat}`, headers })).statusCode).toBe(404);
-    const reply = await app.inject({
-      method: "POST",
-      url: "/api/reply",
-      headers,
-      payload: JSON.stringify({ chat, text: "sahte" }),
-    });
-    expect(reply.json().result).toBe("no_target");
+    for (const url of ["/api/reply", `/api/reply-file?chat=${chat}`]) {
+      const payload = JSON.stringify({ chat, text: "sahte" });
+      const res = await app.inject({ method: "POST", url, headers, payload });
+      expect(res.statusCode).toBe(403);
+    }
     expect(waha.sendText).not.toHaveBeenCalled();
   });
 

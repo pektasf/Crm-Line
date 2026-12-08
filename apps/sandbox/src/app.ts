@@ -48,8 +48,15 @@ function samePassword(given: string, password: string): boolean {
 
 /** Oturumsuz açık uçlar (arayüz dosyaları da açıktır). */
 const PUBLIC = new Set(["/api/me", "/api/login", "/api/setup"]);
-/** Yalnızca yönetici. */
+/** Yalnızca yönetici. Danışman yalnız kendi hattının durumunu görür (K36). */
 const ADMIN = new Set([
+  "/api/events",
+  "/api/media/:id",
+  "/api/chats/:id/avatar",
+  "/api/chats/:id/history",
+  "/api/chats/:id/info",
+  "/api/reply",
+  "/api/reply-file",
   "/api/lines",
   "/api/lines/connect",
   "/api/lines/disconnect",
@@ -164,11 +171,9 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
     app.get(path, async (_request, reply) => reply.type(asset.type).send(asset.body));
   }
 
-  /** Yönetici her sohbeti, danışman yalnızca kendi hattındakini görür. */
-  const visible = async (user: User, chatId: string | null) => {
-    const target = chatId ? await deps.store.chatLine(chatId) : null;
-    return target && (user.role === "admin" || target.userId === user.id) ? target : null;
-  };
+  /** İçerik uçları yalnız yöneticiye açıktır (ADMIN); burada sohbetin varlığı denetlenir. */
+  const chatOf = async (chatId: string | null) =>
+    chatId ? await deps.store.chatLine(chatId) : null;
   const linesFor = async (user: User) =>
     Promise.all(
       (await deps.store.lines())
@@ -201,16 +206,20 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
   app.get("/api/state", async (request): Promise<StateView> => {
     const { chat, read } = request.query as { chat?: unknown; read?: unknown };
     const user = userOf(request);
+    if (user.role !== "admin") {
+      const lines = await linesFor(user);
+      return { lines, sending: false, zohoNote: null, backfillNote: null, chats: [], messages: [] };
+    }
     const requested = uuid(chat);
-    const selected = requested && (await visible(user, requested)) ? requested : null;
+    const target = await chatOf(requested);
+    const selected = target ? requested : null;
     // Okundu bilgisi hattın danışmanınındır: yöneticinin izlemesi başkasının sayacını sıfırlamaz.
-    if (selected && read === "1") {
-      const target = await deps.store.chatLine(selected);
-      if (!target?.userId || target.userId === user.id) await deps.store.markRead(selected);
+    if (selected && read === "1" && (!target!.userId || target!.userId === user.id)) {
+      await deps.store.markRead(selected);
     }
     const [lines, chats, messages] = await Promise.all([
       linesFor(user),
-      deps.store.listChats(user.role === "admin" ? undefined : user.id),
+      deps.store.listChats(),
       selected ? deps.store.listMessages(selected) : [],
     ]);
     return {
@@ -238,10 +247,6 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
     const found = id ? await deps.store.mediaOf(id) : null;
     const kind = found ? mediaKind(found.mime) : null;
     if (!found || !kind) return reply.code(404).send();
-    const user = userOf(request);
-    if (user.role !== "admin" && !(await visible(user, found.chatId ?? null))) {
-      return reply.code(404).send();
-    }
     // Belgeler tarayıcıda açılmaz, indirilir.
     const name = encodeURIComponent(downloadName(found.fileName, found.mime));
     reply.header(
@@ -252,14 +257,14 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
   });
 
   app.get("/api/chats/:id/avatar", async (request, reply) => {
-    const target = await visible(userOf(request), idOf(request.params));
+    const target = await chatOf(idOf(request.params));
     const picture = target ? await deps.waha(target.session).avatar(target.ref) : null;
     return picture ? reply.type(picture.type).send(picture.data) : reply.code(404).send();
   });
 
   app.get("/api/chats/:id/history", async (request, reply) => {
     const id = idOf(request.params);
-    if (!id || !(await visible(userOf(request), id))) return reply.code(404).send();
+    if (!id || !(await chatOf(id))) return reply.code(404).send();
     return (await deps.store.ownerHistory(id)).map(
       ({ from, to, lastOutboundAt, ...period }): OwnerPeriodView => ({
         ...period,
@@ -271,7 +276,7 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
   });
 
   app.get("/api/chats/:id/info", async (request, reply) => {
-    const target = await visible(userOf(request), idOf(request.params));
+    const target = await chatOf(idOf(request.params));
     if (!target) return reply.code(404).send();
     return {
       phone: await deps
@@ -329,7 +334,7 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
     );
     const result: SendResult = !id
       ? "no_target"
-      : !(await visible(userOf(request), id))
+      : !(await chatOf(id))
         ? "no_target"
         : file
           ? await deps.sender.sendFile(id, file)
@@ -341,7 +346,7 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
   app.post("/api/reply", async (request) => {
     const { chat, text } = json(request.body);
     const id = uuid(chat);
-    const result: SendResult = (await visible(userOf(request), id))
+    const result: SendResult = (await chatOf(id))
       ? await deps.sender.send(id!, typeof text === "string" ? text : "")
       : "no_target";
     if (result === "sent") await deps.auth.audit(userOf(request), "message.send", id!);

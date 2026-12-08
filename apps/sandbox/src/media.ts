@@ -42,6 +42,38 @@ const KINDS: Record<string, "image" | "audio" | "video" | "file"> = {
 
 export const mediaKind = (mime: string) => (Object.hasOwn(KINDS, mime) ? KINDS[mime]! : null);
 
+const ascii = (data: Buffer, text: string, at = 0) =>
+  data.subarray(at, at + text.length).toString("latin1") === text;
+const starts = (data: Buffer, ...bytes: number[]) => bytes.every((b, i) => data[i] === b);
+const zip = (d: Buffer) => starts(d, 0x50, 0x4b, 0x03, 0x04);
+const mp4 = (d: Buffer) => ascii(d, "ftyp", 4);
+/** MPEG veya AAC (ADTS) çerçeve başı, ya da ID3 etiketi. */
+const mpeg = (d: Buffer) => ascii(d, "ID3") || (d[0] === 0xff && (d[1]! & 0xe0) === 0xe0);
+
+const SIGNATURES: Record<string, (data: Buffer) => boolean> = {
+  "image/jpeg": (d) => starts(d, 0xff, 0xd8, 0xff),
+  "image/png": (d) => starts(d, 0x89, 0x50, 0x4e, 0x47),
+  "image/webp": (d) => ascii(d, "RIFF") && ascii(d, "WEBP", 8),
+  "image/gif": (d) => ascii(d, "GIF8"),
+  "audio/ogg": (d) => ascii(d, "OggS"),
+  "audio/mpeg": mpeg,
+  "audio/mp4": mp4,
+  "audio/aac": (d) => mpeg(d) || ascii(d, "ADIF"),
+  "audio/amr": (d) => ascii(d, "#!AMR"),
+  "audio/webm": (d) => starts(d, 0x1a, 0x45, 0xdf, 0xa3),
+  "video/mp4": mp4,
+  "video/3gpp": mp4,
+  // PDF başlığı ilk 1024 bayt içinde olabilir.
+  "application/pdf": (d) => d.subarray(0, 1024).includes("%PDF-"),
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": zip,
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": zip,
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation": zip,
+};
+
+/** Dosyanın ilk baytları beyan edilen türe uyuyor mu. */
+export const matchesContent = (mime: string, data: Buffer) =>
+  Object.hasOwn(SIGNATURES, mime) && SIGNATURES[mime]!(data);
+
 export interface MediaSource {
   url: string | null;
   mimetype: string | null;
@@ -109,7 +141,7 @@ export function createMediaStore(options: {
     });
     if (!res.ok) return null;
     const data = await readLimited(res);
-    if (!data) return null;
+    if (!data || !matchesContent(mime, data)) return null;
     if ((await used()) + data.length > (options.quotaBytes ?? MEDIA_QUOTA_BYTES)) {
       options.logError("medya", "kota_dolu");
       return null;

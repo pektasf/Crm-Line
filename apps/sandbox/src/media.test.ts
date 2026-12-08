@@ -27,6 +27,8 @@ function setup(body: () => Response, quotaBytes?: number) {
   return { store, fetchFn };
 }
 
+const jpeg = (text: string) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.from(text)]);
+
 const source = (extra = {}) => ({
   url: "http://kotu.example/api/files/a.jpg",
   mimetype: "image/jpeg",
@@ -36,11 +38,11 @@ const source = (extra = {}) => ({
 
 describe("medya", () => {
   it("kendi WAHA adresinden indirir, şifreli yazar ve geri okur", async () => {
-    const { store, fetchFn } = setup(() => new Response("sahte resim"));
+    const { store, fetchFn } = setup(() => new Response(jpeg("sahte resim")));
     const saved = (await store.fetch("waha:1", source()))!;
     expect(fetchFn).toHaveBeenCalledWith("http://waha.invalid/api/files/a.jpg", expect.anything());
     expect((await readFile(join(dir, `${saved.key}.bin`))).includes("sahte")).toBe(false);
-    expect((await store.read(saved.key)).toString()).toBe("sahte resim");
+    expect((await store.read(saved.key)).subarray(3).toString()).toBe("sahte resim");
   });
 
   it("izinsiz tür, yabancı yol, büyük dosya ve hatada null döner", async () => {
@@ -56,6 +58,11 @@ describe("medya", () => {
     expect(await down.store.fetch("5", source())).toBeNull();
   });
 
+  it("içeriği beyan edilen türe uymayan dosyayı almaz", async () => {
+    const { store } = setup(() => new Response("<html><script>x()</script>"));
+    expect(await store.fetch("taklit", source())).toBeNull();
+  });
+
   it("indirme adının uzantısını türden zorlar", () => {
     expect(downloadName("fatura.pdf.exe", "application/pdf")).toBe("fatura.pdf.exe.pdf");
     expect(downloadName("a‮fdp.exe", "application/pdf")).toBe("afdp.exe.pdf");
@@ -64,8 +71,8 @@ describe("medya", () => {
   });
 
   it("kota dolunca almaz, tekrar gelen olay dosyanın üzerine yazmaz", async () => {
-    expect(await setup(() => new Response("x"), 1).store.fetch("kota", source())).toBeNull();
-    const { store } = setup(() => new Response("ilk"));
+    expect(await setup(() => new Response(jpeg("x")), 1).store.fetch("kota", source())).toBeNull();
+    const { store } = setup(() => new Response(jpeg("ilk")));
     const first = (await store.fetch("tekrar", source()))!;
     const bytes = await readFile(join(dir, `${first.key}.bin`));
     await store.fetch("tekrar", source());
