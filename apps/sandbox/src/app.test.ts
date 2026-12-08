@@ -52,6 +52,8 @@ function setup(overrides: Partial<SandboxStore> = {}) {
     mediaOf: async () => null,
     chatRef: async () => "111@lid",
     knownRef: async () => null,
+    firstMessageAt: async () => null,
+    storedId: async () => null,
     ...overrides,
   };
   const waha: WahaClient = {
@@ -62,6 +64,8 @@ function setup(overrides: Partial<SandboxStore> = {}) {
     logout: vi.fn(async () => {}),
     phoneOf: async () => null,
     otherRef: async () => null,
+    history: async () => [],
+    messageWithMedia: async () => null,
     sendText: vi.fn(async () => {}),
   };
   const app = buildApp({

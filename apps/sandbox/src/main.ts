@@ -5,7 +5,9 @@ import { Kysely, PostgresDialect } from "kysely";
 import pg from "pg";
 
 import { buildApp } from "./app.js";
+import { createBackfill } from "./backfill.js";
 import { readFieldMapping, runFieldSync } from "./field-sync.js";
+import { createIngest } from "./ingest.js";
 import { createLeadSync } from "./lead-sync.js";
 import { createMediaStore } from "./media.js";
 import { createSender } from "./sender.js";
@@ -62,14 +64,23 @@ const asset = (file: string, type: string) => ({
   body: readFileSync(new URL(`./web/${file}`, import.meta.url)),
 });
 
+const media = createMediaStore({
+  dir: fileURLToPath(new URL("../media/", import.meta.url)),
+  key: contentKey,
+  wahaBase: "http://127.0.0.1:3010",
+  apiKey: required("SANDBOX_WAHA_API_KEY"),
+  logError,
+});
+const backfill = createBackfill({
+  store,
+  waha,
+  ingest: createIngest({ store, waha, media }),
+  logError,
+});
+
 const app = buildApp({
-  media: createMediaStore({
-    dir: fileURLToPath(new URL("../media/", import.meta.url)),
-    key: contentKey,
-    wahaBase: "http://127.0.0.1:3010",
-    apiKey: required("SANDBOX_WAHA_API_KEY"),
-    logError,
-  }),
+  media,
+  backfillNote: () => backfill.note(),
   assets: new Map([
     ["/", asset("index.html", "text/html")],
     ["/app.js", asset("app.js", "text/javascript")],
@@ -96,6 +107,9 @@ const app = buildApp({
 // Yalnızca yerel; panel tek parolayla korunur (ADR-011).
 await app.listen({ host: "127.0.0.1", port });
 process.stdout.write(`Panel: http://127.0.0.1:${port} (Zoho ${leads ? "açık" : "kapalı"})\n`);
+// Açılışta ve sonra düzenli: WAHA geç hazır olsa veya veritabanı bir süre kapansa da tamamlanır.
+void backfill.run();
+setInterval(() => void backfill.run(), 120_000);
 if (leads && zoho) {
   if (mapping) await store.recoverFieldJobs();
   let busy = false;

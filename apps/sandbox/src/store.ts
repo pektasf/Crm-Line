@@ -42,6 +42,10 @@ export interface SandboxStore extends FieldJobStore {
   /** true: yeni satır; false: tekrar gelen olay. */
   save(message: ChatMessage, media?: StoredMedia | null): Promise<boolean>;
   saveDelivery(messageId: string, status: Delivery): Promise<void>;
+  /** Hattaki en eski kayıtlı mesajın zamanı; hiç yoksa null. */
+  firstMessageAt(): Promise<Date | null>;
+  /** Mesaj kayıtlıysa saklanan kimliği (sohbet kimliği @lid/@c.us farklı olsa da). */
+  storedId(messageId: string, direction: "in" | "out"): Promise<string | null>;
   mediaOf(
     messageId: string,
   ): Promise<{ key: string; mime: string; fileName: string | null } | null>;
@@ -117,8 +121,12 @@ export function createStore(db: Kysely<unknown>, contentKey: Buffer): SandboxSto
         if (inserted.rows.length === 0) return false;
         // GREATEST: sıra dışı gelen eski mesaj zamanı geri almaz.
         const column = sql.ref(m.direction === "in" ? "last_inbound_at" : "last_outbound_at");
-        // Telefondan veya panelden yanıt verildiyse sohbet okunmuş sayılır.
-        const unread = m.direction === "in" ? sql`unread_count + 1` : sql`0`;
+        // Telefondan veya panelden yanıt verildiyse sohbet okunmuş sayılır. Sonradan tamamlanan
+        // eski mesaj, daha yeni bir yanıtı veya okunmamış mesajı geçersiz kılmaz.
+        const unread =
+          m.direction === "in"
+            ? sql`unread_count + CASE WHEN last_outbound_at > ${sentAt}::timestamptz THEN 0 ELSE 1 END`
+            : sql`CASE WHEN last_inbound_at > ${sentAt}::timestamptz THEN unread_count ELSE 0 END`;
         await sql`UPDATE chats SET ${column} = GREATEST(${column}, ${sentAt}::timestamptz),
           unread_count = ${unread} WHERE id = ${chatId}`.execute(tx);
         await ensureFieldJob(chatId).execute(tx);
@@ -222,6 +230,24 @@ export function createStore(db: Kysely<unknown>, contentKey: Buffer): SandboxSto
         WHERE m.id = ${messageId} AND m.organization_id = ${ORG_ID}`.execute(db);
       const row = rows[0];
       return row ? { ...row, fileName: open(row.fileName) } : null;
+    },
+
+    async firstMessageAt() {
+      const { rows } = await sql<{ at: Date | null }>`
+        SELECT min(m.sent_at) AS at FROM messages m JOIN chats c ON c.id = m.chat_id
+        WHERE c.channel_id = ${CHANNEL_ID}`.execute(db);
+      return rows[0]?.at ?? null;
+    },
+
+    async storedId(messageId, direction) {
+      // WAHA kimliği "<fromMe>_<sohbet>_<mesaj>": son parça sohbet biçiminden bağımsızdır.
+      const key = messageId.split("_")[2] ?? null;
+      const { rows } = await sql<{ id: string }>`
+        SELECT wa_message_id AS id FROM messages
+        WHERE organization_id = ${ORG_ID} AND (wa_message_id = ${messageId}
+          OR (direction = ${direction} AND split_part(wa_message_id, '_', 3) = ${key}))
+        LIMIT 1`.execute(db);
+      return rows[0]?.id ?? null;
     },
 
     async knownRef(refs) {

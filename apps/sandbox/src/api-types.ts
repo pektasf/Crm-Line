@@ -29,6 +29,7 @@ export interface StateView {
   status: string;
   sending: boolean;
   zohoNote: string | null;
+  backfillNote: string | null;
   chats: ChatView[];
   messages: MessageView[];
 }

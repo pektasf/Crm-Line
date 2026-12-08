@@ -1,3 +1,4 @@
+import { HISTORY_PAGE } from "./backfill.js";
 import { SESSION_NAME } from "./waha-event.js";
 
 /** Panelin gördüğü bağlantı durumu. `UNREACHABLE` ve `NONE` açıkça gösterilir. */
@@ -17,6 +18,10 @@ export interface WahaClient {
   sendText(chatRef: string, text: string): Promise<void>;
   /** Sohbet kimliğinden "+<numara>"; çözülemezse null. */
   phoneOf(chatRef: string): Promise<string | null>;
+  /** Depodaki birebir ve diğer mesajlar (medyasız), verilen andan (sn) itibaren. */
+  history(sinceSeconds: number, offset: number): Promise<unknown[]>;
+  /** Tek mesaj, medyası indirilmiş olarak. */
+  messageWithMedia(chatRef: string, messageId: string): Promise<unknown>;
   /** Kimliğin diğer biçimi (@lid ↔ @c.us); bilinmiyorsa null. */
   otherRef(chatRef: string): Promise<string | null>;
 }
@@ -37,7 +42,7 @@ export function createWahaClient(
         ...(body === undefined ? {} : { "Content-Type": "application/json" }),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      signal: AbortSignal.timeout(10_000),
+      signal: AbortSignal.timeout(30_000),
     });
   const ensureOk = (res: Response) => {
     if (!res.ok) throw new Error(`waha_http_${res.status}`);
@@ -87,6 +92,26 @@ export function createWahaClient(
     async qr() {
       const res = await call("GET", `/api/${SESSION_NAME}/auth/qr`);
       return res.ok ? Buffer.from(await res.arrayBuffer()) : null;
+    },
+    // docs/how-to/chats (2026-12-08): "all" yalnızca NOWEB ve GOWS'ta.
+    async history(sinceSeconds, offset) {
+      const query = new URLSearchParams({
+        "filter.timestamp.gte": String(sinceSeconds),
+        limit: String(HISTORY_PAGE),
+        offset: String(offset),
+        downloadMedia: "false",
+      });
+      const res = await call("GET", `/api/${SESSION_NAME}/chats/all/messages?${query}`);
+      ensureOk(res);
+      const body: unknown = await res.json();
+      if (!Array.isArray(body)) throw new Error("waha_bad_history");
+      return body;
+    },
+    async messageWithMedia(chatRef, messageId) {
+      const path = `/api/${SESSION_NAME}/chats/${encodeURIComponent(chatRef)}/messages/`;
+      const res = await call("GET", `${path}${encodeURIComponent(messageId)}?downloadMedia=true`);
+      ensureOk(res);
+      return res.json();
     },
     async otherRef(chatRef) {
       const lid = chatRef.endsWith("@lid");
