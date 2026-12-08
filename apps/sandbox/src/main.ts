@@ -9,6 +9,7 @@ import { createAuth } from "./auth.js";
 import { buildApp } from "./app.js";
 import { createBackfill, type Backfill } from "./backfill.js";
 import { readFieldMapping, runFieldSync } from "./field-sync.js";
+import { createChanges, notifying } from "./changes.js";
 import { createIngest } from "./ingest.js";
 import { createLeadLedger } from "./lead-ledger.js";
 import { createLeadSync } from "./lead-sync.js";
@@ -44,7 +45,8 @@ const db = new Kysely<unknown>({
   }),
 });
 
-const store = createStore(db, contentKey);
+const changes = createChanges();
+const store = notifying(createStore(db, contentKey), changes);
 const wahaKey = required("SANDBOX_WAHA_API_KEY");
 const clients = new Map<string, WahaClient>();
 // Oturum başına tek istemci: profil fotoğrafı önbelleği korunur.
@@ -122,6 +124,7 @@ const backfillNote = () =>
 const app = buildApp({
   media,
   backfillNote,
+  changes,
   assets: new Map([
     ["/", asset("index.html", "text/html")],
     ["/app.js", asset("app.js", "text/javascript")],

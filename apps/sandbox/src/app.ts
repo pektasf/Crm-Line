@@ -5,6 +5,7 @@ import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 import { registerAuthRoutes, sessionToken } from "./auth-routes.js";
 import type { User } from "./auth-store.js";
 import type { Auth } from "./auth.js";
+import type { Changes } from "./changes.js";
 import { isValidWahaSignature } from "./crypto.js";
 import { createIngest } from "./ingest.js";
 import { downloadName, mediaKind, type MediaStore } from "./media.js";
@@ -35,6 +36,7 @@ export interface SandboxDeps {
   zohoNote: (chatId: string | null) => string | null;
   leadUrl: (leadId: string) => string | null;
   backfillNote?: () => string | null;
+  changes?: Changes;
   /** Yalnızca hata adı/kodu alır; mesaj metni, kimlik veya yük verilmez. */
   logError: (context: string, code: string) => void;
 }
@@ -179,6 +181,23 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
         })),
     );
 
+  // Oturum denetimi onRequest'tedir. Gövdede veri yoktur.
+  app.get("/api/events", (request, reply) => {
+    reply.hijack();
+    reply.raw.writeHead(200, {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    });
+    reply.raw.write("retry: 3000\n\n");
+    const off = deps.changes?.subscribe(() => reply.raw.write("data: change\n\n"));
+    const beat = setInterval(() => reply.raw.write(": canli\n\n"), 25_000);
+    request.raw.on("close", () => {
+      clearInterval(beat);
+      off?.();
+    });
+  });
+
   app.get("/api/state", async (request): Promise<StateView> => {
     const { chat, read } = request.query as { chat?: unknown; read?: unknown };
     const user = userOf(request);
@@ -294,6 +313,7 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
 
   app.post("/api/sending", async (request) => {
     deps.sender.setEnabled(json(request.body).enabled === true);
+    deps.changes?.notify();
     return {};
   });
 

@@ -163,8 +163,14 @@ export function App() {
 
   useEffect(() => {
     void load();
-    const timer = setInterval(() => void load(), 3000);
-    return () => clearInterval(timer);
+    // Sunucu değişikliği anında bildirir; seyrek sorgu hat durumu ve kopan bağlantı içindir.
+    const events = new EventSource("/api/events");
+    events.onmessage = () => void load();
+    const timer = setInterval(() => void load(), 15_000);
+    return () => {
+      events.close();
+      clearInterval(timer);
+    };
   }, [load]);
 
   const count = state?.messages.length ?? 0;
