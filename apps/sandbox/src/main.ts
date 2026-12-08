@@ -2,7 +2,9 @@ import { Kysely, PostgresDialect } from "kysely";
 import pg from "pg";
 
 import { buildApp } from "./app.js";
+import { readFieldMapping, runFieldSync } from "./field-sync.js";
 import { createLeadSync } from "./lead-sync.js";
+import { createSender } from "./sender.js";
 import { createStore } from "./store.js";
 import { createWahaClient } from "./waha-client.js";
 import { createZohoLeads, readZohoOptions } from "./zoho.js";
@@ -38,14 +40,18 @@ const logError = (context: string, code: string) =>
 `);
 // Zoho yalnızca deneme hesabı (K31). Değişkenler yoksa kapalıdır.
 const zohoOptions = readZohoOptions(process.env);
-const leads = zohoOptions
+const zoho = zohoOptions ? createZohoLeads(zohoOptions) : null;
+const mapping = readFieldMapping(process.env);
+const leads = zoho
   ? createLeadSync({
       store,
-      zoho: createZohoLeads(zohoOptions),
+      zoho,
       phoneOf: (ref) => waha.phoneOf(ref),
       logError,
     })
   : null;
+
+const zohoTld = zohoOptions && new URL(zohoOptions.apiBase).hostname.split("zohoapis.")[1];
 
 const app = buildApp({
   hmacKey: required("SANDBOX_HMAC_KEY"),
@@ -53,7 +59,15 @@ const app = buildApp({
   panelPassword: required("SANDBOX_PANEL_PASSWORD"),
   store,
   zohoNote: (chatId) =>
-    leads ? (chatId ? leads.note(chatId) : null) : "Zoho kapalı (anahtar yok).",
+    chatId ? (leads?.note(chatId) ?? null) : leads ? null : "Zoho kapalı (anahtar yok).",
+  // [DOĞRULANACAK] CRM kayıt adresi biçimi resmî belgede aranmadı.
+  leadUrl: (id) =>
+    zohoTld && /^[0-9]+$/.test(id) ? `https://crm.zoho.${zohoTld}/crm/tab/Leads/${id}` : null,
+  sender: createSender({
+    target: (chatId) => store.replyTarget(chatId),
+    sendText: (ref, text) => waha.sendText(ref, text),
+    logError,
+  }),
   waha,
   logError,
 });
@@ -61,6 +75,24 @@ const app = buildApp({
 // Yalnızca yerel; panel tek parolayla korunur (ADR-011).
 await app.listen({ host: "127.0.0.1", port });
 process.stdout.write(`Panel: http://127.0.0.1:${port} (Zoho ${leads ? "açık" : "kapalı"})\n`);
-if (leads) {
-  setInterval(() => void leads.run().catch((e: Error) => logError("zoho", e.name)), 10_000);
+if (leads && zoho) {
+  if (mapping) await store.recoverFieldJobs();
+  let busy = false;
+  setInterval(() => {
+    if (busy) return;
+    busy = true;
+    void (async () => {
+      await leads.run();
+      if (!mapping) return;
+      await runFieldSync({
+        store,
+        update: (id, fields) => zoho.updateLead(id, fields),
+        mapping,
+        logError,
+      });
+    })()
+      .catch((e: Error) => logError("zoho", e.name))
+      .finally(() => (busy = false));
+  }, 10_000);
+  process.stdout.write(`Zoho alan yazma: ${mapping ? "açık" : "kapalı (ZOHO_FIELD_* yok)"}\n`);
 }

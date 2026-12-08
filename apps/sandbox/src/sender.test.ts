@@ -1,0 +1,59 @@
+import { describe, expect, it, vi } from "vitest";
+
+import { createSender, LIMITS } from "./sender.js";
+
+function setup(target: string | null = "1@lid") {
+  let time = 1_000_000;
+  const sendText = vi.fn(async () => {});
+  const sender = createSender({
+    target: async () => target,
+    sendText,
+    logError: vi.fn(),
+    now: () => time,
+  });
+  return { sender, sendText, advance: (ms: number) => (time += ms) };
+}
+
+describe("gönderim kapısı", () => {
+  it("kapalı başlar ve kapalıyken göndermez", async () => {
+    const { sender, sendText } = setup();
+    expect(await sender.send("c", "sahte")).toBe("off");
+    expect(sendText).not.toHaveBeenCalled();
+  });
+
+  it("size yazmamış sohbete, boş ve uzun metne göndermez", async () => {
+    const none = setup(null);
+    none.sender.setEnabled(true);
+    expect(await none.sender.send("c", "sahte")).toBe("no_target");
+    const { sender, sendText } = setup();
+    sender.setEnabled(true);
+    expect(await sender.send("c", "  ")).toBe("empty");
+    expect(await sender.send("c", "a".repeat(LIMITS.maxLength + 1))).toBe("empty");
+    expect(sendText).not.toHaveBeenCalled();
+  });
+
+  it("art arda ve saatlik sınırı uygular", async () => {
+    const { sender, sendText, advance } = setup();
+    sender.setEnabled(true);
+    expect(await sender.send("c", "1")).toBe("sent");
+    expect(await sender.send("c", "2")).toBe("busy");
+    for (let i = 1; i < LIMITS.perHour; i++) {
+      advance(LIMITS.minGapMs);
+      expect(await sender.send("c", "x")).toBe("sent");
+    }
+    advance(LIMITS.minGapMs);
+    expect(await sender.send("c", "x")).toBe("limit");
+    expect(sendText).toHaveBeenCalledTimes(LIMITS.perHour);
+  });
+
+  it("hata olursa tekrar denemez ve kendini kapatır", async () => {
+    const { sender, sendText, advance } = setup();
+    sendText.mockRejectedValueOnce(new Error("waha_http_500"));
+    sender.setEnabled(true);
+    expect(await sender.send("c", "sahte")).toBe("failed");
+    expect(sender.enabled()).toBe(false);
+    advance(LIMITS.minGapMs);
+    expect(await sender.send("c", "sahte")).toBe("off");
+    expect(sendText).toHaveBeenCalledOnce();
+  });
+});

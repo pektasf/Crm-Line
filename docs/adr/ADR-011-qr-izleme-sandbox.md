@@ -10,7 +10,9 @@ Durum: KABUL (2026-12-08, ürün sahibi, K30). Yalnızca sandbox içindir; ADR-0
 - Ham webhook yükü **saklanmaz** (düz metin taşır). "Ham kaydet → kuyruk" yerine eşzamanlı yazılır; hata olursa 500 döner, WAHA sınırlı sayıda yeniden dener.
 - Ingest: ham gövde üzerinden HMAC-SHA512 (hat başına tek sır). Kuruluş ve kanal sunucuda sabittir, gövdeden alınmaz. K28'deki kısa ömürlü belirteç **uygulanmadı** (tek program, yerel).
 - Tüm portlar 127.0.0.1. WAHA dashboard ve Swagger kapalı, API anahtarı kapta yalnızca SHA-512 özeti. Panel tek parolayla (HTTP Basic) ve `Host`/`Origin` denetimiyle korunur; Docker kapları `host.docker.internal` üzerinden panele ulaşabildiği için parola şarttır. Bu, kullanıcı yetkisi değildir (ADR-006 yerine geçmez).
-- Panele ve DB'ye alınmayanlar: grup, Status, kanal, yayın, medya, geçmiş. Uygulamada gönderim yapan kod yoktur.
+- Panele ve DB'ye alınmayanlar: grup, Status, kanal, yayın, medya, geçmiş. Gönderim yalnız aşağıdaki yanıt kapısındandır.
+- **Yanıt (K32):** `sender.ts` → `POST /api/sendText`. Kapalı başlar; yalnız gelen mesajı olan sohbet; 3 sn aralık, saatte 30, günde 100 (bellekte); hata veya belirsiz sonuçta tekrar yok ve gönderim kapanır. Giden mesaj `message.any` yankısıyla kaydedilir. "Yazıyor" taklidi ve rastgele gecikme bilerek yoktur (ADR-010 §6).
+- Okunmamış sayacı `chats.unread_count`; yalnız panel içindir, WhatsApp'ta okundu işaretlemez.
 - **Zoho (K31, yalnız deneme hesabı):** 10 sn'de bir, sırayla: numara → `Leads/search?phone` (`+90…`, sonra `90…`) → yoksa Lead aç (`Last_Name`, `Phone`) → `patients` + `chat_patient_links` (`phone_match`; açılan kayıt için de). Birden çok eşleşmede bağlanmaz. Mesaj metni Zoho'ya gitmez. Saatlik 8 sınırı ve bekleme notları bellektedir (yeniden başlatınca sıfırlanır). Kalıcı iş kuyruğu yoktur.
 - **WAHA deposu açık** (`store.enabled`, `fullSync: false`): gizli kimliği (`@lid`) numaraya çevirmek için. Canlı denemede mesaj verisinde numara gelmedi ve depo kapalıyken çeviri 400 döndü; depo açıkken çalıştı (2026-12-08).
 
@@ -33,6 +35,8 @@ Baileys'i doğrudan kullanmak (oturum işletimi ve 12/2026 güvenlik uyarıları
 - "Karşı taraf başlattı" ölçütü yalnız kayıtlı mesajlara bakar: bağlantıdan önce bizim başlattığımız sohbet de Lead açtırabilir.
 - Mükerrer koruması (numara hafızası) bellektedir; yeniden başlatınca sıfırlanır.
 - Sandbox kök `.env` dosyasını yükler; oradaki `ZOHO_*` değerleri **deneme hesabına** ait olmalıdır.
+- Yanıt, WhatsApp'ın numarayı kısıtlama riskini artırır (K16). Kimin gönderdiği kaydedilmez; audit ve yetki yoktur (ADR-006 yerine geçmez).
+- Gönderim sınırları süreç ömrüncedir; yeniden başlatınca sıfırlanır (gönderim yine kapalı başlar).
 - Aynı kişi iki kimlikle (`@lid`, `@c.us`) iki sohbet olarak görünebilir; giden mesaj yansıması canlı hatta doğrulanacak.
 
 ## Doğrulama kaynakları (2026-12-08)

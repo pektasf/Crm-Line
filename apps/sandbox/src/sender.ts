@@ -1,0 +1,76 @@
+/*
+ * Gönderim kapısı (K16, ADR-011): kapalı başlar; yalnızca size yazmış sohbete, insan
+ * tıklamasıyla, tek tek. Toplu/otomatik gönderim ve insan taklidi yoktur. Belirsiz veya
+ * başarısız sonuçta tekrar denenmez ve gönderim kendiliğinden kapanır.
+ */
+export const LIMITS = { minGapMs: 3_000, perHour: 30, perDay: 100, maxLength: 2_000 };
+
+export const SEND_RESULTS = {
+  sent: "Gönderildi.",
+  off: "Gönderim kapalı.",
+  empty: "Boş veya çok uzun mesaj gönderilmedi (en çok 2000 karakter).",
+  no_target: "Bu sohbet size yazmadığı için yanıt verilemez.",
+  busy: "Bir önceki gönderim bitmedi veya çok hızlı; birkaç saniye bekleyin.",
+  limit: "Gönderim sınırı doldu (saatte 30, günde 100).",
+  failed: "Gönderilemedi veya sonucu belirsiz. Gönderim kapatıldı; telefondan kontrol edin.",
+} as const;
+
+export type SendResult = keyof typeof SEND_RESULTS;
+
+export interface Sender {
+  enabled(): boolean;
+  setEnabled(value: boolean): void;
+  send(chatId: string, text: string): Promise<SendResult>;
+}
+
+export function createSender(deps: {
+  target: (chatId: string) => Promise<string | null>;
+  sendText: (chatRef: string, text: string) => Promise<void>;
+  logError: (context: string, code: string) => void;
+  now?: () => number;
+}): Sender {
+  const now = deps.now ?? Date.now;
+  let enabled = false;
+  let busy = false;
+  // Sayaçlar bellektedir; yeniden başlatınca sıfırlanır ve gönderim yine kapalı başlar.
+  let sent: number[] = [];
+
+  async function attempt(chatId: string, text: string): Promise<SendResult> {
+    const chatRef = await deps.target(chatId);
+    if (!chatRef) return "no_target";
+    sent = sent.filter((t) => now() - t < 86_400_000);
+    const lastHour = sent.filter((t) => now() - t < 3_600_000).length;
+    if (sent.length >= LIMITS.perDay || lastHour >= LIMITS.perHour) return "limit";
+    if (sent.length > 0 && now() - sent[sent.length - 1]! < LIMITS.minGapMs) return "busy";
+    if (!enabled) return "off";
+    sent.push(now());
+    try {
+      await deps.sendText(chatRef, text);
+      return "sent";
+    } catch (error) {
+      enabled = false;
+      const message = (error as Error).message;
+      deps.logError("gonderim", /^waha_http_\d+$/.test(message) ? message : (error as Error).name);
+      return "failed";
+    }
+  }
+
+  return {
+    enabled: () => enabled,
+    setEnabled: (value) => {
+      enabled = value;
+    },
+    async send(chatId, text) {
+      if (!enabled) return "off";
+      const body = text.trim();
+      if (!body || body.length > LIMITS.maxLength) return "empty";
+      if (busy) return "busy";
+      busy = true;
+      try {
+        return await attempt(chatId, body);
+      } finally {
+        busy = false;
+      }
+    },
+  };
+}
