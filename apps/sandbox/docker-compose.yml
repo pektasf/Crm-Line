@@ -21,14 +21,14 @@ services:
       WAHA_DASHBOARD_ENABLED: "false"
       WHATSAPP_SWAGGER_ENABLED: "false"
       WAHA_LOG_LEVEL: warn
-      WAHA_EVENTS_DOWNLOAD_MEDIA: "false"
+      WAHA_EVENTS_DOWNLOAD_MEDIA: "true"
       WAHA_API_DOWNLOAD_MEDIA: "false"
       WAHA_SESSION_CONFIG_IGNORE_STATUS: "true"
       WAHA_SESSION_CONFIG_IGNORE_GROUPS: "true"
       WAHA_SESSION_CONFIG_IGNORE_CHANNELS: "true"
       WAHA_SESSION_CONFIG_IGNORE_BROADCAST: "true"
       WHATSAPP_HOOK_URL: http://host.docker.internal:3100/ingest/waha
-      WHATSAPP_HOOK_EVENTS: message.any
+      WHATSAPP_HOOK_EVENTS: message.any,message.ack
       WHATSAPP_HOOK_HMAC_KEY: ${SANDBOX_HMAC_KEY:?once setup.mjs}
       WHATSAPP_HOOK_RETRIES_POLICY: exponential
       WHATSAPP_HOOK_RETRIES_DELAY_SECONDS: "2"

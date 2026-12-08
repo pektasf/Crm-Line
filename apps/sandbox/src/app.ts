@@ -3,6 +3,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import Fastify, { type FastifyInstance } from "fastify";
 
 import { isValidWahaSignature } from "./crypto.js";
+import { downloadName, mediaKind, type MediaStore } from "./media.js";
 import type { StateView } from "./api-types.js";
 import { SEND_RESULTS, type Sender, type SendResult } from "./sender.js";
 import type { SandboxStore } from "./store.js";
@@ -13,6 +14,7 @@ export const INGEST_PATH = "/ingest/waha";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface SandboxDeps {
+  media: MediaStore;
   /** Derlenmiş arayüz dosyaları (yol → içerik). */
   assets: Map<string, { type: string; body: Buffer | string }>;
   hmacKey: string;
@@ -55,7 +57,7 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
     reply.headers({
       "Cache-Control": "no-store",
       "Content-Security-Policy":
-        "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self'; style-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'",
+        "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self'; media-src 'self'; style-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'",
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "same-origin",
     });
@@ -92,7 +94,20 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
     }
     // Ham yük saklanmaz (düz metin içerir). Kayıt hatasında 500 döner, WAHA yeniden dener.
     if (parsed.kind === "ignored") return reply.code(200).send({ result: "ignored" });
-    const isNew = await deps.store.save(parsed.message);
+    if (parsed.kind === "ack") {
+      await deps.store.saveDelivery(parsed.messageId, parsed.status);
+      return reply.code(200).send({ result: "saved" });
+    }
+    // Aynı kişi @lid ve @c.us ile gelebilir: var olan sohbet seçilir, yoksa @lid tercih edilir.
+    const { chatRef, altRef } = parsed.message;
+    const other = altRef ?? (await deps.waha.otherRef(chatRef).catch(() => null));
+    const refs = [chatRef, ...(other ? [other] : [])].sort(
+      (a, b) => Number(b.endsWith("@lid")) - Number(a.endsWith("@lid")),
+    );
+    const message = { ...parsed.message, chatRef: (await deps.store.knownRef(refs)) ?? refs[0]! };
+    // Medya alınamasa da mesaj kaydedilir (K18).
+    const media = message.media ? await deps.media.fetch(message.messageId, message.media) : null;
+    const isNew = await deps.store.save(message, media);
     return reply.code(200).send({ result: isNew ? "saved" : "duplicate" });
   });
 
@@ -130,8 +145,26 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
         leadUrl: leadId ? deps.leadUrl(leadId) : null,
         zohoError: deps.zohoNote(c.id) ?? (syncError ? `Alan yazılamadı: ${syncError}` : null),
       })),
-      messages: messages.map((m) => ({ ...m, sentAt: m.sentAt.toISOString() })),
+      messages: messages.map(({ mime, sentAt, ...m }) => ({
+        ...m,
+        media: mime ? mediaKind(mime) : null,
+        sentAt: sentAt.toISOString(),
+      })),
     };
+  });
+
+  app.get("/api/media/:id", async (request, reply) => {
+    const id = idOf(request.params);
+    const found = id ? await deps.store.mediaOf(id) : null;
+    const kind = found ? mediaKind(found.mime) : null;
+    if (!found || !kind) return reply.code(404).send();
+    // Belgeler tarayıcıda açılmaz, indirilir.
+    const name = encodeURIComponent(downloadName(found.fileName, found.mime));
+    reply.header(
+      "Content-Disposition",
+      kind === "file" ? `attachment; filename*=UTF-8''${name}` : "inline",
+    );
+    return reply.type(found.mime).send(await deps.media.read(found.key));
   });
 
   app.get("/api/chats/:id/avatar", async (request, reply) => {

@@ -15,6 +15,7 @@ coverage/
 *.sql.gz
 backups/
 media-samples/
+apps/sandbox/media/
 .DS_Store
 .idea/
 .vscode/

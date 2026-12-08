@@ -17,6 +17,8 @@ export interface WahaClient {
   sendText(chatRef: string, text: string): Promise<void>;
   /** Sohbet kimliğinden "+<numara>"; çözülemezse null. */
   phoneOf(chatRef: string): Promise<string | null>;
+  /** Kimliğin diğer biçimi (@lid ↔ @c.us); bilinmiyorsa null. */
+  otherRef(chatRef: string): Promise<string | null>;
 }
 
 /**
@@ -85,6 +87,16 @@ export function createWahaClient(
     async qr() {
       const res = await call("GET", `/api/${SESSION_NAME}/auth/qr`);
       return res.ok ? Buffer.from(await res.arrayBuffer()) : null;
+    },
+    async otherRef(chatRef) {
+      const lid = chatRef.endsWith("@lid");
+      const key = lid ? chatRef : `pn/${chatRef.split("@")[0]}`;
+      const path = `/api/${SESSION_NAME}/lids/${lid ? encodeURIComponent(key) : key}`;
+      const res = await call("GET", path);
+      if (!res.ok) return null;
+      const body = (await res.json()) as { pn?: unknown; lid?: unknown };
+      const other = lid ? body.pn : body.lid;
+      return typeof other === "string" && /^[0-9]+@(c\.us|lid)$/.test(other) ? other : null;
     },
     async phoneOf(chatRef) {
       const toPhone = (ref: unknown) => {

@@ -2,7 +2,8 @@ import { sql, type Kysely } from "kysely";
 
 import { decryptContent, encryptContent } from "./crypto.js";
 import type { FieldJobStore } from "./field-sync.js";
-import type { ChatMessage } from "./waha-event.js";
+import type { StoredMedia } from "./media.js";
+import type { ChatMessage, Delivery } from "./waha-event.js";
 
 /** Sandbox'ın tek kuruluşu ve tek hattı (scripts/setup.mjs oluşturur). Gövdeden alınmaz. */
 export const ORG_ID = "00000000-0000-4000-8000-000000000001";
@@ -24,6 +25,11 @@ export interface ChatSummary {
 }
 
 export interface StoredMessage {
+  id: string;
+  /** İndirilmiş medyanın türü; metinde veya alınamayan medyada null. */
+  mime: string | null;
+  fileName: string | null;
+  delivery: Delivery | null;
   direction: "in" | "out";
   type: string;
   text: string | null;
@@ -34,7 +40,11 @@ export interface SandboxStore extends FieldJobStore {
   /** Açılışta: yarım kalan işleri geri alır, işi olmayan bağlı sohbetlere iş açar. */
   recoverFieldJobs(): Promise<void>;
   /** true: yeni satır; false: tekrar gelen olay. */
-  save(message: ChatMessage): Promise<boolean>;
+  save(message: ChatMessage, media?: StoredMedia | null): Promise<boolean>;
+  saveDelivery(messageId: string, status: Delivery): Promise<void>;
+  mediaOf(
+    messageId: string,
+  ): Promise<{ key: string; mime: string; fileName: string | null } | null>;
   listChats(): Promise<ChatSummary[]>;
   listMessages(chatId: string): Promise<StoredMessage[]>;
   /** Karşı tarafın başlattığı, henüz Lead'e bağlanmamış sohbetler. */
@@ -44,7 +54,12 @@ export interface SandboxStore extends FieldJobStore {
   /** Yanıt verilebilecek kimlik: yalnızca size yazmış sohbet, yoksa null. */
   replyTarget(chatId: string): Promise<string | null>;
   chatRef(chatId: string): Promise<string | null>;
+  /** Verilen kimliklerden sohbeti zaten olanı (öncelik sırasıyla); yoksa null. */
+  knownRef(refs: string[]): Promise<string | null>;
 }
+
+/** Durum sırası: yalnızca en ileri olan gösterilir; sırasız olay geri almaz. */
+const RANKS: Delivery[] = ["failed", "sent", "delivered", "read", "played"];
 
 /** Sohbet için bekleyen iş yoksa açar. Çalışan iş varken açılır: sonradan gelen mesaj kaçmaz. */
 const ensureFieldJob = (chatId: string) => sql`
@@ -64,7 +79,7 @@ export function createStore(db: Kysely<unknown>, contentKey: Buffer): SandboxSto
   };
 
   return {
-    async save(m) {
+    async save(m, media = null) {
       return db.transaction().execute(async (tx) => {
         const contact = await sql<{ id: string }>`
           INSERT INTO contacts (organization_id, wa_id, wa_name)
@@ -81,9 +96,22 @@ export function createStore(db: Kysely<unknown>, contentKey: Buffer): SandboxSto
         const content = m.text === null ? null : encryptContent(m.text, contentKey);
         const sentAt = m.sentAt.toISOString();
         // messages append-only: tekrar gelen olay güncellemez, atlanır.
+        let mediaId: string | null = null;
+        if (media) {
+          const object = await sql<{ id: string }>`
+            INSERT INTO media_objects (organization_id, storage_key, mime_type, size_bytes, sha256, encrypted)
+            VALUES (${ORG_ID}, ${media.key}, ${media.mime}, ${media.size}, ${media.sha256}, true)
+            ON CONFLICT (organization_id, storage_key)
+            DO UPDATE SET storage_key = EXCLUDED.storage_key
+            RETURNING id`.execute(tx);
+          mediaId = object.rows[0]!.id;
+        }
+        // Dosya adı kişisel veri taşıyabilir: şifreli yazılır.
+        const fileName = m.media?.filename ? encryptContent(m.media.filename, contentKey) : null;
+        const sourceRef = fileName ? JSON.stringify({ file_name: fileName }) : null;
         const inserted = await sql<{ id: string }>`
-          INSERT INTO messages (organization_id, chat_id, wa_message_id, direction, message_type, content, sent_at)
-          VALUES (${ORG_ID}, ${chatId}, ${m.messageId}, ${m.direction}, ${m.type}, ${content}, ${sentAt}::timestamptz)
+          INSERT INTO messages (organization_id, chat_id, wa_message_id, direction, message_type, content, media_object_id, source_ref, sent_at)
+          VALUES (${ORG_ID}, ${chatId}, ${m.messageId}, ${m.direction}, ${m.type}, ${content}, ${mediaId}::uuid, ${sourceRef}::jsonb, ${sentAt}::timestamptz)
           ON CONFLICT (wa_message_id) DO NOTHING
           RETURNING id`.execute(tx);
         if (inserted.rows.length === 0) return false;
@@ -172,6 +200,39 @@ export function createStore(db: Kysely<unknown>, contentKey: Buffer): SandboxSto
         WHERE id = ${chatId} AND channel_id = ${CHANNEL_ID} AND unread_count > 0`.execute(db);
     },
 
+    async saveDelivery(messageId, status) {
+      // message_delivery_events ham olay ister; yalnızca durum yazılır, yük saklanmaz.
+      await sql`
+        WITH fresh AS (
+          SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM message_delivery_events
+            WHERE wa_message_id = ${messageId} AND status = ${status})
+        ), event AS (
+          INSERT INTO webhook_events (source, payload, signature_valid, status, processed_at)
+          SELECT 'waha', '{}'::jsonb, true, 'processed', now() FROM fresh
+          RETURNING id
+        )
+        INSERT INTO message_delivery_events (wa_message_id, status, occurred_at, raw_event_id)
+        SELECT ${messageId}, ${status}, now(), id FROM event`.execute(db);
+    },
+
+    async mediaOf(messageId) {
+      const { rows } = await sql<{ key: string; mime: string; fileName: string | null }>`
+        SELECT o.storage_key AS key, o.mime_type AS mime, m.source_ref->>'file_name' AS "fileName"
+        FROM messages m JOIN media_objects o ON o.id = m.media_object_id
+        WHERE m.id = ${messageId} AND m.organization_id = ${ORG_ID}`.execute(db);
+      const row = rows[0];
+      return row ? { ...row, fileName: open(row.fileName) } : null;
+    },
+
+    async knownRef(refs) {
+      const { rows } = await sql<{ ref: string }>`
+        SELECT k.wa_id AS ref FROM contacts k
+        JOIN chats c ON c.contact_id = k.id AND c.channel_id = ${CHANNEL_ID}
+        WHERE k.organization_id = ${ORG_ID} AND k.wa_id = ANY(${refs}::text[])
+        ORDER BY array_position(${refs}::text[], k.wa_id) LIMIT 1`.execute(db);
+      return rows[0]?.ref ?? null;
+    },
+
     async chatRef(chatId) {
       const { rows } = await sql<{ ref: string }>`
         SELECT k.wa_id AS ref FROM chats c JOIN contacts k ON k.id = c.contact_id
@@ -218,18 +279,37 @@ export function createStore(db: Kysely<unknown>, contentKey: Buffer): SandboxSto
     },
 
     async listMessages(chatId) {
-      const { rows } = await sql<StoredMessage & { content: string | null }>`
+      const { rows } = await sql<{
+        id: string;
+        direction: "in" | "out";
+        type: string;
+        content: string | null;
+        sentAt: Date;
+        mime: string | null;
+        fileName: string | null;
+        statuses: string[] | null;
+      }>`
         SELECT * FROM (
-          SELECT direction, message_type AS type, content, sent_at AS "sentAt", created_at, id
-          FROM messages WHERE organization_id = ${ORG_ID} AND chat_id = ${chatId}
-          ORDER BY sent_at DESC, created_at DESC, id DESC
+          SELECT m.id, m.direction, m.message_type AS type, m.content, m.sent_at AS "sentAt",
+                 m.created_at, o.mime_type AS mime, m.source_ref->>'file_name' AS "fileName",
+                 (SELECT array_agg(d.status) FROM message_delivery_events d
+                  WHERE d.wa_message_id = m.wa_message_id) AS statuses
+          FROM messages m LEFT JOIN media_objects o ON o.id = m.media_object_id
+          WHERE m.organization_id = ${ORG_ID} AND m.chat_id = ${chatId}
+          ORDER BY m.sent_at DESC, m.created_at DESC, m.id DESC
           LIMIT 200
         ) latest ORDER BY "sentAt", created_at, id`.execute(db);
       return rows.map((r) => ({
+        id: r.id,
         direction: r.direction,
         type: r.type,
         text: open(r.content),
         sentAt: r.sentAt,
+        mime: r.mime,
+        fileName: open(r.fileName),
+        delivery:
+          RANKS[Math.max(-1, ...(r.statuses ?? []).map((s) => RANKS.indexOf(s as Delivery)))] ??
+          null,
       }));
     },
   };

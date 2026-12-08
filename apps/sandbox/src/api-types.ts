@@ -15,6 +15,10 @@ export interface ChatView {
 }
 
 export interface MessageView {
+  id: string;
+  media: "image" | "audio" | "video" | "file" | null;
+  fileName: string | null;
+  delivery: "failed" | "sent" | "delivered" | "read" | "played" | null;
   direction: "in" | "out";
   type: string;
   text: string | null;

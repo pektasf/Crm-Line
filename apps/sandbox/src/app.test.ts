@@ -48,7 +48,10 @@ function setup(overrides: Partial<SandboxStore> = {}) {
     completeFieldJob: async () => {},
     failFieldJob: async () => {},
     replyTarget: async () => null,
+    saveDelivery: async () => {},
+    mediaOf: async () => null,
     chatRef: async () => "111@lid",
+    knownRef: async () => null,
     ...overrides,
   };
   const waha: WahaClient = {
@@ -58,9 +61,11 @@ function setup(overrides: Partial<SandboxStore> = {}) {
     connect: vi.fn(async () => {}),
     logout: vi.fn(async () => {}),
     phoneOf: async () => null,
+    otherRef: async () => null,
     sendText: vi.fn(async () => {}),
   };
   const app = buildApp({
+    media: { fetch: async () => null, read: async () => Buffer.from("sahte") },
     assets: new Map([["/", { type: "text/html", body: "<div id=root></div>" }]]),
     hmacKey: HMAC_KEY,
     panelPassword: "sahte-parola",
@@ -189,7 +194,16 @@ describe("panel", () => {
     const { app } = setup({
       markRead,
       listMessages: async () => [
-        { direction: "in", type: "text", text: "<script>x()</script>", sentAt: new Date(0) },
+        {
+          id: "m",
+          direction: "in",
+          type: "text",
+          text: "<script>x()</script>",
+          sentAt: new Date(0),
+          mime: null,
+          fileName: null,
+          delivery: null,
+        },
       ],
     });
     const url = "/api/state?chat=00000000-0000-4000-8000-000000000009";
@@ -222,6 +236,47 @@ describe("yanıt", () => {
     await post(app, "/api/sending", { enabled: true });
     expect((await post(app, "/api/reply", reply)).json()).toMatchObject({ result: "sent" });
     expect(waha.sendText).toHaveBeenCalledExactlyOnceWith("111@lid", "sahte yanit");
+  });
+});
+
+describe("kişi kimliği", () => {
+  const phone = { id: "true_222@c.us_C", from: "222@c.us", fromMe: true };
+
+  it("iki biçimi tek sohbette toplar", async () => {
+    // Var olan sohbet @lid ise numarayla gelen mesaj oraya yazılır.
+    const first = setup({ knownRef: async (refs) => refs.find((r) => r === "111@lid") ?? null });
+    await ingest(first.app, event({ ...phone, _data: { key: { remoteJidAlt: "111@lid" } } }));
+    expect(first.saved[0]!.chatRef).toBe("111@lid");
+    // Yalnız numaralı eski sohbet varsa @lid ile gelen mesaj ona devam eder.
+    const old = setup({ knownRef: async (refs) => refs.find((r) => r === "222@c.us") ?? null });
+    await ingest(old.app, event({ _data: { key: { remoteJidAlt: "222@s.whatsapp.net" } } }));
+    expect(old.saved[0]!.chatRef).toBe("222@c.us");
+  });
+});
+
+describe("teslim ve medya", () => {
+  it("yalnızca bizim mesajların durumunu alır", () => {
+    const ack = (fromMe: boolean, value: number) =>
+      parseWahaEvent({
+        event: "message.ack",
+        session: "default",
+        payload: { id: "true_1@lid_A", fromMe, ack: value },
+      });
+    expect(ack(true, 3)).toEqual({ kind: "ack", messageId: "waha:true_1@lid_A", status: "read" });
+    expect(ack(false, 3).kind).toBe("ignored");
+    expect(ack(true, 0).kind).toBe("ignored");
+  });
+
+  it("belgeyi indirme olarak sunar", async () => {
+    const { app } = setup({
+      mediaOf: async () => ({ key: "k", mime: "application/pdf", fileName: 'a".pdf' }),
+    });
+    const res = await app.inject({
+      url: "/api/media/00000000-0000-4000-8000-000000000009",
+      headers: { host: HOST, authorization: AUTH },
+    });
+    expect(res.headers["content-disposition"]).toBe("attachment; filename*=UTF-8''a.pdf");
+    expect(res.headers["x-content-type-options"]).toBe("nosniff");
   });
 });
 

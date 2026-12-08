@@ -27,7 +27,7 @@ ardından `node apps/sandbox/scripts/zoho-token.mjs` (kodu terminale yapıştır
 ## Kapatma
 - Bağlantıyı kes: paneldeki düğme; ayrıca telefonda Bağlı cihazlar listesinden kaldırın.
 - Durdur: `docker compose --env-file apps/sandbox/.env.local -f apps/sandbox/docker-compose.yml stop`
-- Her şeyi sil (mesajlar ve oturum anahtarı): aynı komutta `stop` yerine `down -v`; sonra `apps/sandbox/.env.local` dosyasını silin.
+- Her şeyi sil (mesajlar ve oturum anahtarı): aynı komutta `stop` yerine `down -v`; sonra `apps/sandbox/media/` klasörünü ve `apps/sandbox/.env.local` dosyasını silin.
 
 ## Test
 `pnpm test`. Veritabanı testleri yalnızca `IZGI_SANDBOX_TEST_DATABASE_URL` (yerel `izgi_sandbox_test`, 0001–0004 uygulanmış) verilirse koşar.

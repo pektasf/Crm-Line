@@ -1,6 +1,29 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import type { ChatView, StateView } from "../../src/api-types.js";
+import type { ChatView, MessageView, StateView } from "../../src/api-types.js";
+
+const TICKS = {
+  failed: ["!", "gönderilemedi"],
+  sent: ["✓", "gönderildi"],
+  delivered: ["✓✓", "iletildi"],
+  read: ["✓✓", "okundu"],
+  played: ["✓✓", "dinlendi"],
+} as const;
+
+function Media({ message: m }: { message: MessageView }) {
+  const src = `/api/media/${m.id}`;
+  if (m.media === "image") {
+    return (
+      <a href={src} target="_blank" rel="noreferrer">
+        <img src={src} alt="Resim" />
+      </a>
+    );
+  }
+  if (m.media === "audio") return <audio controls preload="metadata" src={src} />;
+  if (m.media === "video") return <video controls preload="metadata" src={src} />;
+  if (m.media === "file") return <a href={src}>📄 {m.fileName ?? "Belge"}</a>;
+  return <em>[medya alınamadı: türü desteklenmiyor, çok büyük veya indirilemedi]</em>;
+}
 
 const STATUS: Record<string, string> = {
   WORKING: "Bağlı",
@@ -270,9 +293,16 @@ export function App() {
                       <div className="day">{day(m.sentAt)}</div>
                     )}
                     <div className={m.direction === "out" ? "msg out" : "msg"}>
-                      {m.type === "media" && <em>[medya henüz indirilmiyor] </em>}
-                      {m.text}
-                      <small>{clock(m.sentAt)}</small>
+                      {m.type === "media" && <Media message={m} />}
+                      {m.text && <span className="text">{m.text}</span>}
+                      <small>
+                        {clock(m.sentAt)}
+                        {m.direction === "out" && m.delivery && (
+                          <span className={`tick ${m.delivery}`} title={TICKS[m.delivery][1]}>
+                            {TICKS[m.delivery][0]}
+                          </span>
+                        )}
+                      </small>
                     </div>
                   </div>
                 ))}
