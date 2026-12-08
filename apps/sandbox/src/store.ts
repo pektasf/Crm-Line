@@ -20,6 +20,8 @@ export interface ChatSummary {
   unread: number;
   preview: string | null;
   lastDirection: "in" | "out";
+  /** Zoho Lead sahibinden gelen sohbet sahibi. */
+  owner: string | null;
   /** Zoho alan yazımı bekliyorsa son hata kodu. */
   syncError: string | null;
 }
@@ -54,6 +56,10 @@ export interface SandboxStore extends FieldJobStore {
   /** Karşı tarafın başlattığı, henüz Lead'e bağlanmamış sohbetler. */
   unlinkedChats(): Promise<{ id: string; ref: string; name: string | null }[]>;
   linkLead(chatId: string, lead: { id: string; name: string }): Promise<void>;
+  /** Lead'e bağlı sohbetler (en son hareketli 50). */
+  linkedChats(): Promise<{ chatId: string; leadId: string }[]>;
+  /** Sahip değiştiyse öncekini kapatıp yenisini yazar. */
+  setOwner(chatId: string, owner: { id: string; name: string; email: string }): Promise<void>;
   markRead(chatId: string): Promise<void>;
   /** Yanıt verilebilecek kimlik: yalnızca size yazmış sohbet, yoksa null. */
   replyTarget(chatId: string): Promise<string | null>;
@@ -140,6 +146,8 @@ export function createStore(db: Kysely<unknown>, contentKey: Buffer): SandboxSto
                last.sent_at AS "lastAt", last.direction AS "lastDirection", last.content,
                (SELECT count(*)::int FROM messages m WHERE m.chat_id = c.id) AS count,
                p.full_name AS lead, p.zoho_id AS "leadId",
+               (SELECT u.full_name FROM chat_owners o JOIN users u ON u.id = o.owner_user_id
+                WHERE o.chat_id = c.id AND o.valid_to IS NULL LIMIT 1) AS owner,
                (SELECT j.last_error FROM zoho_sync_jobs j
                 WHERE j.chat_id = c.id AND j.job_type = 'write_fields' AND j.status <> 'done'
                   AND j.last_error IS NOT NULL
@@ -301,6 +309,39 @@ export function createStore(db: Kysely<unknown>, contentKey: Buffer): SandboxSto
           INSERT INTO chat_patient_links (organization_id, chat_id, patient_id, link_reason)
           VALUES (${ORG_ID}, ${chatId}, ${patient.rows[0]!.id}, 'phone_match')
           ON CONFLICT (chat_id) WHERE valid_to IS NULL DO NOTHING`.execute(tx);
+      });
+    },
+
+    async linkedChats() {
+      const { rows } = await sql<{ chatId: string; leadId: string }>`
+        SELECT c.id AS "chatId", p.zoho_id AS "leadId" FROM chats c
+        JOIN chat_patient_links l ON l.chat_id = c.id AND l.valid_to IS NULL
+        JOIN patients p ON p.id = l.patient_id
+        WHERE c.channel_id = ${CHANNEL_ID}
+        ORDER BY GREATEST(c.last_inbound_at, c.last_outbound_at) DESC NULLS LAST
+        LIMIT 50`.execute(db);
+      return rows;
+    },
+
+    async setOwner(chatId, owner) {
+      await db.transaction().execute(async (tx) => {
+        const user = await sql<{ id: string }>`
+          INSERT INTO users (organization_id, email, full_name, zoho_user_id)
+          VALUES (${ORG_ID}, ${owner.email}, ${owner.name}, ${owner.id})
+          ON CONFLICT (zoho_user_id)
+          DO UPDATE SET email = EXCLUDED.email, full_name = EXCLUDED.full_name
+          RETURNING id`.execute(tx);
+        const userId = user.rows[0]!.id;
+        // Aynı sohbet için eşzamanlı iki yazım olmasın.
+        await sql`SELECT 1 FROM chats WHERE id = ${chatId} FOR UPDATE`.execute(tx);
+        const current = await sql<{ userId: string | null }>`
+          SELECT owner_user_id AS "userId" FROM chat_owners
+          WHERE chat_id = ${chatId} AND valid_to IS NULL`.execute(tx);
+        if (current.rows[0]?.userId === userId) return;
+        await sql`UPDATE chat_owners SET valid_to = now()
+          WHERE chat_id = ${chatId} AND valid_to IS NULL`.execute(tx);
+        await sql`INSERT INTO chat_owners (organization_id, chat_id, owner_user_id, reason)
+          VALUES (${ORG_ID}, ${chatId}, ${userId}, 'auto')`.execute(tx);
       });
     },
 

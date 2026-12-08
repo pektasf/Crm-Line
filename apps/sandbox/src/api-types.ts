@@ -9,6 +9,7 @@ export interface ChatView {
   preview: string | null;
   lastDirection: "in" | "out";
   lead: string | null;
+  owner: string | null;
   leadUrl: string | null;
   /** Zoho bekleme veya yazma hatası açıklaması. */
   zohoError: string | null;

@@ -12,7 +12,15 @@ export interface Lead {
   phones?: string[];
 }
 
+export interface Owner {
+  id: string;
+  name: string;
+  email: string;
+}
+
 export interface ZohoLeads {
+  /** Lead sahibi (docs/api/v8/get-records); kayıt yoksa null. */
+  leadOwner(id: string): Promise<Owner | null>;
   searchByPhone(phone: string): Promise<Lead[]>;
   createLead(input: { lastName: string; phone: string }): Promise<Lead>;
   /** Lead'in verilen alanlarını günceller (docs/api/v8/update-records). */
@@ -128,6 +136,18 @@ export function createZohoLeads(options: ZohoOptions, fetchFn: typeof fetch = fe
         name: String(r.Full_Name ?? r.Last_Name ?? r.id),
         phones: [r.Phone, r.Mobile].filter((v): v is string => typeof v === "string"),
       }));
+    },
+
+    async leadOwner(id) {
+      const { res, body } = await call(`/Leads/${encodeURIComponent(id)}`);
+      if (res.status === 204) return null;
+      if (!res.ok || !Array.isArray(body?.data)) {
+        throw new ZohoError(safeCode(body?.code) ?? `http_${res.status}`);
+      }
+      const owner = body.data[0]?.Owner as Partial<Owner> | undefined;
+      return owner?.id && owner.name && owner.email
+        ? { id: String(owner.id), name: String(owner.name), email: String(owner.email) }
+        : null;
     },
 
     async updateLead(id, fields) {

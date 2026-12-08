@@ -8,6 +8,7 @@ function setup(matches: Lead[], phone: string | null = "+10000000001", chats = 1
     searchByPhone: vi.fn(async () => matches),
     createLead: vi.fn(async () => ({ id: "yeni", name: "Sahte" })),
     updateLead: vi.fn(async () => {}),
+    leadOwner: vi.fn(async () => null),
   };
   const linkLead = vi.fn(async () => {});
   const sync = createLeadSync({
@@ -83,7 +84,7 @@ describe("Lead eşleme", () => {
         unlinkedChats: async () => [{ id: "c", ref: "1@lid", name: null }],
         linkLead: async () => {},
       },
-      zoho: { searchByPhone: async () => [], createLead, updateLead: async () => {} },
+      zoho: { searchByPhone: async () => [], createLead },
       phoneOf: async () => "+10000000001",
       logError: () => {},
       now: () => time,

@@ -22,3 +22,4 @@ apps/sandbox/media/
 
 # Meta kısıtlama kanıtı (ekran görüntüleri depoya eklenmez, takip.md T-21)
 Meta K*/
+apps/sandbox/data/
