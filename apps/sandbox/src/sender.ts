@@ -3,9 +3,12 @@
  * tıklamasıyla, tek tek. Toplu/otomatik gönderim ve insan taklidi yoktur. Belirsiz veya
  * başarısız sonuçta tekrar denenmez ve gönderim kendiliğinden kapanır.
  */
+import type { OutgoingFile } from "./outgoing.js";
+
 export const LIMITS = { minGapMs: 3_000, perHour: 30, perDay: 100, maxLength: 2_000 };
 
 export const SEND_RESULTS = {
+  bad_file: "Bu dosya gönderilemez (izinli tür, en çok 16 MB).",
   sent: "Gönderildi.",
   off: "Gönderim kapalı.",
   empty: "Boş veya çok uzun mesaj gönderilmedi (en çok 2000 karakter).",
@@ -21,11 +24,14 @@ export interface Sender {
   enabled(): boolean;
   setEnabled(value: boolean): void;
   send(chatId: string, text: string): Promise<SendResult>;
+  /** Dosya ve ses; metinle aynı kapı ve aynı sayaçlar. */
+  sendFile(chatId: string, file: OutgoingFile): Promise<SendResult>;
 }
 
 export function createSender(deps: {
   target: (chatId: string) => Promise<string | null>;
   sendText: (chatRef: string, text: string) => Promise<void>;
+  sendMedia: (chatRef: string, file: OutgoingFile) => Promise<void>;
   logError: (context: string, code: string) => void;
   now?: () => number;
 }): Sender {
@@ -35,7 +41,10 @@ export function createSender(deps: {
   // Sayaçlar bellektedir; yeniden başlatınca sıfırlanır ve gönderim yine kapalı başlar.
   let sent: number[] = [];
 
-  async function attempt(chatId: string, text: string): Promise<SendResult> {
+  async function attempt(
+    chatId: string,
+    deliver: (chatRef: string) => Promise<void>,
+  ): Promise<SendResult> {
     const chatRef = await deps.target(chatId);
     if (!chatRef) return "no_target";
     sent = sent.filter((t) => now() - t < 86_400_000);
@@ -45,13 +54,26 @@ export function createSender(deps: {
     if (!enabled) return "off";
     sent.push(now());
     try {
-      await deps.sendText(chatRef, text);
+      await deliver(chatRef);
       return "sent";
     } catch (error) {
       enabled = false;
       const message = (error as Error).message;
       deps.logError("gonderim", /^waha_http_\d+$/.test(message) ? message : (error as Error).name);
       return "failed";
+    }
+  }
+
+  async function exclusive(
+    chatId: string,
+    deliver: (chatRef: string) => Promise<void>,
+  ): Promise<SendResult> {
+    if (busy) return "busy";
+    busy = true;
+    try {
+      return await attempt(chatId, deliver);
+    } finally {
+      busy = false;
     }
   }
 
@@ -64,13 +86,11 @@ export function createSender(deps: {
       if (!enabled) return "off";
       const body = text.trim();
       if (!body || body.length > LIMITS.maxLength) return "empty";
-      if (busy) return "busy";
-      busy = true;
-      try {
-        return await attempt(chatId, body);
-      } finally {
-        busy = false;
-      }
+      return exclusive(chatId, (ref) => deps.sendText(ref, body));
+    },
+    async sendFile(chatId, file) {
+      if (!enabled) return "off";
+      return exclusive(chatId, (ref) => deps.sendMedia(ref, file));
     },
   };
 }

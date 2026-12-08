@@ -17,6 +17,9 @@ QR süresi dolarsa durum "başarısız" olur; "Hat bağla"ya yeniden basın.
 
 `pnpm` yoksa: `npx pnpm@12.25.1 ...`
 
+## Dosya ve ses gönderme
+Metinle aynı kapı ve sınırlar; en çok 16 MB, her dosyada onay sorulur. Fotoğraf JPEG ise fotoğraf, diğer resimler belge olarak gider.
+
 ## Kaçan mesajlar
 Panel açılışta ve 2 dakikada bir WAHA deposundan eksik mesajları tamamlar: en fazla 7 gün geriye ve panelin ilk kaydından eskiye gitmez. "Kayıp yok" garantisi değildir; tamamlanamazsa panelde uyarı görünür.
 

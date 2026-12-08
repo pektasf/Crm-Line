@@ -5,6 +5,7 @@ import Fastify, { type FastifyInstance } from "fastify";
 import { isValidWahaSignature } from "./crypto.js";
 import { createIngest } from "./ingest.js";
 import { downloadName, mediaKind, type MediaStore } from "./media.js";
+import { MAX_SEND_BYTES, outgoingFile } from "./outgoing.js";
 import type { StateView } from "./api-types.js";
 import { SEND_RESULTS, type Sender, type SendResult } from "./sender.js";
 import type { SandboxStore } from "./store.js";
@@ -195,6 +196,23 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
   app.post("/api/sending", async (request) => {
     deps.sender.setEnabled(json(request.body).enabled === true);
     return {};
+  });
+
+  // Gövde ham dosyadır; Origin ve parola denetimi onRequest'te yapılır.
+  app.post("/api/reply-file", { bodyLimit: MAX_SEND_BYTES }, async (request) => {
+    const { chat, name } = request.query as { chat?: unknown; name?: unknown };
+    const id = uuid(chat);
+    const file = outgoingFile(
+      request.headers["content-type"] ?? "",
+      typeof name === "string" ? name : null,
+      Buffer.isBuffer(request.body) ? request.body : Buffer.alloc(0),
+    );
+    const result: SendResult = !id
+      ? "no_target"
+      : file
+        ? await deps.sender.sendFile(id, file)
+        : "bad_file";
+    return { result, message: SEND_RESULTS[result] };
   });
 
   app.post("/api/reply", async (request) => {

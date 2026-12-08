@@ -1,4 +1,5 @@
 import { HISTORY_PAGE } from "./backfill.js";
+import type { OutgoingFile } from "./outgoing.js";
 import { SESSION_NAME } from "./waha-event.js";
 
 /** Panelin gördüğü bağlantı durumu. `UNREACHABLE` ve `NONE` açıkça gösterilir. */
@@ -16,6 +17,8 @@ export interface WahaClient {
   logout(): Promise<void>;
   /** Tek mesaj. Yalnızca gönderim kapısından (sender.ts) çağrılır. */
   sendText(chatRef: string, text: string): Promise<void>;
+  /** Dosya/ses. Yalnızca gönderim kapısından çağrılır. */
+  sendMedia(chatRef: string, file: OutgoingFile): Promise<void>;
   /** Sohbet kimliğinden "+<numara>"; çözülemezse null. */
   phoneOf(chatRef: string): Promise<string | null>;
   /** Depodaki birebir ve diğer mesajlar (medyasız), verilen andan (sn) itibaren. */
@@ -155,6 +158,25 @@ export function createWahaClient(
     async sendText(chatRef, text) {
       ensureOk(
         await call("POST", "/api/sendText", { session: SESSION_NAME, chatId: chatRef, text }),
+      );
+    },
+    // docs/how-to/send-messages (2026-12-08). Ses OGG/Opus ister: convert WAHA'ya yaptırır.
+    async sendMedia(chatRef, file) {
+      const endpoint = {
+        image: "sendImage",
+        voice: "sendVoice",
+        video: "sendVideo",
+        file: "sendFile",
+      };
+      const { kind, mimetype, filename, data } = file;
+      ensureOk(
+        await call("POST", `/api/${endpoint[kind]}`, {
+          session: SESSION_NAME,
+          chatId: chatRef,
+          file: { mimetype, filename, data: data.toString("base64") },
+          ...(kind === "voice" ? { convert: true } : {}),
+          ...(kind === "video" ? { convert: false } : {}),
+        }),
       );
     },
     async logout() {
