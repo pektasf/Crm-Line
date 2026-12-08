@@ -167,6 +167,14 @@ describe.skipIf(!url)("sandbox store (gerçek PostgreSQL)", () => {
     const rows = await sql<{ open: boolean }>`SELECT valid_to IS NULL AS open FROM chat_owners
       WHERE chat_id = ${chat.id} ORDER BY valid_from`.execute(db);
     expect(rows.rows.map((r) => r.open)).toEqual([false, true]);
+
+    // Eski tarihli mesajlar sahip kaydından öncedir; yeni yanıt güncel sahibe sayılır.
+    await store.save({ ...message("z", 0), direction: "out", sentAt: new Date(Date.now() + 1000) });
+    const history = await store.ownerHistory(chat.id);
+    expect(history.map((p) => p.owner)).toEqual(["Sahte b", "Sahte a", null]);
+    expect(history[0]).toMatchObject({ outbound: 1, inbound: 0, to: null });
+    expect(history[1]).toMatchObject({ outbound: 0, lastOutboundAt: null });
+    expect(history[2]!.inbound).toBeGreaterThan(0);
   });
 
   it("giriş, oturum, askı, zincirli işlem kaydı; Zoho sahibi e-postayla eşleşir", async () => {
