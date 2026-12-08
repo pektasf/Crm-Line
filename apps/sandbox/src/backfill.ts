@@ -24,14 +24,16 @@ export function createBackfill(deps: {
   ingest: (message: ChatMessage) => Promise<boolean>;
   logError: (context: string, code: string) => void;
   now?: () => Date;
+  session?: string;
 }): Backfill {
   const now = deps.now ?? (() => new Date());
+  const session = deps.session ?? SESSION_NAME;
   let note: string | null = null;
   let running = false;
 
   const parse = (event: "message.any" | "message.ack", payload: unknown) => {
     try {
-      return parseWahaEvent({ event, session: SESSION_NAME, payload });
+      return parseWahaEvent({ event, session, payload }, session);
     } catch {
       return null; // Bozuk tek kayıt diğerlerini durdurmaz.
     }

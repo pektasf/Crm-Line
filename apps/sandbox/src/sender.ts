@@ -28,10 +28,12 @@ export interface Sender {
   sendFile(chatId: string, file: OutgoingFile): Promise<SendResult>;
 }
 
-export function createSender(deps: {
-  target: (chatId: string) => Promise<string | null>;
-  sendText: (chatRef: string, text: string) => Promise<void>;
-  sendMedia: (chatRef: string, file: OutgoingFile) => Promise<void>;
+export function createSender<T = string>(deps: {
+  target: (chatId: string) => Promise<T | null>;
+  sendText: (target: T, text: string) => Promise<void>;
+  sendMedia: (target: T, file: OutgoingFile) => Promise<void>;
+  /** Sınırların ayrı sayıldığı hat. */
+  lineOf?: (target: T) => string;
   logError: (context: string, code: string) => void;
   now?: () => number;
 }): Sender {
@@ -39,15 +41,17 @@ export function createSender(deps: {
   let enabled = false;
   let busy = false;
   // Sayaçlar bellektedir; yeniden başlatınca sıfırlanır ve gönderim yine kapalı başlar.
-  let sent: number[] = [];
+  const counters = new Map<string, number[]>();
 
   async function attempt(
     chatId: string,
-    deliver: (chatRef: string) => Promise<void>,
+    deliver: (target: T) => Promise<void>,
   ): Promise<SendResult> {
     const chatRef = await deps.target(chatId);
     if (!chatRef) return "no_target";
-    sent = sent.filter((t) => now() - t < 86_400_000);
+    const line = deps.lineOf?.(chatRef) ?? "";
+    const sent = (counters.get(line) ?? []).filter((t) => now() - t < 86_400_000);
+    counters.set(line, sent);
     const lastHour = sent.filter((t) => now() - t < 3_600_000).length;
     if (sent.length >= LIMITS.perDay || lastHour >= LIMITS.perHour) return "limit";
     if (sent.length > 0 && now() - sent[sent.length - 1]! < LIMITS.minGapMs) return "busy";
@@ -66,7 +70,7 @@ export function createSender(deps: {
 
   async function exclusive(
     chatId: string,
-    deliver: (chatRef: string) => Promise<void>,
+    deliver: (target: T) => Promise<void>,
   ): Promise<SendResult> {
     if (busy) return "busy";
     busy = true;

@@ -4,6 +4,8 @@ import { Kysely, PostgresDialect, sql } from "kysely";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { createAuthStore } from "./auth-store.js";
+import { createAuth } from "./auth.js";
 import { CHANNEL_ID, createStore, ORG_ID } from "./store.js";
 import type { ChatMessage } from "./waha-event.js";
 
@@ -76,7 +78,7 @@ describe.skipIf(!url)("sandbox store (gerçek PostgreSQL)", () => {
     expect((await mine()).preview).toBeTruthy();
     await store.markRead((await mine()).id);
     expect((await mine()).unread).toBe(0);
-    expect(await store.replyTarget((await mine()).id)).toBe(ref);
+    expect(await store.replyTarget((await mine()).id)).toMatchObject({ ref });
 
     const other = `9${ref}`;
     await store.save({ ...message("e", 8), chatRef: other, direction: "out" });
@@ -173,6 +175,59 @@ describe.skipIf(!url)("sandbox store (gerçek PostgreSQL)", () => {
     expect(history[0]).toMatchObject({ outbound: 1, inbound: 0, to: null });
     expect(history[1]).toMatchObject({ outbound: 0, lastOutboundAt: null });
     expect(history[2]!.inbound).toBeGreaterThan(0);
+  });
+
+  it("giriş, oturum, askı, zincirli işlem kaydı; Zoho sahibi e-postayla eşleşir", async () => {
+    const auth = createAuth(createAuthStore(db));
+    const email = `${Date.now()}@example.invalid`;
+    const password = "sahte-parola";
+    await auth.setup({ email, name: "Sahte Yönetici", password });
+    const me = (await auth.user((await auth.login(email, password))!))!;
+    expect(me).toMatchObject({ email, role: "admin" });
+
+    const other = { email: `d${email}`, name: "Sahte Danışman", password, role: "agent" as const };
+    expect(await auth.createUser(me, other)).toBe("created");
+    expect(await auth.createUser(me, other)).toBe("exists");
+    const token = (await auth.login(other.email, password))!;
+    const agent = (await auth.user(token))!;
+    expect(agent.role).toBe("agent");
+    expect(await auth.disableUser(me, me.id)).toBe(false);
+    expect(await auth.disableUser(me, agent.id)).toBe(true);
+    expect(await auth.user(token)).toBeNull();
+
+    const store = createStore(db, randomBytes(32));
+    const chat = (await store.listChats()).find((c) => c.ref === ref)!;
+    await store.setOwner(chat.id, { id: `z${ref}`, name: "Zoho Adı", email });
+    expect((await store.listChats()).find((c) => c.ref === ref)!.owner).toBe("Sahte Yönetici");
+
+    const log = await sql<{ prev: string | null; hash: string }>`
+      SELECT prev_hash AS prev, row_hash AS hash FROM audit_logs ORDER BY id`.execute(db);
+    log.rows.slice(1).forEach((row, i) => expect(row.prev).toBe(log.rows[i]!.hash));
+  });
+
+  it("aynı kişi iki hatta iki sohbet olur; danışman yalnız kendisininkini görür", async () => {
+    // Kurulum betiğinin yaptığı gibi ana hattın oturum adı.
+    await sql`UPDATE channels SET session_name = 'default'
+      WHERE id = ${CHANNEL_ID} AND session_name IS NULL`.execute(db);
+    const store = createStore(db, randomBytes(32));
+    const user = await sql<{ id: string }>`
+      INSERT INTO users (organization_id, email, full_name)
+      VALUES (${ORG_ID}, ${`h${Date.now()}@example.invalid`}, 'Sahte Hatlı') RETURNING id`.execute(
+      db,
+    );
+    const userId = user.rows[0]!.id;
+    expect(await store.createLine(userId)).toBe(true);
+    expect(await store.createLine(userId)).toBe(false);
+    const line = (await store.lines()).find((l) => l.userId === userId)!;
+    expect(line).toMatchObject({ name: "Sahte Hatlı" });
+
+    await store.save({ ...message("hat", 50), messageId: `waha:hat:${ref}` }, null, line.id);
+    const own = await store.listChats(userId);
+    expect(own).toHaveLength(1);
+    expect(own[0]).toMatchObject({ ref, lineId: line.id });
+    expect((await store.listChats()).filter((c) => c.ref === ref).length).toBeGreaterThan(1);
+    expect(await store.chatLine(own[0]!.id)).toMatchObject({ session: line.session, userId });
+    expect(await store.knownRef([ref], line.id)).toBe(ref);
   });
 
   it("izgi_app mesajı güncelleyemez ve silemez", async () => {

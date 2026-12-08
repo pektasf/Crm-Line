@@ -4,8 +4,10 @@ import { fileURLToPath } from "node:url";
 import { Kysely, PostgresDialect } from "kysely";
 import pg from "pg";
 
+import { createAuthStore } from "./auth-store.js";
+import { createAuth } from "./auth.js";
 import { buildApp } from "./app.js";
-import { createBackfill } from "./backfill.js";
+import { createBackfill, type Backfill } from "./backfill.js";
 import { readFieldMapping, runFieldSync } from "./field-sync.js";
 import { createIngest } from "./ingest.js";
 import { createLeadLedger } from "./lead-ledger.js";
@@ -13,8 +15,9 @@ import { createLeadSync } from "./lead-sync.js";
 import { createMediaStore } from "./media.js";
 import { runOwnerSync } from "./owner-sync.js";
 import { createSender } from "./sender.js";
-import { createStore } from "./store.js";
-import { createWahaClient } from "./waha-client.js";
+import { createStore, type ChatTarget } from "./store.js";
+import { createWahaClient, type WahaClient } from "./waha-client.js";
+import { SESSION_NAME } from "./waha-event.js";
 import { createZohoLeads, readZohoOptions } from "./zoho.js";
 
 function required(name: string): string {
@@ -42,7 +45,17 @@ const db = new Kysely<unknown>({
 });
 
 const store = createStore(db, contentKey);
-const waha = createWahaClient("http://127.0.0.1:3010", required("SANDBOX_WAHA_API_KEY"));
+const wahaKey = required("SANDBOX_WAHA_API_KEY");
+const clients = new Map<string, WahaClient>();
+// Oturum başına tek istemci: profil fotoğrafı önbelleği korunur.
+const waha = (session: string) => {
+  let client = clients.get(session);
+  if (!client) {
+    client = createWahaClient("http://127.0.0.1:3010", wahaKey, fetch, session);
+    clients.set(session, client);
+  }
+  return client;
+};
 const logError = (context: string, code: string) =>
   process.stderr.write(`sandbox hata: ${context} ${code}
 `);
@@ -54,7 +67,7 @@ const leads = zoho
   ? createLeadSync({
       store,
       zoho,
-      phoneOf: (ref) => waha.phoneOf(ref),
+      phoneOf: (ref, session) => waha(session ?? SESSION_NAME).phoneOf(ref),
       ledger: createLeadLedger({
         path: fileURLToPath(new URL("../data/lead-ledger.json", import.meta.url)),
         key: contentKey,
@@ -77,16 +90,38 @@ const media = createMediaStore({
   apiKey: required("SANDBOX_WAHA_API_KEY"),
   logError,
 });
-const backfill = createBackfill({
-  store,
-  waha,
-  ingest: createIngest({ store, waha, media }),
-  logError,
-});
+// Kaçan mesajlar hat başına tamamlanır.
+const backfills = new Map<string, { name: string; job: Backfill }>();
+async function runBackfills(): Promise<void> {
+  for (const line of await store.lines()) {
+    let entry = backfills.get(line.id);
+    if (!entry) {
+      const client = waha(line.session);
+      const job = createBackfill({
+        store: {
+          firstMessageAt: () => store.firstMessageAt(line.id),
+          storedId: (id, direction) => store.storedId(id, direction, line.id),
+          saveDelivery: (id, status) => store.saveDelivery(id, status),
+        },
+        waha: client,
+        ingest: createIngest({ store, waha: client, media, channelId: line.id }),
+        session: line.session,
+        logError,
+      });
+      entry = { name: line.name, job };
+      backfills.set(line.id, entry);
+    }
+    await entry.job.run();
+  }
+}
+const backfillNote = () =>
+  [...backfills.values()]
+    .flatMap(({ name, job }) => (job.note() ? [`${name}: ${job.note()}`] : []))
+    .join(" · ") || null;
 
 const app = buildApp({
   media,
-  backfillNote: () => backfill.note(),
+  backfillNote,
   assets: new Map([
     ["/", asset("index.html", "text/html")],
     ["/app.js", asset("app.js", "text/javascript")],
@@ -95,28 +130,40 @@ const app = buildApp({
   hmacKey: required("SANDBOX_HMAC_KEY"),
   port,
   panelPassword: required("SANDBOX_PANEL_PASSWORD"),
+  auth: createAuth(createAuthStore(db)),
   store,
   zohoNote: (chatId) =>
     chatId ? (leads?.note(chatId) ?? null) : leads ? null : "Zoho kapalı (anahtar yok).",
   // [DOĞRULANACAK] CRM kayıt adresi biçimi resmî belgede aranmadı.
   leadUrl: (id) =>
     zohoTld && /^[0-9]+$/.test(id) ? `https://crm.zoho.${zohoTld}/crm/tab/Leads/${id}` : null,
-  sender: createSender({
+  sender: createSender<ChatTarget>({
     target: (chatId) => store.replyTarget(chatId),
-    sendText: (ref, text) => waha.sendText(ref, text),
-    sendMedia: (ref, file) => waha.sendMedia(ref, file),
+    sendText: (to, text) => waha(to.session).sendText(to.ref, text),
+    sendMedia: (to, file) => waha(to.session).sendMedia(to.ref, file),
+    lineOf: (to) => to.session,
     logError,
   }),
   waha,
   logError,
 });
 
-// Yalnızca yerel; panel tek parolayla korunur (ADR-011).
+// Giriş tabloları yoksa açık bir mesajla durulur.
+await createAuthStore(db)
+  .hasCredentials()
+  .catch(() => {
+    throw new Error("Giriş tabloları yok: önce node apps/sandbox/scripts/setup.mjs çalıştırın.");
+  });
+if ((await store.lines()).length === 0) {
+  throw new Error("Ana hat tanımsız: önce node apps/sandbox/scripts/setup.mjs çalıştırın.");
+}
+// Yalnızca yerel (ADR-011, ADR-013).
 await app.listen({ host: "127.0.0.1", port });
 process.stdout.write(`Panel: http://127.0.0.1:${port} (Zoho ${leads ? "açık" : "kapalı"})\n`);
 // Açılışta ve sonra düzenli: WAHA geç hazır olsa veya veritabanı bir süre kapansa da tamamlanır.
-void backfill.run();
-setInterval(() => void backfill.run(), 120_000);
+const complete = () => void runBackfills().catch((e: Error) => logError("tamamlama", e.name));
+complete();
+setInterval(complete, 120_000);
 if (leads && zoho) {
   if (mapping) await store.recoverFieldJobs();
   let busy = false;

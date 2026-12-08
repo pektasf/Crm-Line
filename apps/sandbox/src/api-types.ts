@@ -1,6 +1,14 @@
 /** Sunucu ile arayüz arasındaki JSON sözleşmesi. Tarihler ISO metnidir. */
+export interface LineView {
+  id: string;
+  name: string;
+  userId: string | null;
+  status: string;
+}
+
 export interface ChatView {
   id: string;
+  lineId: string;
   ref: string;
   name: string | null;
   lastAt: string;
@@ -38,10 +46,20 @@ export interface OwnerPeriodView {
 }
 
 export interface StateView {
-  status: string;
+  /** Kullanıcının görebildiği hatlar. */
+  lines: LineView[];
   sending: boolean;
   zohoNote: string | null;
   backfillNote: string | null;
   chats: ChatView[];
   messages: MessageView[];
+}
+
+export type Role = "admin" | "agent";
+
+export interface User {
+  id: string;
+  email: string;
+  name: string;
+  role: Role;
 }

@@ -10,7 +10,7 @@ Numara ve ad şifresiz saklanır: panel ekran görüntüsü veya DB dökümü pa
     pnpm --filter @izgi/sandbox build
     pnpm --filter @izgi/sandbox start
 
-Parola: `apps/sandbox/.env.local` içindeki `SANDBOX_PANEL_PASSWORD` (kullanıcı adı boş kalabilir).
+İlk açılışta panel yönetici oluşturmanızı ister; kurulum parolası `apps/sandbox/.env.local` içindeki `SANDBOX_PANEL_PASSWORD`. Sonra e-posta ve parolanızla girilir (ADR-013). Güncellemeden sonra `setup.mjs`'i yeniden çalıştırın.
 
 Panel: http://127.0.0.1:3100 → "Hat bağla" → test telefonunda WhatsApp → Bağlı cihazlar → QR'ı okut.
 QR süresi dolarsa durum "başarısız" olur; "Hat bağla"ya yeniden basın.
@@ -19,6 +19,9 @@ QR süresi dolarsa durum "başarısız" olur; "Hat bağla"ya yeniden basın.
 
 ## Dosya ve ses gönderme
 Metinle aynı kapı ve sınırlar; en çok 16 MB, her dosyada onay sorulur. Fotoğraf JPEG ise fotoğraf, diğer resimler belge olarak gider.
+
+## Hatlar
+Yönetici **Hatlar** bölümünden kullanıcıya hat açar ve QR okutur. Yönetici tüm hatları, danışman yalnız kendisininkini görür. Gönderim sınırı hat başınadır. Yöneticinin bir danışman sohbetini açması okunmamış sayacını sıfırlamaz.
 
 ## Sohbet sahibi
 Zoho Lead sahibi sohbet sahibi olarak görünür, 2 dakikada bir okunur; geçmiş `chat_owners` tablosunda kalır. Yetki vermez.

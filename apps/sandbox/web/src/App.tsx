@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { ChatView, MessageView, StateView, OwnerPeriodView } from "../../src/api-types.js";
+import { STATUS } from "./Lines.js";
 
 const TICKS = {
   failed: ["!", "gönderilemedi"],
@@ -24,16 +25,6 @@ function Media({ message: m }: { message: MessageView }) {
   if (m.media === "file") return <a href={src}>📄 {m.fileName ?? "Belge"}</a>;
   return <em>[medya alınamadı: türü desteklenmiyor, çok büyük veya indirilemedi]</em>;
 }
-
-const STATUS: Record<string, string> = {
-  WORKING: "Bağlı",
-  SCAN_QR_CODE: "QR bekleniyor",
-  STARTING: "Başlatılıyor…",
-  STOPPED: "Durduruldu",
-  FAILED: "Bağlantı başarısız",
-  NONE: "Hat bağlı değil",
-  UNREACHABLE: "WAHA'ya ulaşılamıyor",
-};
 
 const FILTERS = [
   ["all", "Tümü"],
@@ -140,6 +131,7 @@ export function App() {
   const [state, setState] = useState<StateView | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [line, setLine] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<string | null>(null);
@@ -200,12 +192,14 @@ export function App() {
   const needle = query.toLocaleLowerCase("tr");
   const visible = chats.filter(
     (c) =>
+      (!line || c.lineId === line) &&
       (filter !== "unread" || c.unread > 0) &&
       (filter !== "waiting" || c.lastDirection === "in") &&
       [c.name, c.ref, c.lead].some((v) => v?.toLocaleLowerCase("tr").includes(needle)),
   );
   const draft = selected ? (drafts[selected] ?? "") : "";
-  const connected = ["WORKING", "STARTING", "SCAN_QR_CODE"].includes(state?.status ?? "");
+  const lines = state?.lines ?? [];
+  const lineName = (id: string) => lines.find((l) => l.id === id)?.name ?? "";
 
   const send = async () => {
     if (!current || !draft.trim() || busy) return;
@@ -271,12 +265,12 @@ export function App() {
     <div className="app">
       <header>
         <b className="brand">izgi</b>
-        <span className={state?.status === "WORKING" && !offline ? "pill ok" : "pill bad"}>
-          {offline ? "Panele ulaşılamıyor" : (STATUS[state?.status ?? ""] ?? state?.status ?? "…")}
-        </span>
-        <button onClick={() => void act(connected ? "/api/disconnect" : "/api/connect")}>
-          {connected ? "Bağlantıyı kes" : "Hat bağla"}
-        </button>
+        {offline && <span className="pill bad">Panele ulaşılamıyor</span>}
+        {lines.map((l) => (
+          <span key={l.id} className={l.status === "WORKING" && !offline ? "pill ok" : "pill bad"}>
+            {l.name}: {STATUS[l.status] ?? l.status}
+          </span>
+        ))}
         <button
           className={state?.sending ? "on" : ""}
           onClick={() => void act("/api/sending", { enabled: !state?.sending })}
@@ -288,13 +282,6 @@ export function App() {
         <span className="muted">Deneme sandbox'ı: gerçek hasta verisi bağlanmaz.</span>
       </header>
 
-      {state?.status === "SCAN_QR_CODE" && (
-        <div className="qr">
-          <p>Test telefonunda WhatsApp → Bağlı cihazlar → Cihaz bağla</p>
-          <img src={`/qr.png?t=${latest.current}`} alt="QR" width={264} height={264} />
-        </div>
-      )}
-
       <main>
         <nav>
           <input
@@ -303,6 +290,16 @@ export function App() {
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Ad, numara veya Lead ara"
           />
+          {lines.length > 1 && (
+            <select value={line} onChange={(e) => setLine(e.target.value)}>
+              <option value="">Tüm hatlar</option>
+              {lines.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.name}
+                </option>
+              ))}
+            </select>
+          )}
           <div className="filters">
             {FILTERS.map(([key, label]) => (
               <button
@@ -340,6 +337,7 @@ export function App() {
                       <small className={c.lead ? "ok" : ""}>
                         {c.lead ? `Lead: ${c.lead}` : "Zoho bağı yok"}
                         {c.owner ? ` · Sahip: ${c.owner}` : ""}
+                        {lines.length > 1 ? ` · Hat: ${lineName(c.lineId)}` : ""}
                       </small>
                     )}
                   </span>

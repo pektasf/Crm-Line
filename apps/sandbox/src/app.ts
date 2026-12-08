@@ -1,7 +1,10 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 
-import Fastify, { type FastifyInstance } from "fastify";
+import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 
+import { registerAuthRoutes, sessionToken } from "./auth-routes.js";
+import type { User } from "./auth-store.js";
+import type { Auth } from "./auth.js";
 import { isValidWahaSignature } from "./crypto.js";
 import { createIngest } from "./ingest.js";
 import { downloadName, mediaKind, type MediaStore } from "./media.js";
@@ -20,10 +23,13 @@ export interface SandboxDeps {
   /** Derlenmiş arayüz dosyaları (yol → içerik). */
   assets: Map<string, { type: string; body: Buffer | string }>;
   hmacKey: string;
+  /** Yalnızca ilk yöneticiyi kurarken sorulur. */
   panelPassword: string;
+  auth: Auth;
   port: number;
   store: SandboxStore;
-  waha: WahaClient;
+  /** Hattın oturumuna bağlı istemci. */
+  waha: (session: string) => WahaClient;
   sender: Sender;
   /** chatId null: Zoho'nun genel durumu; aksi hâlde sohbetin bekleme nedeni. */
   zohoNote: (chatId: string | null) => string | null;
@@ -33,14 +39,23 @@ export interface SandboxDeps {
   logError: (context: string, code: string) => void;
 }
 
-/** HTTP Basic; kullanıcı adı önemsiz. Diğer kaplar host.docker.internal ile panele ulaşabilir. */
-function hasPassword(header: unknown, password: string): boolean {
-  if (typeof header !== "string" || !header.startsWith("Basic ")) return false;
-  const decoded = Buffer.from(header.slice(6), "base64").toString("utf8");
-  const given = decoded.slice(decoded.indexOf(":") + 1);
+function samePassword(given: string, password: string): boolean {
   const hash = (v: string) => createHash("sha256").update(v).digest();
   return timingSafeEqual(hash(given), hash(password));
 }
+
+/** Oturumsuz açık uçlar (arayüz dosyaları da açıktır). */
+const PUBLIC = new Set(["/api/me", "/api/login", "/api/setup"]);
+/** Yalnızca yönetici. */
+const ADMIN = new Set([
+  "/api/lines",
+  "/api/lines/connect",
+  "/api/lines/disconnect",
+  "/api/lines/:id/qr",
+  "/api/sending",
+  "/api/users",
+  "/api/users/disable",
+]);
 
 const errorCode = (e: unknown): string => {
   const code = (e as { code?: unknown } | null)?.code;
@@ -55,6 +70,9 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
 
   app.removeAllContentTypeParsers();
   app.addContentTypeParser("*", { parseAs: "buffer" }, (_req, body, done) => done(null, body));
+
+  const users = new WeakMap<FastifyRequest, User>();
+  const userOf = (request: FastifyRequest) => users.get(request)!;
 
   app.addHook("onRequest", async (request, reply) => {
     reply.headers({
@@ -72,9 +90,14 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
     if (request.method === "POST" && request.headers.origin !== `http://${host}`) {
       return reply.code(403).send();
     }
-    if (!hasPassword(request.headers.authorization, deps.panelPassword)) {
-      return reply.header("WWW-Authenticate", 'Basic realm="izgi-sandbox"').code(401).send();
-    }
+    // Yönlendiricinin eşlediği yol esas alınır; kodlanmış adres denetimi atlatamaz.
+    const path = request.routeOptions.url ?? "";
+    if (deps.assets.has(path) || PUBLIC.has(path)) return;
+    const user = await deps.auth.user(sessionToken(request));
+    if (!user) return reply.code(401).send({ code: "login_required" });
+    if (ADMIN.has(path) && user.role !== "admin")
+      return reply.code(403).send({ code: "forbidden" });
+    users.set(request, user);
   });
 
   app.setErrorHandler((error, _request, reply) => {
@@ -82,16 +105,20 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
     return reply.code(500).send({ code: "internal_error" });
   });
 
-  const ingest = createIngest(deps);
-
   app.post(INGEST_PATH, async (request, reply) => {
     const raw = Buffer.isBuffer(request.body) ? request.body : Buffer.alloc(0);
     if (!isValidWahaSignature(raw, request.headers["x-webhook-hmac"], deps.hmacKey)) {
       return reply.code(401).send({ code: "invalid_signature" });
     }
     let parsed;
+    let line;
     try {
-      parsed = parseWahaEvent(JSON.parse(raw.toString("utf8")));
+      const body: unknown = JSON.parse(raw.toString("utf8"));
+      const session = (body as { session?: unknown } | null)?.session;
+      line = (await deps.store.lines()).find((l) => l.session === session);
+      // Tanımadığımız oturumun mesajı alınmaz.
+      if (!line) return reply.code(200).send({ result: "ignored" });
+      parsed = parseWahaEvent(body, line.session);
     } catch (error) {
       if (!(error instanceof InvalidEventError || error instanceof SyntaxError)) throw error;
       deps.logError("ingest", "invalid_event");
@@ -103,6 +130,12 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
       await deps.store.saveDelivery(parsed.messageId, parsed.status);
       return reply.code(200).send({ result: "saved" });
     }
+    const ingest = createIngest({
+      store: deps.store,
+      media: deps.media,
+      waha: deps.waha(line.session),
+      channelId: line.id,
+    });
     const isNew = await ingest(parsed.message);
     return reply.code(200).send({ result: isNew ? "saved" : "duplicate" });
   });
@@ -118,21 +151,51 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
   };
   const idOf = (params: unknown) => uuid((params as { id?: unknown }).id);
 
+  registerAuthRoutes(app, {
+    auth: deps.auth,
+    setupPassword: (given) => samePassword(given, deps.panelPassword),
+    body: json,
+    userOf,
+  });
+
   for (const [path, asset] of deps.assets) {
     app.get(path, async (_request, reply) => reply.type(asset.type).send(asset.body));
   }
 
+  /** Yönetici her sohbeti, danışman yalnızca kendi hattındakini görür. */
+  const visible = async (user: User, chatId: string | null) => {
+    const target = chatId ? await deps.store.chatLine(chatId) : null;
+    return target && (user.role === "admin" || target.userId === user.id) ? target : null;
+  };
+  const linesFor = async (user: User) =>
+    Promise.all(
+      (await deps.store.lines())
+        .filter((l) => user.role === "admin" || l.userId === user.id)
+        .map(async ({ id, name, userId, session }) => ({
+          id,
+          name,
+          userId,
+          status: await deps.waha(session).status(),
+        })),
+    );
+
   app.get("/api/state", async (request): Promise<StateView> => {
     const { chat, read } = request.query as { chat?: unknown; read?: unknown };
-    const selected = uuid(chat);
-    if (selected && read === "1") await deps.store.markRead(selected);
-    const [status, chats, messages] = await Promise.all([
-      deps.waha.status(),
-      deps.store.listChats(),
+    const user = userOf(request);
+    const requested = uuid(chat);
+    const selected = requested && (await visible(user, requested)) ? requested : null;
+    // Okundu bilgisi hattın danışmanınındır: yöneticinin izlemesi başkasının sayacını sıfırlamaz.
+    if (selected && read === "1") {
+      const target = await deps.store.chatLine(selected);
+      if (!target?.userId || target.userId === user.id) await deps.store.markRead(selected);
+    }
+    const [lines, chats, messages] = await Promise.all([
+      linesFor(user),
+      deps.store.listChats(user.role === "admin" ? undefined : user.id),
       selected ? deps.store.listMessages(selected) : [],
     ]);
     return {
-      status,
+      lines,
       sending: deps.sender.enabled(),
       zohoNote: deps.zohoNote(null),
       backfillNote: deps.backfillNote?.() ?? null,
@@ -155,6 +218,10 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
     const found = id ? await deps.store.mediaOf(id) : null;
     const kind = found ? mediaKind(found.mime) : null;
     if (!found || !kind) return reply.code(404).send();
+    const user = userOf(request);
+    if (user.role !== "admin" && !(await visible(user, found.chatId ?? null))) {
+      return reply.code(404).send();
+    }
     // Belgeler tarayıcıda açılmaz, indirilir.
     const name = encodeURIComponent(downloadName(found.fileName, found.mime));
     reply.header(
@@ -165,15 +232,14 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
   });
 
   app.get("/api/chats/:id/avatar", async (request, reply) => {
-    const id = idOf(request.params);
-    const ref = id ? await deps.store.chatRef(id) : null;
-    const picture = ref ? await deps.waha.avatar(ref) : null;
+    const target = await visible(userOf(request), idOf(request.params));
+    const picture = target ? await deps.waha(target.session).avatar(target.ref) : null;
     return picture ? reply.type(picture.type).send(picture.data) : reply.code(404).send();
   });
 
   app.get("/api/chats/:id/history", async (request, reply) => {
     const id = idOf(request.params);
-    if (!id) return reply.code(404).send();
+    if (!id || !(await visible(userOf(request), id))) return reply.code(404).send();
     return (await deps.store.ownerHistory(id)).map(
       ({ from, to, lastOutboundAt, ...period }): OwnerPeriodView => ({
         ...period,
@@ -185,23 +251,43 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
   });
 
   app.get("/api/chats/:id/info", async (request, reply) => {
-    const id = idOf(request.params);
-    const ref = id ? await deps.store.chatRef(id) : null;
-    if (!ref) return reply.code(404).send();
-    return { phone: await deps.waha.phoneOf(ref).catch(() => null) };
+    const target = await visible(userOf(request), idOf(request.params));
+    if (!target) return reply.code(404).send();
+    return {
+      phone: await deps
+        .waha(target.session)
+        .phoneOf(target.ref)
+        .catch(() => null),
+    };
   });
 
-  app.get("/qr.png", async (_request, reply) => {
-    const png = await deps.waha.qr();
+  const lineById = async (id: unknown) =>
+    (await deps.store.lines()).find((l) => l.id === id) ?? null;
+
+  app.get("/api/lines", async (request) => linesFor(userOf(request)));
+
+  app.post("/api/lines", async (request) => {
+    const { userId } = json(request.body);
+    const created = await deps.store.createLine(uuid(userId) ?? "");
+    if (created) await deps.auth.audit(userOf(request), "line.create");
+    return { ok: created };
+  });
+
+  app.get("/api/lines/:id/qr", async (request, reply) => {
+    const line = await lineById(idOf(request.params));
+    const png = line ? await deps.waha(line.session).qr() : null;
     return png ? reply.type("image/png").send(png) : reply.code(404).send();
   });
 
-  for (const [path, action] of [
-    ["/api/connect", "connect"],
-    ["/api/disconnect", "logout"],
+  for (const [path, action, record] of [
+    ["/api/lines/connect", "connect", "line.connect"],
+    ["/api/lines/disconnect", "logout", "line.disconnect"],
   ] as const) {
-    app.post(path, async () => {
-      await deps.waha[action]();
+    app.post(path, async (request, reply) => {
+      const line = await lineById(json(request.body).id);
+      if (!line) return reply.code(404).send();
+      await deps.waha(line.session)[action]();
+      await deps.auth.audit(userOf(request), record);
       return {};
     });
   }
@@ -222,18 +308,22 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
     );
     const result: SendResult = !id
       ? "no_target"
-      : file
-        ? await deps.sender.sendFile(id, file)
-        : "bad_file";
+      : !(await visible(userOf(request), id))
+        ? "no_target"
+        : file
+          ? await deps.sender.sendFile(id, file)
+          : "bad_file";
+    if (result === "sent") await deps.auth.audit(userOf(request), "message.send_file", id!);
     return { result, message: SEND_RESULTS[result] };
   });
 
   app.post("/api/reply", async (request) => {
     const { chat, text } = json(request.body);
     const id = uuid(chat);
-    const result: SendResult = id
-      ? await deps.sender.send(id, typeof text === "string" ? text : "")
+    const result: SendResult = (await visible(userOf(request), id))
+      ? await deps.sender.send(id!, typeof text === "string" ? text : "")
       : "no_target";
+    if (result === "sent") await deps.auth.audit(userOf(request), "message.send", id!);
     return { result, message: SEND_RESULTS[result] };
   });
 
