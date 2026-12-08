@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import type { ChatView, MessageView, StateView } from "../../src/api-types.js";
+import type { ChatView, MessageView, StateView, OwnerPeriodView } from "../../src/api-types.js";
 
 const TICKS = {
   failed: ["!", "gönderilemedi"],
@@ -83,6 +83,14 @@ function Details({ chat }: { chat: ChatView }) {
       .then((info) => setPhone(info?.phone ?? null))
       .catch(() => setPhone(null));
   }, [chat.id]);
+  const [history, setHistory] = useState<OwnerPeriodView[]>([]);
+  useEffect(() => {
+    void fetch(`/api/chats/${chat.id}/history`)
+      .then((r) => (r.ok ? (r.json() as Promise<OwnerPeriodView[]>) : []))
+      .then(setHistory)
+      .catch(() => setHistory([]));
+  }, [chat.id, chat.owner, chat.count]);
+  const when = (iso: string) => `${day(iso)} ${clock(iso)}`;
 
   return (
     <aside className="details">
@@ -108,6 +116,21 @@ function Details({ chat }: { chat: ChatView }) {
         </dd>
         <dt>Mesaj sayısı</dt>
         <dd>{chat.count}</dd>
+        <dt>Sahiplik geçmişi</dt>
+        {history.length === 0 && <dd>kayıt yok</dd>}
+        {history.map((p, i) => (
+          <dd key={i}>
+            <b>{p.owner ?? "Sahip kaydından önce"}</b>
+            <br />
+            <small>
+              {p.from ? `${when(p.from)} – ${p.to ? when(p.to) : "şimdi"}` : ""}
+              {p.from && <br />}
+              {p.inbound} gelen, {p.outbound} giden
+              <br />
+              {p.lastOutboundAt ? `Son yanıt: ${when(p.lastOutboundAt)}` : "Yanıt yok"}
+            </small>
+          </dd>
+        ))}
       </dl>
     </aside>
   );

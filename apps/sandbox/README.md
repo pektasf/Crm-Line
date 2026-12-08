@@ -22,6 +22,7 @@ Metinle aynı kapı ve sınırlar; en çok 16 MB, her dosyada onay sorulur. Foto
 
 ## Sohbet sahibi
 Zoho Lead sahibi sohbet sahibi olarak görünür, 2 dakikada bir okunur; geçmiş `chat_owners` tablosunda kalır. Yetki vermez.
+Sağ sütundaki geçmiş, her sahiplik dönemindeki mesajları gösterir; mesajı kimin yazdığını değil, o sırada sahibin kim olduğunu bildirir.
 Lead açma günlüğü `apps/sandbox/data/` içindedir; her şeyi silerken bu klasörü de silin.
 
 ## Kaçan mesajlar

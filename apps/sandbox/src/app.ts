@@ -6,7 +6,7 @@ import { isValidWahaSignature } from "./crypto.js";
 import { createIngest } from "./ingest.js";
 import { downloadName, mediaKind, type MediaStore } from "./media.js";
 import { MAX_SEND_BYTES, outgoingFile } from "./outgoing.js";
-import type { StateView } from "./api-types.js";
+import type { OwnerPeriodView, StateView } from "./api-types.js";
 import { SEND_RESULTS, type Sender, type SendResult } from "./sender.js";
 import type { SandboxStore } from "./store.js";
 import type { WahaClient } from "./waha-client.js";
@@ -169,6 +169,19 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
     const ref = id ? await deps.store.chatRef(id) : null;
     const picture = ref ? await deps.waha.avatar(ref) : null;
     return picture ? reply.type(picture.type).send(picture.data) : reply.code(404).send();
+  });
+
+  app.get("/api/chats/:id/history", async (request, reply) => {
+    const id = idOf(request.params);
+    if (!id) return reply.code(404).send();
+    return (await deps.store.ownerHistory(id)).map(
+      ({ from, to, lastOutboundAt, ...period }): OwnerPeriodView => ({
+        ...period,
+        from: from?.toISOString() ?? null,
+        to: to?.toISOString() ?? null,
+        lastOutboundAt: lastOutboundAt?.toISOString() ?? null,
+      }),
+    );
   });
 
   app.get("/api/chats/:id/info", async (request, reply) => {
