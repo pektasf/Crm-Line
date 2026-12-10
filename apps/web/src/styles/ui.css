@@ -211,18 +211,12 @@
   white-space: nowrap;
 }
 
-.wait .icon,
+.badge .icon,
 .warnmark .icon {
   width: 12px;
   height: 12px;
 }
 
-.wait--fresh {
-  background: var(--hover);
-  color: var(--text-2);
-}
-
-.wait--late,
 .warnmark,
 .count--warn,
 .badge--bad {
@@ -231,11 +225,36 @@
   color: var(--warn);
 }
 
-.wait--overdue {
-  background: var(--warn);
-  color: var(--on-warn);
+/*
+ * Rozet tonları (components/ui/Badge.tsx). Anlam renk + ikon + metinle verilir.
+ * Bekleme: <15 dk nötr/saat, ≥15 dk dikkat (amber)/saat, ≥60 dk kritik (kırmızı)/uyarı.
+ */
+.badge {
+  font-variant-numeric: tabular-nums;
 }
 
+.badge--neutral {
+  background: var(--hover);
+  color: var(--text-2);
+}
+
+.badge--accent {
+  min-width: 20px;
+  justify-content: center;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.badge--caution {
+  border-color: var(--caution-line);
+  background: var(--caution-bg);
+  color: var(--caution);
+}
+
+.badge--danger {
+  background: var(--danger);
+  color: var(--on-danger);
+}
 .badge--ok {
   border-color: var(--accent-line);
   background: var(--accent-weak);
@@ -264,4 +283,58 @@
 
 .dot--ok {
   background: var(--status-ok);
+}
+
+.btn--sm {
+  min-height: 28px;
+  padding: 4px 10px;
+  font-size: var(--fs-sm);
+}
+
+.btn .icon {
+  width: 16px;
+  height: 16px;
+}
+
+/* İskelet (components/ui/Skeleton.tsx): sabit ölçü, yavaş nabız; hareket azaltmada durur. */
+.skel {
+  display: block;
+  height: 10px;
+  border-radius: var(--radius-sm);
+  background: var(--skeleton);
+  animation: skel-pulse 1.6s ease-in-out infinite;
+}
+
+.skel--circle {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 50%;
+}
+
+.skel--pill {
+  height: 16px;
+  border-radius: var(--radius-pill);
+}
+
+.skel--w-xs {
+  width: 36px;
+}
+.skel--w-sm {
+  width: 64px;
+}
+.skel--w-md {
+  width: 40%;
+}
+.skel--w-lg {
+  width: 62%;
+}
+.skel--w-full {
+  width: 100%;
+}
+
+@keyframes skel-pulse {
+  50% {
+    opacity: 0.45;
+  }
 }
