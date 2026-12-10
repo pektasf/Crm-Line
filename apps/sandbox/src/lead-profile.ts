@@ -233,3 +233,50 @@ export function detectTreatment(texts: string[]): Treatment | null {
   const found = TREATMENTS.filter((t) => KEYWORDS[t].some((k) => mentions(text, k)));
   return found.length === 1 ? found[0]! : null;
 }
+
+/** Yeni Lead alan ayarı (env). Boş alan adı: o alan yazılmaz. */
+export interface LeadDefaults {
+  company: string;
+  status: string;
+  source: string;
+  languageField: string;
+  treatmentField: string;
+}
+
+/** Zoho alan API adı; Türkçe harf içerebilir (tedavi alanının gerçek adı DOĞRULANACAK). */
+const FIELD = /^\p{L}[\p{L}\p{N}_]{0,99}$/u;
+
+export function readLeadDefaults(env: NodeJS.ProcessEnv): LeadDefaults {
+  const get = (key: string, fallback: string) => env[key]?.trim() ?? fallback;
+  const defaults = {
+    company: get("ZOHO_LEAD_COMPANY", "Fatih Clinic").slice(0, 200),
+    status: get("ZOHO_LEAD_STATUS_NEW", "Yeni Başvuru").slice(0, 120),
+    source: get("ZOHO_LEAD_SOURCE", "Whatsapp").slice(0, 120),
+    languageField: get("ZOHO_FIELD_LANGUAGE", "Languages"),
+    // Varsayılan boş: tedavi yazımı kapalı (alan adı doğrulanana kadar).
+    treatmentField: get("ZOHO_FIELD_TREATMENT", ""),
+  };
+  for (const field of [defaults.languageField, defaults.treatmentField]) {
+    if (field && !FIELD.test(field))
+      throw new Error("ZOHO_FIELD_* geçerli bir Zoho alan API adı olmalı.");
+  }
+  return defaults;
+}
+
+/**
+ * Yeni Lead'in ek alanları. Company zorunlu olabilir (fixed); diğerleri Zoho reddederse atlanır.
+ * Boş değerli alan gönderilmez.
+ */
+export function leadFieldsFor(
+  texts: string[],
+  config: LeadDefaults,
+): { fixed: Record<string, string>; optional: Record<string, string> } {
+  const optional: Record<string, string> = {};
+  if (config.status) optional.Lead_Status = config.status;
+  if (config.source) optional.Lead_Source = config.source;
+  const language = config.languageField ? detectLanguage(texts) : null;
+  if (language) optional[config.languageField] = language;
+  const treatment = config.treatmentField ? detectTreatment(texts) : null;
+  if (treatment) optional[config.treatmentField] = treatment;
+  return { fixed: config.company ? { Company: config.company } : {}, optional };
+}

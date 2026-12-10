@@ -1,6 +1,47 @@
 import { describe, expect, it } from "vitest";
 
-import { detectLanguage, detectTreatment } from "./lead-profile.js";
+import {
+  detectLanguage,
+  detectTreatment,
+  leadFieldsFor,
+  readLeadDefaults,
+} from "./lead-profile.js";
+
+describe("yeni Lead alan seti", () => {
+  it("varsayılanlar: Status, Source, Company, dil; tedavi alanı adı yoksa tedavi yazılmaz", () => {
+    const config = readLeadDefaults({});
+    expect(leadFieldsFor(["Merhaba, implant fiyatı ne kadar?"], config)).toEqual({
+      fixed: { Company: "Fatih Clinic" },
+      optional: { Lead_Status: "Yeni Başvuru", Lead_Source: "Whatsapp", Languages: "Turkish" },
+    });
+  });
+
+  it("tedavi alanı env ile açılır; belirsiz dil/tedavi gönderilmez", () => {
+    const config = readLeadDefaults({
+      ZOHO_FIELD_TREATMENT: "İlgilenilen_Tedavi",
+      ZOHO_LEAD_COMPANY: "Sahte Klinik",
+    });
+    expect(leadFieldsFor(["implant"], config)).toEqual({
+      fixed: { Company: "Sahte Klinik" },
+      optional: {
+        Lead_Status: "Yeni Başvuru",
+        Lead_Source: "Whatsapp",
+        İlgilenilen_Tedavi: "Implant",
+      },
+    });
+    expect(leadFieldsFor(["ok"], config).optional).toEqual({
+      Lead_Status: "Yeni Başvuru",
+      Lead_Source: "Whatsapp",
+    });
+  });
+
+  it("boş env değeri alanı kapatır; geçersiz alan adı reddedilir", () => {
+    const config = readLeadDefaults({ ZOHO_LEAD_COMPANY: "", ZOHO_FIELD_LANGUAGE: "" });
+    expect(leadFieldsFor(["Merhaba, ne kadar?"], config).fixed).toEqual({});
+    expect(leadFieldsFor(["Merhaba, ne kadar?"], config).optional).not.toHaveProperty("Languages");
+    expect(() => readLeadDefaults({ ZOHO_FIELD_TREATMENT: "a b" })).toThrow();
+  });
+});
 
 // Yalnızca uydurma, kişisel veri taşımayan örnek cümleler.
 describe("dil ayıklama (yerel, ağsız)", () => {
