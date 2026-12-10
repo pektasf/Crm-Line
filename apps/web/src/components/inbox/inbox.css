@@ -41,8 +41,8 @@
 
 .list__head {
   display: grid;
-  gap: 10px;
-  padding: 14px;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-3) var(--space-2);
   border-bottom: 1px solid var(--border);
 }
 
@@ -50,7 +50,13 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
+}
+
+.list__sub {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
 }
 
 .search {
@@ -69,93 +75,298 @@
   background: var(--bg);
 }
 
-.tabs {
+/*
+ * Sahiplik sekmeleri: sayı üstte, etiket altta; dört sekme 340px'te tek satıra sığar ve hiçbir
+ * etiket kesilmez. Sığmazsa (büyük yazı, %200 yakınlaştırma) satır yatay kayar, yine kesilmez.
+ */
+.seg {
   display: flex;
-  flex-wrap: wrap;
+  gap: 2px;
+  margin-inline: calc(var(--space-1) * -1);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.seg__btn {
+  display: grid;
+  flex: 1 0 auto;
+  justify-items: center;
+  gap: 1px;
+  min-height: 44px;
+  padding: var(--space-1) var(--space-2) 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-2);
+}
+
+.seg__btn:hover {
+  background: var(--hover);
+}
+
+.seg__btn:focus-visible {
+  outline-offset: -2px;
+}
+
+.seg__count {
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.seg__label {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.seg__btn[aria-pressed="true"] {
+  color: var(--accent);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.list__filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
   gap: 6px;
 }
 
-.chip {
-  padding: 4px 10px;
-  border: 1px solid var(--border-strong);
-  border-radius: 999px;
-  background: var(--surface);
-  font-size: 12px;
+.list__filters select {
+  min-height: 32px;
+  padding: 4px 6px;
+  font-size: var(--fs-sm);
+  text-overflow: ellipsis;
 }
 
-.chip span {
-  color: var(--muted);
+/* Bağlantı koptu: uyarı + son güncelleme + yeniden dene; satırlar soluk kalır. */
+.list__stale {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--warn-line);
+  background: var(--warn-bg);
+  color: var(--warn);
+  font-size: var(--fs-sm);
 }
 
-.chip[aria-pressed="true"] {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--on-accent);
+.list__stale p {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
 }
 
-.chip[aria-pressed="true"] span {
-  color: var(--accent-line);
+.list__stale .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.list__ago {
+  flex: 1;
+  font-variant-numeric: tabular-nums;
 }
 
 .list__rows {
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
 }
 
+.list__rows--stale .chatrow {
+  opacity: 0.6;
+}
+
+.list .empty {
+  padding: var(--space-8) var(--space-4);
+}
+
+.empty--alert .empty__icon {
+  color: var(--warn);
+}
+
+/*
+ * Sohbet satırı (rahat yoğunluk, ~60px). Üst: ad, etiket noktaları, saat. Alt: hat pili,
+ * önizleme, bekleme ve okunmamış rozetleri. Seçili satır: açık yeşil zemin + solda 3px çizgi.
+ * content-visibility: ekran dışındaki satırlar çizilmez (sanallaştırma yerine).
+ */
 .chatrow {
+  position: relative;
   display: flex;
-  gap: 10px;
-  padding: 11px 12px;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--chatrow-h);
+  padding: var(--space-2) var(--space-3);
   border-bottom: 1px solid var(--border);
-  border-left: 4px solid var(--line);
-  text-decoration: none;
+  cursor: pointer;
+  content-visibility: auto;
+  contain-intrinsic-size: auto var(--chatrow-h);
 }
 
 .chatrow:hover {
   background: var(--hover);
 }
 
-.chatrow[aria-current="true"] {
+.chatrow:focus-visible {
+  outline-offset: -2px;
+}
+
+.chatrow--selected,
+.chatrow--selected:hover {
   background: var(--accent-weak);
+}
+
+.chatrow--selected::before {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: var(--chatrow-selected);
+  content: "";
 }
 
 .chatrow__body {
   display: grid;
   flex: 1;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
 }
 
-.chatrow__line {
+.chatrow__top,
+.chatrow__bottom {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
+  min-width: 0;
 }
 
-.chatrow__line b,
+.chatrow__name {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chatrow--unread .chatrow__name {
+  font-weight: 750;
+}
+
+.chatrow__tags {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+}
+
+.chatrow__tags .tagdot {
+  width: 8px;
+  height: 8px;
+}
+
+.chatrow__more {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+.chatrow__zoho {
+  display: inline-flex;
+  flex: none;
+  color: var(--warn);
+}
+
+.chatrow__zoho .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.chatrow__time {
+  flex: none;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.chatrow--unread .chatrow__time {
+  color: var(--accent);
+  font-weight: 700;
+}
+
 .chatrow__preview {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chatrow--unread .chatrow__preview {
+  color: var(--text-2);
+}
+
+.chatrow__out {
+  font-weight: 600;
+}
+
+/* Seçili satırın açık yeşil zemininde --muted 4.15:1 kalır; metin bir ton koyulaşır. */
+.chatrow--selected .chatrow__preview,
+.chatrow--selected .chatrow__time,
+.chatrow--selected .chatrow__more {
+  color: var(--text-2);
+}
+
+/* Hat pili: renk yalnız kimliktir (nokta); metin nötr. */
+.linepill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  max-width: 96px;
+  padding: 0 6px 0 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.linepill__dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--line);
+}
+
+.linepill__name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.chatrow time {
+.chatrow .badge {
   flex: none;
-  color: var(--muted);
-  font-size: 11px;
 }
 
-.chatrow__preview {
-  color: var(--muted);
-  font-size: 13px;
+.chatrow--skel {
+  cursor: default;
 }
 
-.chatrow__tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
+.chatrow--skel:hover {
+  background: transparent;
 }
 
+.chatrow--skel .chatrow__top,
+.chatrow--skel .chatrow__bottom {
+  height: 18px;
+}
 .picker {
   position: relative;
 }

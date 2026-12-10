@@ -1,61 +1,212 @@
-import { listTime } from "../../domain/format";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
+
+import { waited } from "../../domain/follow";
+import { ago, listTime } from "../../domain/format";
 import {
   chatTitle,
+  emptyCopy,
   filterChats,
   lineTone,
   NO_OWNER,
   ownersOf,
+  rowLabel,
+  STATUSES,
   tabCounts,
   TABS,
+  type ChatFilters,
+  type Status,
   type Tab,
 } from "../../domain/inbox";
-import { inboxHash } from "../../lib/route";
-import type { StateView } from "../../services/api";
-import { Avatar } from "../ui/Avatar";
-import { Icon } from "../ui/Icon";
-import { Wait } from "../ui/Wait";
+import {
+  globalKeyAction,
+  listKeyAction,
+  readShortcutsOn,
+  SHORTCUTS_PREF_KEY,
+  stepIndex,
+  type KeyTarget,
+} from "../../domain/shortcuts";
 import { tagsOf } from "../../domain/tags";
+import { inboxHash, viewHash } from "../../lib/route";
+import type { StateView, TagView } from "../../services/api";
+import { useNow } from "../../state/use-now";
+import { Avatar } from "../ui/Avatar";
+import { Badge } from "../ui/Badge";
+import { EmptyState } from "../ui/EmptyState";
+import { Icon } from "../ui/Icon";
+import { Skeleton } from "../ui/Skeleton";
+import { Wait } from "../ui/Wait";
 import { LinePicker } from "./LinePicker";
+
+/** Satırda en çok bu kadar etiket noktası; fazlası "+N". */
+const MAX_TAG_DOTS = 3;
+const HINT_ID = "chatlist-hint";
+
+function shortcutsOn() {
+  try {
+    return readShortcutsOn(localStorage.getItem(SHORTCUTS_PREF_KEY));
+  } catch {
+    return true;
+  }
+}
+
+function keyTarget(target: EventTarget | null): KeyTarget {
+  if (!(target instanceof Element)) return { tagName: "" };
+  return {
+    tagName: target.tagName,
+    type: target.getAttribute("type"),
+    isContentEditable: target instanceof HTMLElement && target.isContentEditable,
+    role: target.getAttribute("role"),
+    inDialog: !!target.closest('[aria-modal="true"], dialog[open]'),
+  };
+}
+
+const prefersReducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function ChatList({
   state,
+  me,
   selected,
-  query,
+  filters,
   onQuery,
-  lineId,
   onLine,
-  tab,
   onTab,
-  tagId,
+  onStatus,
   onTag,
-  owner,
   onOwner,
+  onClear,
+  offline,
+  updatedAt,
+  onRetry,
 }: {
   state: StateView;
+  /** Panel kullanıcısının adı ("Bana atanan"). */
+  me: string;
   selected: string | null;
-  query: string;
+  filters: Required<Omit<ChatFilters, "me">>;
   onQuery: (value: string) => void;
-  lineId: string;
   onLine: (id: string) => void;
-  tab: Tab;
   onTab: (tab: Tab) => void;
-  tagId: string;
+  onStatus: (status: Status) => void;
   onTag: (id: string) => void;
-  owner: string;
   onOwner: (owner: string) => void;
+  onClear: () => void;
+  offline: boolean;
+  updatedAt: number | null;
+  onRetry: () => Promise<void>;
 }) {
   const { chats, lines, tags } = state;
-  const visible = filterChats(chats, { query, lineId, tab, owner, tagId });
-  const counts = tabCounts(chats, lineId);
+  const { query, lineId, tab, status, owner, tagId } = filters;
+  const visible = useMemo(
+    () => filterChats(chats, { ...filters, me }),
+    // filters nesnesi her çizimde yenidir; alanları tek tek izlenir.
+    [chats, me, query, lineId, tab, status, owner, tagId],
+  );
+  const counts = useMemo(() => tabCounts(chats, lineId, me), [chats, lineId, me]);
   const online = lines.filter((l) => l.status === "WORKING").length;
+  // Bekleme rozetleri ve "x sn önce" için saat; kopuklukta saniyelik, yoksa yarım dakikalık.
+  const now = useNow(offline ? 1_000 : 30_000);
+  const minuteNow = Math.floor(now / 60_000) * 60_000;
+
+  const listRef = useRef<HTMLUListElement>(null);
+  const rows = useRef(new Map<string, HTMLLIElement>());
+  const register = useCallback((id: string, el: HTMLLIElement | null) => {
+    if (el) rows.current.set(id, el);
+    else rows.current.delete(id);
+  }, []);
+
+  // Dolaşan tabindex: klavye odağı seçili sohbetten ayrılabilir (seçim odağı izlemez;
+  // Enter açar). Seçim değişince odak tutucusu yeniden seçili sohbete döner.
+  const [active, setActive] = useState<{ id: string; at: string | null } | null>(null);
+  const has = (id: string | null | undefined) => !!id && visible.some((c) => c.id === id);
+  const focusId =
+    active && active.at === selected && has(active.id)
+      ? active.id
+      : has(selected)
+        ? selected
+        : (visible[0]?.id ?? null);
+
+  const open = useCallback((id: string) => {
+    window.location.hash = inboxHash(id);
+  }, []);
+  // Satır işlevi seçime bağlı olmasın (her seçimde tüm satırlar yeniden çizilmesin).
+  const selectedRef = useRef(selected);
+  useEffect(() => {
+    selectedRef.current = selected;
+  }, [selected]);
+  const onFocusRow = useCallback((id: string) => setActive({ id, at: selectedRef.current }), []);
+
+  const onListKey = (e: ReactKeyboardEvent<HTMLUListElement>) => {
+    const action = listKeyAction(e.key);
+    if (!action || !focusId || e.altKey || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    if (action === "open") return open(focusId);
+    const index = stepIndex(
+      visible.findIndex((c) => c.id === focusId),
+      visible.length,
+      action,
+    );
+    const id = visible[index]?.id;
+    if (!id) return;
+    setActive({ id, at: selected });
+    rows.current.get(id)?.focus();
+  };
+
+  // J/K: sonraki/önceki sohbeti açar (metin alanında, iletişim kutusunda ve tercih kapalıyken yok).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
+      const action = globalKeyAction(
+        {
+          key: e.key,
+          ctrlKey: e.ctrlKey,
+          metaKey: e.metaKey,
+          altKey: e.altKey,
+          shiftKey: e.shiftKey,
+          isComposing: e.isComposing,
+          target: keyTarget(e.target),
+        },
+        shortcutsOn(),
+      );
+      if (!action) return;
+      const index = stepIndex(
+        visible.findIndex((c) => c.id === selected),
+        visible.length,
+        action,
+      );
+      const id = visible[index]?.id;
+      if (!id) return;
+      e.preventDefault();
+      if (id !== selected) open(id);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [visible, selected, open]);
+
+  // Sohbet değişince seçili satır görünür alana kayar; odak listedeyse onu izler.
+  useEffect(() => {
+    const el = selected ? rows.current.get(selected) : undefined;
+    if (!el) return;
+    if (listRef.current?.contains(document.activeElement)) el.focus({ preventScroll: true });
+    el.scrollIntoView({ block: "nearest", behavior: prefersReducedMotion() ? "auto" : "smooth" });
+  }, [selected]);
+
+  const empty = visible.length === 0 ? emptyCopy(chats.length, { ...filters, me }) : null;
 
   return (
-    <section className="list" aria-label="Sohbetler">
+    <section className="list" aria-labelledby="chatlist-title">
       <header className="list__head">
         <div className="list__top">
           <div>
-            <h1>Gelen kutusu</h1>
-            <p className="muted">
+            <h1 id="chatlist-title">Gelen kutusu</h1>
+            <p className="list__sub">
               {online}/{lines.length} hat bağlı
             </p>
           </div>
@@ -71,7 +222,32 @@ export function ChatList({
             aria-label="Sohbet ara"
           />
         </label>
-        <label className="search">
+        <div className="seg" role="group" aria-label="Sahipliğe göre süz">
+          {TABS.map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              className="seg__btn"
+              aria-pressed={tab === key}
+              onClick={() => onTab(key)}
+            >
+              <span className="seg__count">{counts[key]}</span>
+              <span className="seg__label">{label}</span>
+            </button>
+          ))}
+        </div>
+        <div className="list__filters">
+          <select
+            value={status}
+            onChange={(e) => onStatus(e.target.value as Status)}
+            aria-label="Duruma göre süz"
+          >
+            {STATUSES.map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
+          </select>
           <select
             value={owner}
             onChange={(e) => onOwner(e.target.value)}
@@ -85,83 +261,287 @@ export function ChatList({
             ))}
             <option value={NO_OWNER}>Sahibi yok</option>
           </select>
-        </label>
-        <div className="tabs" role="group" aria-label="Süzgeç">
-          {TABS.map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              className="chip"
-              aria-pressed={tab === key}
-              onClick={() => onTab(key)}
+          {tags.length > 0 && (
+            <select
+              value={tagId}
+              aria-label="Etikete göre süz"
+              onChange={(e) => onTag(e.target.value)}
             >
-              {label} <span>{counts[key]}</span>
-            </button>
-          ))}
+              <option value="">Etiket: tümü</option>
+              {tags.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
-        {tags.length > 0 && (
-          <select
-            className="tagfilter"
-            value={tagId}
-            aria-label="Etikete göre süz"
-            onChange={(e) => onTag(e.target.value)}
-          >
-            <option value="">Tüm etiketler</option>
-            {tags.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
-        )}
       </header>
 
-      <ul className="list__rows">
-        {visible.map((c) => (
-          <li key={c.id}>
-            <a
-              href={inboxHash(c.id)}
-              className={`chatrow line-tone-${lineTone(lines, c.lineId)}`}
-              aria-current={c.id === selected ? "true" : undefined}
-            >
-              <Avatar name={chatTitle(c)} chatId={c.id} />
-              <span className="chatrow__body">
-                <span className="chatrow__line">
-                  <b>{chatTitle(c)}</b>
-                  <time>{listTime(c.lastAt)}</time>
-                </span>
-                <span className="chatrow__preview">
-                  {c.lastDirection === "out" ? "Yanıt: " : ""}
-                  {c.preview ?? "Medya"}
-                </span>
-                <span className="chatrow__line">
-                  <span className="chatrow__tags">
-                    <span className="linetag">
-                      {lines.find((l) => l.id === c.lineId)?.name ?? "Hat"}
-                    </span>
-                    {tagsOf(c.tagIds, tags).map((t) => (
-                      <span key={t.id} className={`tagdot tag--${t.color}`} title={t.name}>
-                        <span className="sr-only">{t.name}</span>
-                      </span>
-                    ))}
-                    {c.waitingSince && <Wait since={c.waitingSince} />}
-                    {c.zohoError && (
-                      <span className="warnmark" title={c.zohoError}>
-                        <Icon name="alert" /> Zoho
-                      </span>
-                    )}
-                  </span>
-                  {c.unread > 0 && <span className="count">{c.unread}</span>}
-                </span>
-              </span>
+      {offline && <StaleNotice updatedAt={updatedAt} now={now} onRetry={onRetry} />}
+
+      {empty ? (
+        <EmptyState
+          compact
+          icon={empty.action === "lines" ? "phone" : "filter"}
+          title={empty.title}
+          description={empty.description}
+        >
+          {empty.action === "lines" ? (
+            <a className="btn" href={viewHash("lines")}>
+              Hatlara git
             </a>
-          </li>
-        ))}
-      </ul>
-      {visible.length === 0 && (
-        <p className="muted pad">
-          {chats.length === 0 ? "Henüz mesaj yok." : "Bu süzgece uyan sohbet yok."}
-        </p>
+          ) : (
+            <button type="button" className="btn" onClick={onClear}>
+              Süzgeçleri temizle
+            </button>
+          )}
+        </EmptyState>
+      ) : (
+        <>
+          <p id={HINT_ID} className="sr-only">
+            Ok tuşlarıyla gezin, Enter ile açın. J sonraki, K önceki sohbet.
+          </p>
+          <ul
+            ref={listRef}
+            role="listbox"
+            aria-label={`Sohbetler, ${visible.length}`}
+            aria-describedby={HINT_ID}
+            className={offline ? "list__rows list__rows--stale" : "list__rows"}
+            onKeyDown={onListKey}
+          >
+            {visible.map((c) => {
+              const title = chatTitle(c);
+              const time = listTime(c.lastAt);
+              const line = lines.find((l) => l.id === c.lineId);
+              const chatTags = tagsOf(c.tagIds, tags);
+              const preview = c.preview ?? "Medya";
+              return (
+                <ChatRow
+                  key={c.id}
+                  id={c.id}
+                  title={title}
+                  time={time}
+                  lastAt={c.lastAt}
+                  preview={preview}
+                  outgoing={c.lastDirection === "out"}
+                  lineName={line?.name ?? "Hat"}
+                  tone={lineTone(lines, c.lineId)}
+                  unread={c.unread}
+                  waitingSince={c.waitingSince}
+                  now={c.waitingSince ? minuteNow : 0}
+                  zohoError={c.zohoError}
+                  tags={chatTags}
+                  selected={c.id === selected}
+                  tabbable={c.id === focusId}
+                  label={rowLabel({
+                    title,
+                    unread: c.unread,
+                    wait: c.waitingSince ? waited(c.waitingSince, minuteNow).text : null,
+                    lineName: line?.name ?? "Hat",
+                    time,
+                    preview: `${c.lastDirection === "out" ? "Yanıt: " : ""}${preview}`,
+                    tags: chatTags.map((t) => t.name),
+                    zohoError: !!c.zohoError,
+                  })}
+                  onOpen={open}
+                  onFocusRow={onFocusRow}
+                  register={register}
+                />
+              );
+            })}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}
+
+/** Bağlantı koptu: son veri soluk kalır; uyarı bir kez duyurulur, süre etiketi canlı değildir. */
+function StaleNotice({
+  updatedAt,
+  now,
+  onRetry,
+}: {
+  updatedAt: number | null;
+  now: number;
+  onRetry: () => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="list__stale">
+      <p role="alert">
+        <Icon name="alert" /> Bağlantı koptu; liste güncel olmayabilir.
+      </p>
+      <span className="list__ago">
+        {updatedAt ? `Son güncelleme ${ago(updatedAt, now)}` : "Henüz güncellenmedi"}
+      </span>
+      <button
+        type="button"
+        className="btn btn--sm"
+        disabled={busy}
+        onClick={() => {
+          setBusy(true);
+          void onRetry().finally(() => setBusy(false));
+        }}
+      >
+        <Icon name="refresh" /> {busy ? "Deneniyor…" : "Yeniden dene"}
+      </button>
+    </div>
+  );
+}
+
+type RowProps = {
+  id: string;
+  title: string;
+  time: string;
+  lastAt: string;
+  preview: string;
+  outgoing: boolean;
+  lineName: string;
+  tone: number;
+  unread: number;
+  waitingSince: string | null;
+  /** Bekleme rozetinin hesaplandığı dakika; bekleme yoksa 0 (satır gereksiz çizilmez). */
+  now: number;
+  zohoError: string | null;
+  tags: TagView[];
+  selected: boolean;
+  tabbable: boolean;
+  label: string;
+  onOpen: (id: string) => void;
+  onFocusRow: (id: string) => void;
+  register: (id: string, el: HTMLLIElement | null) => void;
+};
+
+const tagKey = (tags: TagView[]) => tags.map((t) => `${t.id}:${t.color}:${t.name}`).join("|");
+
+/**
+ * Bellekli satır: yoklama/SSE sonrası yalnız değişen satır yeniden çizilir. Karşılaştırma kimlik,
+ * lastAt, okunmamış, bekleme, etiketler ve bunlardan türeyen metinler üzerindendir; işlevler
+ * kararlıdır (useCallback).
+ */
+function sameRow(a: RowProps, b: RowProps): boolean {
+  for (const key of Object.keys(a) as (keyof RowProps)[]) {
+    if (key === "tags") continue;
+    if (a[key] !== b[key]) return false;
+  }
+  return tagKey(a.tags) === tagKey(b.tags);
+}
+
+const ChatRow = memo(function ChatRow(p: RowProps) {
+  const extra = p.tags.length - MAX_TAG_DOTS;
+  return (
+    <li
+      ref={(el) => p.register(p.id, el)}
+      role="option"
+      aria-selected={p.selected}
+      aria-label={p.label}
+      tabIndex={p.tabbable ? 0 : -1}
+      className={["chatrow", p.selected && "chatrow--selected", p.unread > 0 && "chatrow--unread"]
+        .filter(Boolean)
+        .join(" ")}
+      onClick={() => p.onOpen(p.id)}
+      onFocus={() => p.onFocusRow(p.id)}
+    >
+      <Avatar name={p.title} chatId={p.id} />
+      <div className="chatrow__body">
+        <div className="chatrow__top">
+          <span className="chatrow__name">{p.title}</span>
+          {p.tags.length > 0 && (
+            <span className="chatrow__tags">
+              {p.tags.slice(0, MAX_TAG_DOTS).map((t) => (
+                <span key={t.id} className={`tagdot tag--${t.color}`} title={t.name} />
+              ))}
+              {extra > 0 && <span className="chatrow__more">+{extra}</span>}
+            </span>
+          )}
+          {p.zohoError && (
+            <span className="chatrow__zoho" title={p.zohoError}>
+              <Icon name="alert" />
+            </span>
+          )}
+          <time className="chatrow__time" dateTime={p.lastAt}>
+            {p.time}
+          </time>
+        </div>
+        <div className="chatrow__bottom">
+          <span className={`linepill line-tone-${p.tone}`} title={`Hat: ${p.lineName}`}>
+            <span className="linepill__dot" />
+            <span className="linepill__name">{p.lineName}</span>
+          </span>
+          <span className="chatrow__preview">
+            {p.outgoing && <span className="chatrow__out">Yanıt: </span>}
+            {p.preview}
+          </span>
+          {p.waitingSince && <Wait since={p.waitingSince} now={p.now} compact />}
+          {p.unread > 0 && <Badge tone="accent">{p.unread > 99 ? "99+" : p.unread}</Badge>}
+        </div>
+      </div>
+    </li>
+  );
+}, sameRow);
+
+/** Veri gelmeden: iskelet satırlar (sabit yükseklik) ya da bağlantı hatası + yeniden dene. */
+export function ChatListPlaceholder({
+  offline,
+  onRetry,
+}: {
+  offline: boolean;
+  onRetry: () => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <section className="list" aria-labelledby="chatlist-title" aria-busy={!offline}>
+      <header className="list__head">
+        <div className="list__top">
+          <div>
+            <h1 id="chatlist-title">Gelen kutusu</h1>
+            <p className="list__sub">{offline ? "Bağlantı yok" : "Yükleniyor…"}</p>
+          </div>
+        </div>
+      </header>
+      {offline ? (
+        <EmptyState
+          compact
+          alert
+          icon="alert"
+          title="Sohbetler yüklenemedi"
+          description="Panel sunucusuna ulaşılamıyor. Bağlantınızı denetleyip yeniden deneyin."
+        >
+          <button
+            type="button"
+            className="btn"
+            disabled={busy}
+            onClick={() => {
+              setBusy(true);
+              void onRetry().finally(() => setBusy(false));
+            }}
+          >
+            <Icon name="refresh" /> {busy ? "Deneniyor…" : "Yeniden dene"}
+          </button>
+        </EmptyState>
+      ) : (
+        <div className="list__rows">
+          <p className="sr-only" role="status">
+            Sohbetler yükleniyor…
+          </p>
+          {Array.from({ length: 8 }, (_, i) => (
+            <div key={i} className="chatrow chatrow--skel" aria-hidden="true">
+              <Skeleton shape="circle" />
+              <div className="chatrow__body">
+                <div className="chatrow__top">
+                  <Skeleton width={i % 2 ? "md" : "lg"} />
+                  <Skeleton width="xs" />
+                </div>
+                <div className="chatrow__bottom">
+                  <Skeleton shape="pill" width="sm" />
+                  <Skeleton width={i % 3 ? "lg" : "md"} />
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
       )}
     </section>
   );
