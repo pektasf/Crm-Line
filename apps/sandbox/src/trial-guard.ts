@@ -14,11 +14,21 @@ export function createTrialGuard(deps: {
 }) {
   const now = deps.now ?? Date.now;
   // Sandbox ve Developer ortamları canlı hesap değildir.
-  let verified = !new URL(deps.apiBase).hostname.startsWith("www.");
+  const nonLive = !new URL(deps.apiBase).hostname.startsWith("www.");
+  let verified = nonLive;
   let retryAt = 0;
   let note: string | null = verified ? null : "Zoho deneme hesabı henüz doğrulanmadı.";
 
   return {
+    /**
+     * Bağlantı değişti (ADR-014): önceki hesabın doğrulaması geçersizdir; deneme Lead'i yeni
+     * belirteçle yeniden okunur.
+     */
+    reset(): void {
+      verified = nonLive;
+      retryAt = 0;
+      note = verified ? null : "Zoho deneme hesabı henüz doğrulanmadı.";
+    },
     /** Panelde gösterilecek kapalı olma nedeni; açıksa null. */
     note: () => note,
     async allowed(): Promise<boolean> {

@@ -21,7 +21,9 @@ import { createStore, type ChatTarget } from "./store.js";
 import { createTrialGuard } from "./trial-guard.js";
 import { createWahaClient, type WahaClient } from "./waha-client.js";
 import { SESSION_NAME } from "./waha-event.js";
-import { createZohoLeads, readZohoOptions } from "./zoho.js";
+import { createZohoLeads, readZohoConfig, ZohoError } from "./zoho.js";
+import { createZohoConnection, readRedirectUri } from "./zoho-connection.js";
+import { createZohoConnectionStore } from "./zoho-connection-store.js";
 
 function required(name: string): string {
   const value = process.env[name]?.trim();
@@ -64,10 +66,34 @@ const logError = (context: string, code: string) =>
   process.stderr.write(`sandbox hata: ${context} ${code}
 `);
 // Zoho yalnızca deneme hesabı (K31). Değişkenler yoksa kapalıdır.
-const zohoOptions = readZohoOptions(process.env);
-const zoho = zohoOptions ? createZohoLeads(zohoOptions) : null;
+// Belirteç önce DB'deki bağlantıdan (panelden "Zoho'ya bağlan", ADR-014), yoksa env'den gelir.
+const zohoConfig = readZohoConfig(process.env);
+const authStore = createAuthStore(db);
+let guard: ReturnType<typeof createTrialGuard> | null = null;
+const connection = zohoConfig
+  ? createZohoConnection({
+      config: zohoConfig,
+      redirectUri: readRedirectUri(process.env, port),
+      store: createZohoConnectionStore(db),
+      key: contentKey,
+      audit: (userId, action) => authStore.audit({ userId, action }),
+      // Hesap değişti: deneme hesabı doğrulaması yeni belirteçle yeniden yapılır.
+      onChange: () => guard?.reset(),
+      logError,
+    })
+  : null;
+const zohoOptions = zohoConfig && {
+  accountsBase: zohoConfig.accountsBase,
+  apiBase: zohoConfig.apiBase,
+  clientId: zohoConfig.clientId,
+  clientSecret: zohoConfig.clientSecret,
+};
+const zoho =
+  zohoOptions && connection
+    ? createZohoLeads({ ...zohoOptions, refreshToken: () => connection.refreshToken() })
+    : null;
 const mapping = readFieldMapping(process.env);
-const guard =
+guard =
   zoho && zohoOptions
     ? createTrialGuard({
         apiBase: zohoOptions.apiBase,
@@ -75,6 +101,7 @@ const guard =
         zoho,
       })
     : null;
+await connection?.refreshToken();
 const leads = zoho
   ? createLeadSync({
       store,
@@ -151,10 +178,17 @@ const app = buildApp({
   hmacKey: required("SANDBOX_HMAC_KEY"),
   port,
   panelPassword: required("SANDBOX_PANEL_PASSWORD"),
-  auth: createAuth(createAuthStore(db)),
+  auth: createAuth(authStore),
+  zoho: connection,
   store,
   zohoNote: (chatId) =>
-    chatId ? (leads?.note(chatId) ?? null) : guard ? guard.note() : "Zoho kapalı (anahtar yok).",
+    chatId
+      ? (leads?.note(chatId) ?? null)
+      : !connection
+        ? "Zoho kapalı (anahtar yok)."
+        : !connection.isConnected()
+          ? "Zoho bağlı değil: Hatlar sayfasından bağlanın."
+          : (guard?.note() ?? null),
   // [DOĞRULANACAK] CRM kayıt adresi biçimi resmî belgede aranmadı.
   leadUrl: (id) =>
     zohoTld && /^[0-9]+$/.test(id) ? `https://crm.zoho.${zohoTld}/crm/tab/Leads/${id}` : null,
@@ -171,11 +205,9 @@ const app = buildApp({
 });
 
 // Giriş tabloları yoksa açık bir mesajla durulur.
-await createAuthStore(db)
-  .hasCredentials()
-  .catch(() => {
-    throw new Error("Giriş tabloları yok: önce node apps/sandbox/scripts/setup.mjs çalıştırın.");
-  });
+await authStore.hasCredentials().catch(() => {
+  throw new Error("Giriş tabloları yok: önce node apps/sandbox/scripts/setup.mjs çalıştırın.");
+});
 if ((await store.lines()).length === 0) {
   throw new Error("Ana hat tanımsız: önce node apps/sandbox/scripts/setup.mjs çalıştırın.");
 }
@@ -195,6 +227,9 @@ if (leads && zoho) {
     if (busy) return;
     busy = true;
     void (async () => {
+      // Bağlantı yoksa (veya kesildiyse) hiçbir şey yapılmaz.
+      await connection!.refreshToken();
+      if (!connection!.isConnected()) return;
       // Doğrulanmayan hesaba hiçbir şey yazılmaz.
       if (!(await guard!.allowed())) return;
       await leads.run();
@@ -211,7 +246,10 @@ if (leads && zoho) {
         logError,
       });
     })()
-      .catch((e: Error) => logError("zoho", e.name))
+      .catch((e: Error) => {
+        logError("zoho", e.name);
+        if (e instanceof ZohoError) void connection!.noteFailure(e.code);
+      })
       .finally(() => (busy = false));
   }, 10_000);
   process.stdout.write(`Zoho alan yazma: ${mapping ? "açık" : "kapalı (ZOHO_FIELD_* yok)"}\n`);

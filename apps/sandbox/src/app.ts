@@ -15,6 +15,8 @@ import { SEND_RESULTS, type Sender, type SendResult } from "./sender.js";
 import type { SandboxStore } from "./store.js";
 import type { WahaClient } from "./waha-client.js";
 import { InvalidEventError, parseWahaEvent } from "./waha-event.js";
+import type { ZohoConnection } from "./zoho-connection.js";
+import { registerZohoRoutes, ZOHO_PATHS } from "./zoho-routes.js";
 
 export const INGEST_PATH = "/ingest/waha";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -35,6 +37,8 @@ export interface SandboxDeps {
   /** chatId null: Zoho'nun genel durumu; aksi hâlde sohbetin bekleme nedeni. */
   zohoNote: (chatId: string | null) => string | null;
   leadUrl: (leadId: string) => string | null;
+  /** Zoho bağlantısı (ADR-014); null: ZOHO_CLIENT_ID/SECRET yok, özellik kapalı. */
+  zoho?: ZohoConnection | null;
   backfillNote?: () => string | null;
   changes?: Changes;
   /** Yalnızca hata adı/kodu alır; mesaj metni, kimlik veya yük verilmez. */
@@ -47,7 +51,7 @@ function samePassword(given: string, password: string): boolean {
 }
 
 /** Oturumsuz açık uçlar (arayüz dosyaları da açıktır). */
-const PUBLIC = new Set(["/api/me", "/api/login", "/api/setup"]);
+const PUBLIC = new Set(["/api/me", "/api/login", "/api/setup", ZOHO_PATHS.callback]);
 /** Yalnızca yönetici. Danışman yalnız kendi hattının durumunu görür (K36). */
 const ADMIN = new Set([
   "/api/events",
@@ -64,6 +68,9 @@ const ADMIN = new Set([
   "/api/sending",
   "/api/users",
   "/api/users/disable",
+  ZOHO_PATHS.status,
+  ZOHO_PATHS.connect,
+  ZOHO_PATHS.disconnect,
 ]);
 
 const errorCode = (e: unknown): string => {
@@ -166,6 +173,8 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
     body: json,
     userOf,
   });
+
+  registerZohoRoutes(app, { zoho: deps.zoho ?? null, userOf });
 
   for (const [path, asset] of deps.assets) {
     app.get(path, async (_request, reply) => reply.type(asset.type).send(asset.body));
