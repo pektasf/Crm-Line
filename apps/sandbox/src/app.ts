@@ -2,11 +2,16 @@ import { createHash, timingSafeEqual } from "node:crypto";
 
 import Fastify, { type FastifyInstance, type FastifyRequest } from "fastify";
 
+import type { ActivityStore, Presence } from "./activity.js";
 import { registerAuthRoutes, sessionToken } from "./auth-routes.js";
 import type { User } from "./auth-store.js";
 import type { Auth } from "./auth.js";
 import type { Changes } from "./changes.js";
 import { isValidWahaSignature } from "./crypto.js";
+import type { KillSwitch } from "./kill-switch.js";
+import type { LineWatch } from "./line-watch.js";
+import { registerOpsRoutes } from "./ops-routes.js";
+import type { OwnerSyncControl } from "./owner-sync-control.js";
 import { createIngest } from "./ingest.js";
 import { downloadName, mediaKind, type MediaStore } from "./media.js";
 import { registerNotesRoutes } from "./notes-routes.js";
@@ -16,6 +21,7 @@ import type { OwnerPeriodView, StateView } from "./api-types.js";
 import { SEND_RESULTS, type Sender, type SendResult } from "./sender.js";
 import type { SandboxStore } from "./store.js";
 import type { WahaClient } from "./waha-client.js";
+import { registerUserRoutes } from "./users-routes.js";
 import { InvalidEventError, parseWahaEvent } from "./waha-event.js";
 import type { ZohoConnection } from "./zoho-connection.js";
 import { registerZohoRoutes, ZOHO_PATHS } from "./zoho-routes.js";
@@ -45,6 +51,13 @@ export interface SandboxDeps {
   changes?: Changes;
   /** İç not, etiket ve hazır yanıt (ADR-015). Verilmezse uçlar kapalıdır. */
   notes?: NotesStore;
+  /** Kullanıcı takibi sorguları (K38). */
+  activity: ActivityStore;
+  presence?: Presence;
+  /** Kapatma anahtarı (gönderim kapısı main.ts'te killable ile sarılıdır). */
+  kill?: KillSwitch;
+  ownerSync?: OwnerSyncControl;
+  lineWatch?: LineWatch;
   /** Yalnızca hata adı/kodu alır; mesaj metni, kimlik veya yük verilmez. */
   logError: (context: string, code: string) => void;
 }
@@ -73,10 +86,18 @@ const ADMIN = new Set([
   "/api/lines/:id/qr",
   "/api/sending",
   "/api/users",
-  "/api/users/disable",
   ZOHO_PATHS.status,
   ZOHO_PATHS.connect,
   ZOHO_PATHS.disconnect,
+  "/api/users/activity",
+  "/api/users/update",
+  "/api/users/suspend",
+  "/api/users/enable",
+  "/api/users/reset-password",
+  "/api/ops",
+  "/api/kill-switch",
+  "/api/owner-sync",
+  "/api/lines/:id/gaps",
 ]);
 
 const errorCode = (e: unknown): string => {
@@ -120,6 +141,7 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
     if (ADMIN.has(path) && user.role !== "admin")
       return reply.code(403).send({ code: "forbidden" });
     users.set(request, user);
+    deps.presence?.touch(user.id);
   });
 
   app.setErrorHandler((error, _request, reply) => {
@@ -191,6 +213,27 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
       changes: deps.changes,
     });
   }
+  registerUserRoutes(app, {
+    auth: deps.auth,
+    body: json,
+    userOf,
+    uuid,
+    activity: deps.activity,
+    store: deps.store,
+    lineStatus: (session) => deps.waha(session).status(),
+    presence: deps.presence,
+  });
+  registerOpsRoutes(app, {
+    auth: deps.auth,
+    body: json,
+    userOf,
+    kill: deps.kill,
+    sender: deps.sender,
+    changes: deps.changes,
+    ownerSync: deps.ownerSync,
+    lineWatch: deps.lineWatch,
+    store: deps.store,
+  });
 
   for (const [path, asset] of deps.assets) {
     app.get(path, async (_request, reply) => reply.type(asset.type).send(asset.body));
@@ -236,6 +279,7 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
       return {
         lines,
         sending: false,
+        killed: false,
         zohoNote: null,
         backfillNote: null,
         chats: [],
@@ -260,6 +304,7 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
     return {
       lines,
       sending: deps.sender.enabled(),
+      killed: deps.kill?.active() ?? false,
       zohoNote: deps.zohoNote(null),
       backfillNote: deps.backfillNote?.() ?? null,
       chats: chats.map(({ leadId, syncError, lastAt, waitingSince, ...c }) => ({

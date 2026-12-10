@@ -1,3 +1,4 @@
+import type { ActivityStore } from "./activity.js";
 import { randomBytes } from "node:crypto";
 
 import { describe, expect, it, vi } from "vitest";
@@ -58,6 +59,7 @@ function setup(configured = true) {
     media: { fetch: async () => null, read: async () => Buffer.alloc(0) },
     assets: new Map([["/", { type: "text/html", body: "<div id=root></div>" }]]),
     hmacKey: "k",
+    activity: {} as unknown as ActivityStore,
     panelPassword: "p",
     auth,
     port: PORT,

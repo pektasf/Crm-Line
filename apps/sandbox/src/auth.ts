@@ -4,7 +4,7 @@
  */
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 
-import type { AuthStore, Role, User } from "./auth-store.js";
+import type { AdminOutcome, AuthStore, Role, User } from "./auth-store.js";
 
 export const SESSION_SECONDS = 12 * 3600;
 export const MIN_PASSWORD = 8;
@@ -37,6 +37,9 @@ export interface NewUser {
 }
 
 export type CreateResult = "created" | "invalid" | "exists";
+/** Yönetici işlemi sonucu; "self": kendine uygulanamaz (kendini askıya alma, kendi rolü). */
+export type AdminResult = AdminOutcome | "self" | "invalid";
+export type PasswordChange = "ok" | "wrong" | "invalid";
 
 export interface Auth {
   needsSetup(): Promise<boolean>;
@@ -48,8 +51,22 @@ export interface Auth {
   logout(token: string, user: User): Promise<void>;
   users(): Promise<User[]>;
   createUser(by: User, user: NewUser): Promise<CreateResult>;
-  /** Askıya alır ve oturumlarını kapatır; kendini kapatamaz. */
-  disableUser(by: User, userId: string): Promise<boolean>;
+  /** Ad ve rol; kendi rolünü ve son yöneticiyi değiştiremez. */
+  updateUser(by: User, userId: string, patch: { name?: string; role?: Role }): Promise<AdminResult>;
+  /** Askıya alır ve oturumlarını kapatır; kendini ve son yöneticiyi alamaz. */
+  suspendUser(by: User, userId: string): Promise<AdminResult>;
+  enableUser(by: User, userId: string): Promise<AdminResult>;
+  /**
+   * Parola sıfırlar ve tüm oturumları kapatır. Parola verilmezse üretilir ve yalnız burada
+   * döner (yönetici kullanıcıya iletir; saklanmaz, loglanmaz).
+   */
+  resetPassword(
+    by: User,
+    userId: string,
+    password?: string,
+  ): Promise<{ result: AdminResult; password?: string }>;
+  /** Kullanıcı kendi parolasını değiştirir; tüm oturumları kapanır, yeniden giriş gerekir. */
+  changePassword(user: User, current: string, next: string): Promise<PasswordChange>;
   audit(user: User, action: string, chatId?: string): Promise<void>;
 }
 
@@ -108,10 +125,53 @@ export function createAuth(store: AuthStore, now: () => number = Date.now): Auth
     },
     users: () => store.listUsers(),
     createUser: (by, input) => create(input, by.id),
-    async disableUser(by, userId) {
-      if (by.id === userId || !(await store.disableUser(userId))) return false;
-      await store.audit({ userId: by.id, action: "user.disable", targetId: userId });
-      return true;
+    async updateUser(by, userId, patch) {
+      const name = patch.name?.trim();
+      if (name !== undefined && (!name || name.length > 80)) return "invalid";
+      if (patch.role && patch.role !== "admin" && patch.role !== "agent") return "invalid";
+      if (patch.role && userId === by.id && patch.role !== by.role) return "self";
+      const result = await store.updateUser(userId, {
+        ...(name !== undefined && { name }),
+        ...(patch.role && { role: patch.role }),
+      });
+      if (result === "ok") {
+        const action = patch.role ? "user.role_change" : "user.rename";
+        await store.audit({ userId: by.id, action, targetId: userId });
+      }
+      return result;
+    },
+    async suspendUser(by, userId) {
+      if (by.id === userId) return "self";
+      const result = await store.setActive(userId, false);
+      if (result === "ok")
+        await store.audit({ userId: by.id, action: "user.suspend", targetId: userId });
+      return result;
+    },
+    async enableUser(by, userId) {
+      const result = await store.setActive(userId, true);
+      if (result === "ok")
+        await store.audit({ userId: by.id, action: "user.enable", targetId: userId });
+      return result;
+    },
+    async resetPassword(by, userId, given) {
+      if (by.id === userId) return { result: "self" };
+      const temporary = given === undefined || given === "";
+      const password = temporary ? randomBytes(9).toString("base64url") : given;
+      if (password.length < MIN_PASSWORD || password.length > 200) return { result: "invalid" };
+      const email = await store.setPassword(userId, await hashPassword(password));
+      if (!email) return { result: "not_found" };
+      // Unutulan parola yüzünden kilitlenmiş kullanıcı yeni parolayla hemen girebilsin.
+      failures.delete(email.trim().toLowerCase());
+      await store.audit({ userId: by.id, action: "user.password_reset", targetId: userId });
+      return temporary ? { result: "ok", password } : { result: "ok" };
+    },
+    async changePassword(user, current, next) {
+      if (next.length < MIN_PASSWORD || next.length > 200) return "invalid";
+      const stored = await store.passwordHash(user.id);
+      if (!stored || !(await verifyPassword(current, stored))) return "wrong";
+      await store.setPassword(user.id, await hashPassword(next));
+      await store.audit({ userId: user.id, action: "user.password_change", targetId: user.id });
+      return "ok";
     },
     audit: (user, action, chatId) => store.audit({ userId: user.id, action, chatId }),
   };

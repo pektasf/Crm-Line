@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { statusLabel } from "../../domain/inbox";
 import { api, type LineView } from "../../services/api";
+import { ChangePassword } from "../users/ChangePassword";
 
 /** Danışman: yalnız kendi hattının bağlantı durumu (K36). */
 export function MyLine({ name, onLogout }: { name: string; onLogout: () => void }) {
@@ -40,6 +41,7 @@ export function MyLine({ name, onLogout }: { name: string; onLogout: () => void 
             </span>
           </p>
         ))}
+        <ChangePassword />
         <button type="button" className="btn" onClick={onLogout}>
           Çıkış
         </button>

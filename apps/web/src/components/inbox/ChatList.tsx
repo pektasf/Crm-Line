@@ -1,5 +1,14 @@
 import { listTime } from "../../domain/format";
-import { chatTitle, filterChats, lineTone, tabCounts, TABS, type Tab } from "../../domain/inbox";
+import {
+  chatTitle,
+  filterChats,
+  lineTone,
+  NO_OWNER,
+  ownersOf,
+  tabCounts,
+  TABS,
+  type Tab,
+} from "../../domain/inbox";
 import { inboxHash } from "../../lib/route";
 import type { StateView } from "../../services/api";
 import { Avatar } from "../ui/Avatar";
@@ -19,6 +28,8 @@ export function ChatList({
   onTab,
   tagId,
   onTag,
+  owner,
+  onOwner,
 }: {
   state: StateView;
   selected: string | null;
@@ -30,9 +41,11 @@ export function ChatList({
   onTab: (tab: Tab) => void;
   tagId: string;
   onTag: (id: string) => void;
+  owner: string;
+  onOwner: (owner: string) => void;
 }) {
   const { chats, lines, tags } = state;
-  const visible = filterChats(chats, { query, lineId, tab, tagId });
+  const visible = filterChats(chats, { query, lineId, tab, owner, tagId });
   const counts = tabCounts(chats, lineId);
   const online = lines.filter((l) => l.status === "WORKING").length;
 
@@ -57,6 +70,21 @@ export function ChatList({
             placeholder="Ad, numara, Lead veya mesaj ara"
             aria-label="Sohbet ara"
           />
+        </label>
+        <label className="search">
+          <select
+            value={owner}
+            onChange={(e) => onOwner(e.target.value)}
+            aria-label="Zoho sahibine göre süz"
+          >
+            <option value="">Sahip: tümü</option>
+            {ownersOf(chats).map((name) => (
+              <option key={name} value={name}>
+                Sahip: {name}
+              </option>
+            ))}
+            <option value={NO_OWNER}>Sahibi yok</option>
+          </select>
         </label>
         <div className="tabs" role="group" aria-label="Süzgeç">
           {TABS.map(([key, label]) => (

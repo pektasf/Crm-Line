@@ -6,8 +6,11 @@ import { describe, expect, it, vi } from "vitest";
 
 import { buildApp, INGEST_PATH } from "./app.js";
 import type { Auth } from "./auth.js";
+import type { ActivityStore } from "./activity.js";
 import { createChanges } from "./changes.js";
 import { decryptContent, encryptContent } from "./crypto.js";
+import { createKillSwitch, killable } from "./kill-switch.js";
+import type { OwnerSyncControl } from "./owner-sync-control.js";
 import { createSender } from "./sender.js";
 import type { SandboxStore } from "./store.js";
 import type { WahaClient } from "./waha-client.js";
@@ -95,11 +98,46 @@ function setup(overrides: Partial<SandboxStore> = {}) {
     logout: async () => {},
     users: async () => [],
     createUser: vi.fn(async () => "created" as const),
-    disableUser: async () => true,
+    updateUser: vi.fn(async () => "ok" as const),
+    suspendUser: vi.fn(async () => "ok" as const),
+    enableUser: vi.fn(async () => "ok" as const),
+    resetPassword: vi.fn(async () => ({ result: "ok" as const, password: "gecici-parola" })),
+    changePassword: vi.fn(async () => "ok" as const),
     audit: vi.fn(async () => {}),
   };
   const changes = createChanges(0);
+  const activity: ActivityStore = {
+    people: async () => [],
+    today: async () => new Map(),
+    openChats: async () => new Map(),
+    firstResponse: async () => new Map(),
+  };
+  let killed = { on: false, at: null as string | null };
+  const kill = createKillSwitch({ load: () => killed, save: (v) => void (killed = v) });
+  const ownerSync: OwnerSyncControl = {
+    tick: async () => {},
+    syncNow: vi.fn(async () => "done" as const),
+    stats: () => ({
+      intervalSec: 120,
+      pageSize: 50,
+      lastRunAt: null,
+      lastPassMs: null,
+      lastPassPages: null,
+      worstDelaySec: null,
+      running: false,
+      manualAt: null,
+    }),
+  };
+  const inner = createSender({
+    target: async () => "111@lid",
+    sendText: waha.sendText,
+    sendMedia: waha.sendMedia,
+    logError,
+  });
   const app = buildApp({
+    activity,
+    kill,
+    ownerSync,
     media: { fetch: async () => null, read: async () => Buffer.from("sahte") },
     assets: new Map([["/", { type: "text/html", body: "<div id=root></div>" }]]),
     hmacKey: HMAC_KEY,
@@ -112,14 +150,9 @@ function setup(overrides: Partial<SandboxStore> = {}) {
     logError,
     zohoNote: () => null,
     leadUrl: () => null,
-    sender: createSender({
-      target: async () => "111@lid",
-      sendText: waha.sendText,
-      sendMedia: waha.sendMedia,
-      logError,
-    }),
+    sender: killable(inner, kill),
   });
-  return { app, saved, logError, waha, auth, changes };
+  return { app, saved, logError, waha, auth, changes, kill, ownerSync, inner };
 }
 
 function ingest(app: ReturnType<typeof setup>["app"], body: unknown, key = HMAC_KEY) {
@@ -446,5 +479,130 @@ describe("anlık güncelleme", () => {
     });
     expect(received).toContain("data: change");
     await app.close();
+  });
+});
+
+describe("kullanıcı yönetimi ve işletme uçları (K38)", () => {
+  const ID = "00000000-0000-4000-8000-0000000000aa";
+  const call = (
+    app: ReturnType<typeof setup>["app"],
+    cookie: string,
+    url: string,
+    body: object = {},
+    method: "GET" | "POST" = "POST",
+  ) =>
+    app.inject({
+      method,
+      url,
+      headers: { host: HOST, origin: `http://${HOST}`, cookie },
+      ...(method === "POST" && { payload: JSON.stringify(body) }),
+    });
+
+  it("danışman yönetici uçlarına 403 alır ve hiçbir işlem çalışmaz", async () => {
+    const { app, auth, ownerSync, kill } = setup();
+    for (const [url, method] of [
+      ["/api/users/activity", "GET"],
+      ["/api/users/update", "POST"],
+      ["/api/users/suspend", "POST"],
+      ["/api/users/enable", "POST"],
+      ["/api/users/reset-password", "POST"],
+      ["/api/ops", "GET"],
+      ["/api/kill-switch", "POST"],
+      ["/api/owner-sync", "POST"],
+      ["/api/lines/hat/gaps", "GET"],
+    ] as const) {
+      expect((await call(app, AGENT_COOKIE, url, { id: ID, on: true }, method)).statusCode).toBe(
+        403,
+      );
+    }
+    expect(auth.updateUser).not.toHaveBeenCalled();
+    expect(auth.suspendUser).not.toHaveBeenCalled();
+    expect(auth.enableUser).not.toHaveBeenCalled();
+    expect(auth.resetPassword).not.toHaveBeenCalled();
+    expect(ownerSync.syncNow).not.toHaveBeenCalled();
+    expect(kill.active()).toBe(false);
+  });
+
+  it("oturumsuz çağrı 401 alır", async () => {
+    const { app } = setup();
+    const res = await app.inject({ url: "/api/users/activity", headers: { host: HOST } });
+    expect(res.statusCode).toBe(401);
+  });
+
+  it("geçersiz kimlik sorguya gitmez; geçerli kimlik yönetici adına çalışır", async () => {
+    const { app, auth } = setup();
+    const bad = await call(app, ADMIN_COOKIE, "/api/users/suspend", { id: "x'; DROP" });
+    expect(bad.json()).toMatchObject({ result: "not_found" });
+    expect(auth.suspendUser).not.toHaveBeenCalled();
+    const ok = await call(app, ADMIN_COOKIE, "/api/users/suspend", { id: ID });
+    expect(ok.json()).toMatchObject({ result: "ok" });
+    expect(auth.suspendUser).toHaveBeenCalledWith(expect.objectContaining({ role: "admin" }), ID);
+    await call(app, ADMIN_COOKIE, "/api/users/update", { id: ID, name: "Yeni Ad", role: "agent" });
+    expect(auth.updateUser).toHaveBeenCalledWith(expect.anything(), ID, {
+      name: "Yeni Ad",
+      role: "agent",
+    });
+    const badRole = await call(app, ADMIN_COOKIE, "/api/users/update", { id: ID, role: "root" });
+    expect(badRole.json()).toMatchObject({ result: "invalid" });
+  });
+
+  it("geçici parola yalnız sıfırlama yanıtında döner", async () => {
+    const { app } = setup();
+    const res = await call(app, ADMIN_COOKIE, "/api/users/reset-password", { id: ID });
+    expect(res.json()).toMatchObject({ result: "ok", temporaryPassword: "gecici-parola" });
+    expect(res.headers["cache-control"]).toBe("no-store");
+  });
+
+  it("kullanıcı kendi parolasını değiştirir; başarıda çerez silinir", async () => {
+    const { app } = setup();
+    const res = await call(app, AGENT_COOKIE, "/api/password", {
+      current: "a",
+      next: "yeni-parola",
+    });
+    expect(res.json()).toMatchObject({ result: "ok" });
+    expect(String(res.headers["set-cookie"])).toContain("Max-Age=0");
+  });
+
+  it("kapatma anahtarı gönderimi durdurur, kapanınca gönderim kapalı kalır, audit yazılır", async () => {
+    const { app, auth, kill } = setup();
+    const state = () =>
+      app.inject({ url: "/api/state", headers: { host: HOST, cookie: ADMIN_COOKIE } });
+    await call(app, ADMIN_COOKIE, "/api/sending", { enabled: true });
+    const reply = { chat: "00000000-0000-4000-8000-000000000009", text: "sahte" };
+    expect((await call(app, ADMIN_COOKIE, "/api/reply", reply)).json()).toMatchObject({
+      result: "sent",
+    });
+    const on = await call(app, ADMIN_COOKIE, "/api/kill-switch", { on: true });
+    expect(on.json()).toMatchObject({ killed: true });
+    expect(kill.active()).toBe(true);
+    await call(app, ADMIN_COOKIE, "/api/sending", { enabled: true });
+    expect((await call(app, ADMIN_COOKIE, "/api/reply", reply)).json()).toMatchObject({
+      result: "off",
+    });
+    expect((await state()).json()).toMatchObject({ killed: true, sending: false });
+    await call(app, ADMIN_COOKIE, "/api/kill-switch", { on: false });
+    expect((await state()).json()).toMatchObject({ killed: false, sending: false });
+    expect(auth.audit).toHaveBeenCalledWith(expect.anything(), "kill_switch.on");
+    expect(auth.audit).toHaveBeenCalledWith(expect.anything(), "kill_switch.off");
+  });
+
+  it("şimdi eşitle yalnızca yöneticiden ve kendi panelinden çalışır", async () => {
+    const { app, ownerSync, auth } = setup();
+    const foreign = await app.inject({
+      method: "POST",
+      url: "/api/owner-sync",
+      headers: { host: HOST, origin: "http://kotu.example", cookie: ADMIN_COOKIE },
+    });
+    expect(foreign.statusCode).toBe(403);
+    expect(ownerSync.syncNow).not.toHaveBeenCalled();
+    const ok = await call(app, ADMIN_COOKIE, "/api/owner-sync");
+    expect(ok.json()).toMatchObject({ result: "done" });
+    expect(auth.audit).toHaveBeenCalledWith(expect.anything(), "owner_sync.manual");
+  });
+
+  it("kopukluk aralıkları yalnız bilinen hat için döner", async () => {
+    const { app } = setup();
+    expect((await call(app, ADMIN_COOKIE, "/api/lines/hat/gaps", {}, "GET")).json()).toEqual([]);
+    expect((await call(app, ADMIN_COOKIE, "/api/lines/yok/gaps", {}, "GET")).statusCode).toBe(404);
   });
 });

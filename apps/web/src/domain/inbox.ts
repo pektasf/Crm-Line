@@ -16,16 +16,39 @@ const inTab: Record<Tab, (chat: ChatView) => boolean> = {
   unlinked: (c) => c.lead === null,
 };
 
+/** Sahip süzgecinde "sahibi olmayan" seçeneği. */
+export const NO_OWNER = "-";
+
+/** Sohbetlerdeki farklı sahipler, ada göre. */
+export const ownersOf = (chats: ChatView[]): string[] =>
+  [...new Set(chats.flatMap((c) => (c.owner ? [c.owner] : [])))].sort((a, b) =>
+    a.localeCompare(b, "tr"),
+  );
+
 export const chatTitle = (chat: ChatView) => chat.name ?? chat.ref.split("@")[0]!;
 
 export function filterChats(
   chats: ChatView[],
-  { query, lineId, tab, tagId = "" }: { query: string; lineId: string; tab: Tab; tagId?: string },
+  {
+    query,
+    lineId,
+    tab,
+    owner = "",
+    tagId = "",
+  }: {
+    query: string;
+    lineId: string;
+    tab: Tab;
+    owner?: string;
+    tagId?: string;
+  },
 ): ChatView[] {
   const needle = query.trim().toLocaleLowerCase("tr");
   return chats.filter(
     (c) =>
       (!lineId || c.lineId === lineId) &&
+      // Zoho sahibi (sohbet sahibi) süzgeci; "-" sahibi olmayanlar.
+      (!owner || (owner === NO_OWNER ? c.owner === null : c.owner === owner)) &&
       inTab[tab](c) &&
       (!tagId || c.tagIds.includes(tagId)) &&
       (!needle ||

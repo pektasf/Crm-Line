@@ -1,3 +1,4 @@
+import type { ActivityStore } from "./activity.js";
 import { randomUUID } from "node:crypto";
 
 import { describe, expect, it, vi } from "vitest";
@@ -121,6 +122,7 @@ function setup() {
     media: { fetch: async () => null, read: async () => Buffer.alloc(0) },
     assets: new Map(),
     hmacKey: "k",
+    activity: {} as unknown as ActivityStore,
     panelPassword: "p",
     auth,
     changes,

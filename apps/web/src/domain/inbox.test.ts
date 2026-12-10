@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ChatView, LineView } from "../../../sandbox/src/api-types.js";
-import { chatTitle, filterChats, lineTone, tabCounts } from "./inbox";
+import { chatTitle, filterChats, lineTone, NO_OWNER, ownersOf, tabCounts } from "./inbox";
 
 const chat = (id: string, extra: Partial<ChatView> = {}) =>
   ({
@@ -38,6 +38,19 @@ describe("gelen kutusu", () => {
     const all = { query: "", lineId: "", tab: "all" } as const;
     expect(ids(filterChats(tagged, { ...all, tagId: "t" }))).toEqual(["1"]);
     expect(ids(filterChats(tagged, all))).toEqual(["1", "2"]);
+  });
+
+  it("Zoho sahibine göre süzer; sahibi olmayanı ayrı seçer", () => {
+    const owned = [
+      chat("1", { owner: "Sahte Ali" }),
+      chat("2", { owner: null }),
+      chat("3", { owner: "Sahte Ayşe" }),
+    ];
+    const all = { query: "", lineId: "", tab: "all" } as const;
+    expect(ids(filterChats(owned, { ...all, owner: "Sahte Ali" }))).toEqual(["1"]);
+    expect(ids(filterChats(owned, { ...all, owner: NO_OWNER }))).toEqual(["2"]);
+    expect(ids(filterChats(owned, all))).toEqual(["1", "2", "3"]);
+    expect(ownersOf(owned)).toEqual(["Sahte Ali", "Sahte Ayşe"]);
   });
 
   it("sayaçları seçili hatta göre verir", () => {

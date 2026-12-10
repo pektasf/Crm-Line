@@ -28,6 +28,31 @@ Zoho Lead sahibi sohbet sahibi olarak görünür, 2 dakikada bir okunur; geçmi�
 Sağ sütundaki geçmiş, her sahiplik dönemindeki mesajları gösterir; mesajı kimin yazdığını değil, o sırada sahibin kim olduğunu bildirir.
 Lead açma günlüğü `apps/sandbox/data/` içindedir; her şeyi silerken bu klasörü de silin.
 
+Sahip eşitleme aralığı `OWNER_SYNC_SECONDS` (30–600, varsayılan 120) ile ayarlanır; her tur 50 sohbet okur (Lead başına bir Zoho isteği), bu yüzden kısaltmak Zoho kotasını hızlı tüketir (kota **doğrulanacak**). Takip ekranındaki **Şimdi eşitle** düğmesi tüm sayfaları elle yürütür (en çok 20 sayfa, 30 sn'de bir). Zoho'dan sahip değişikliği bildirimi (webhook) kullanılmaz: yolu doğrulanmadı (ADR-016). Takip ekranı son tam turun süresini ve en kötü gecikmeyi gösterir.
+
+## Kullanıcılar ve takip (K38, ADR-016)
+Yalnız yönetici: kullanıcı ekler, adını/rolünü düzenler, askıya alır ve yeniden etkinleştirir, parolasını sıfırlar. Kendini askıya alamaz, kendi rolünü değiştiremez ve son yöneticiyi düşüremez. Parola sıfırlanınca geçici parola (veya yöneticinin verdiği) kullanıcıya **elle iletilir**, yalnız o an ekranda görünür; eski parola geçmez ve tüm oturumlar kapanır. Kullanıcı kendi parolasını "Parolamı değiştir" ile değiştirir. İlk girişte değiştirme zorunluluğu yoktur (bunun için şema değişikliği gerekir).
+Takip: kullanıcı başına son giriş/görülme, hat durumu, açık ve bekleyen sohbet, en uzun bekleme, bugünkü (Türkiye saati) gönderilen/alınan sayısı ve son 7 günün ortalama ilk yanıt süresi. Yalnız mevcut tablolardan, mesaj metni okunmadan hesaplanır; "kullanıcının mesajı" o kişinin hattındaki mesajdır (kimin yazdığı kaydedilmez). Eşikler 15 dk uyarı, 60 dk kritik.
+Kopukluk: hat bağlantısı kopunca veya panel kapalı kalınca aralık `data/line-gaps.json` içinde tutulur; sohbette "bu aralıkta mesaj alınmamış olabilir" ayırıcısı çıkar (kayıp kanıtı değildir, tamamlama sonradan doldurmuş olabilir).
+
+## Kapatma anahtarı
+Takip ekranındaki **Gönderimi ve Zoho yazımını durdur** düğmesi: gönderim kapısını kapatır ve açılamaz kılar, Zoho'ya Lead açma, alan yazma ve sahip okuma durur. Durum `data/kill-switch.json` içinde kalır; panel yeniden başlasa da kapalı kalmaz. Anahtar kaldırılınca gönderim yine **kapalı** başlar (Müdahale et ile açılır). Her açma/kapama audit log'a yazılır. WhatsApp bağlantısını kesmez (bunun için Hatlar).
+
+## Yedek ve geri yükleme
+    node apps/sandbox/scripts/yedek.mjs yedekle [hedef.izgibak]     # varsayılan: apps/sandbox/yedek/
+    node apps/sandbox/scripts/yedek.mjs geri-yukle <dosya.izgibak> --evet
+
+Yedek: veritabanı dökümü (`pg_dump`, kaplar çalışırken), `media/` ve `data/` klasörleri ve içerik anahtarı (`SANDBOX_CONTENT_KEY`; bu olmadan mesajlar çözülemez, `--anahtarsiz` ile atlanır). Tek dosya, parolayla AES-256-GCM şifreli (scrypt). Parola en az 12 karakter, gizli sorulur veya `IZGI_YEDEK_PAROLA` ile verilir; ekrana yazılmaz. **Parola kaybolursa dosya açılamaz.** Dosyayı ve parolayı ayrı yerde saklayın; yedek depoya girmez (`.gitignore`).
+Geri yükleme: önce paneli durdurun; yeni ortamda önce `setup.mjs` çalıştırın (rol ve tablolar). Betik önce tüm dosyayı doğrular, sonra DB'nin ve `media/`, `data/` dosyalarının **üzerine yazar**. İçerik anahtarı çalışan `.env.local`'a dokunmadan `apps/sandbox/.env.anahtar-yedek` dosyasına yazılır; `SANDBOX_CONTENT_KEY` satırını `.env.local`'a elle taşıyın. Yedek **WAHA oturum anahtarını (WhatsApp hat oturumu) içermez**; geri yüklemeden sonra hatlar için QR yeniden okutulur.
+
+## Yerel çalışma ve güvenlik notları
+- Yalnız `127.0.0.1`; HTTPS ve sunucu kapsam dışıdır (K38). Başka cihazdan erişim için ayrı karar gerekir.
+- Gerçek hasta verisi yok (K34); numara ve WhatsApp adı DB'de düz metindir. Yedek dosyası ve DB dökümü paylaşılmaz.
+- `.env.local` ve `.env.anahtar-yedek` her şeye erişim verir; kullanıcı dışı kimseyle paylaşmayın, yedeğe parolasız koymayın.
+- Yedek dosyası tam veri kopyasıdır: şifreli olsa da yalnız bu bilgisayarın dışına gerekiyorsa taşıyın ve işi bitince silin.
+- Askıya alınan kullanıcının hattı (WhatsApp oturumu) açık kalır; hattı ayrıca Hatlar'dan kesin.
+- Parola denemesi 5 hatada 15 dakika kilitlenir; yönetici parola sıfırlayınca kilit de açılır.
+
 ## Kaçan mesajlar
 Panel açılışta ve 2 dakikada bir WAHA deposundan eksik mesajları tamamlar: en fazla 7 gün geriye ve panelin ilk kaydından eskiye gitmez. "Kayıp yok" garantisi değildir; tamamlanamazsa panelde uyarı görünür.
 
