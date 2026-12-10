@@ -1,5 +1,7 @@
 # Tasarım brief'i: İZGİ paneli (`apps/web`)
 
+> **Güncel kaynak:** onaylı plan `docs/devir/tasarim-plani.md` (K39). Bu belge genel kısıtları tutar; çelişkide plan geçerlidir. Yeni görsel yön: koyu yan menü + açık içerik + yeşil vurgu.
+
 Bu belge, tasarımı yapacak ekip/model içindir. Kodu yazan ajan tasarımı yapmaz; tasarımcı işlevi bozmadan görünümü yeniler. Kural kaynağı `AGENTS.md`; burada tekrarlanmaz.
 
 ## Yön
