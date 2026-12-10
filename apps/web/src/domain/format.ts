@@ -1,6 +1,15 @@
 const zone = { timeZone: "Europe/Istanbul" } as const;
-const format = (iso: string, options: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat("tr-TR", { ...options, ...zone }).format(new Date(iso));
+// Intl.DateTimeFormat kurmak pahalıdır; liste her çizimde yüzlerce satır biçimler (dilim 2).
+const formatters = new Map<string, Intl.DateTimeFormat>();
+const format = (iso: string, options: Intl.DateTimeFormatOptions) => {
+  const key = JSON.stringify(options);
+  let formatter = formatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat("tr-TR", { ...options, ...zone });
+    formatters.set(key, formatter);
+  }
+  return formatter.format(new Date(iso));
+};
 
 export const clock = (iso: string) => format(iso, { hour: "2-digit", minute: "2-digit" });
 export const day = (iso: string) => format(iso, { day: "numeric", month: "long" });

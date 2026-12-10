@@ -223,18 +223,27 @@ export function ChatList({
           />
         </label>
         <div className="seg" role="group" aria-label="Sahipliğe göre süz">
-          {TABS.map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              className="seg__btn"
-              aria-pressed={tab === key}
-              onClick={() => onTab(key)}
-            >
-              <span className="seg__count">{counts[key]}</span>
-              <span className="seg__label">{label}</span>
-            </button>
-          ))}
+          {TABS.map(([key, label]) => {
+            // Dar listede yalnız ilk sözcük görünür ("Bana"); kalan görsel olarak gizlenir.
+            const cut = label.indexOf(" ");
+            const short = cut < 0 ? label : label.slice(0, cut);
+            const rest = cut < 0 ? "" : label.slice(cut);
+            return (
+              <button
+                key={key}
+                type="button"
+                className="seg__btn"
+                aria-pressed={tab === key}
+                onClick={() => onTab(key)}
+              >
+                <span className="seg__count">{counts[key]}</span>
+                <span className="seg__label">
+                  {short}
+                  {rest && <span className="seg__rest">{rest}</span>}
+                </span>
+              </button>
+            );
+          })}
         </div>
         <div className="list__filters">
           <select

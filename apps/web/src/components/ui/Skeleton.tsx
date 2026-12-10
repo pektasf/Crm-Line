@@ -10,5 +10,7 @@ export function Skeleton({
   shape?: "line" | "circle" | "pill";
   width?: "xs" | "sm" | "md" | "lg" | "full";
 }) {
-  return <span className={`skel skel--${shape} skel--w-${width}`} aria-hidden="true" />;
+  // Daire kendi ölçüsünü taşır (avatar); genişlik sınıfı yalnız çizgi ve hap içindir.
+  const size = shape === "circle" ? "" : ` skel--w-${width}`;
+  return <span className={`skel skel--${shape}${size}`} aria-hidden="true" />;
 }

@@ -84,7 +84,15 @@
   gap: 2px;
   margin-inline: calc(var(--space-1) * -1);
   overflow-x: auto;
-  scrollbar-width: thin;
+  scrollbar-width: none;
+  /* Kaydırma ipucu: taşarsa kenarda gölge belirir (yalnız CSS; kaydırınca kaybolur). */
+  background:
+    linear-gradient(to right, var(--surface) 30%, transparent) left / 24px 100% no-repeat local,
+    linear-gradient(to left, var(--surface) 30%, transparent) right / 24px 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, rgb(17 24 39 / 18%), transparent) left / 10px 100%
+      no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, rgb(17 24 39 / 18%), transparent) right / 10px 100%
+      no-repeat scroll;
 }
 
 .seg__btn {
@@ -176,8 +184,10 @@
   overflow-y: auto;
 }
 
+/* Soluk son veri: renk kimliği çekilir, metin kontrastı korunur (saydamlık kullanılmaz). */
 .list__rows--stale .chatrow {
-  opacity: 0.6;
+  background: var(--bg);
+  filter: grayscale(0.85);
 }
 
 .list .empty {
@@ -326,7 +336,7 @@
   flex: none;
   align-items: center;
   gap: 4px;
-  max-width: 96px;
+  max-width: min(112px, 40%);
   padding: 0 6px 0 5px;
   border: 1px solid var(--border);
   border-radius: var(--radius-pill);
@@ -413,4 +423,26 @@
 .picker__panel small {
   display: block;
   color: var(--muted);
+}
+/* Dar liste (telefon): sekme etiketi kısalır ("Bana"); erişilebilir ad tam kalır. */
+@media (max-width: 420px) {
+  .seg__btn {
+    padding-inline: var(--space-1);
+  }
+
+  /* Hat pili yalnız renk noktasına iner; hat adı ipucunda ve satırın erişilebilir adında. */
+  .linepill {
+    gap: 0;
+    padding: 0 4px;
+  }
+
+  .linepill__name,
+  .seg__rest {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
