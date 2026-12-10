@@ -1,20 +1,43 @@
 /** Gelen kutusu süzgeçleri ve görünüm hesapları. */
 import type { ChatView, LineView } from "../../../sandbox/src/api-types.js";
 
+/**
+ * Sekmeler sahipliğe göredir. "Bana atanan" ve "Atanmamış" Zoho sahibinden (`owner`) türer;
+ * atama salt okunurdur (yazma ucu yok). Eşleşme panel kullanıcısının adıyla yapılır.
+ */
 export const TABS = [
   ["all", "Tümü"],
-  ["waiting", "Yanıt bekliyor"],
+  ["mine", "Bana atanan"],
+  ["unassigned", "Atanmamış"],
   ["unread", "Okunmamış"],
-  ["unlinked", "Zoho'suz"],
 ] as const;
 export type Tab = (typeof TABS)[number][0];
 
-const inTab: Record<Tab, (chat: ChatView) => boolean> = {
-  all: () => true,
-  waiting: (c) => c.waitingSince !== null,
-  unread: (c) => c.unread > 0,
-  unlinked: (c) => c.lead === null,
-};
+/** Durum süzgeci (eski "Yanıt bekliyor" ve "Zoho'suz" sekmeleri buraya taşındı). */
+export const STATUSES = [
+  ["", "Durum: tümü"],
+  ["waiting", "Yanıt bekliyor"],
+  ["unlinked", "Zoho'suz"],
+] as const;
+export type Status = (typeof STATUSES)[number][0];
+
+const norm = (name: string) => name.trim().replace(/\s+/g, " ").toLocaleLowerCase("tr");
+
+/** Sohbetin Zoho sahibi bu kullanıcı mı? (boşluk ve büyük/küçük harf farkı yok sayılır) */
+export const isMine = (chat: ChatView, me: string) =>
+  !!chat.owner && !!me.trim() && norm(chat.owner) === norm(me);
+
+const inTab = (tab: Tab, me: string) => (c: ChatView) =>
+  tab === "all"
+    ? true
+    : tab === "mine"
+      ? isMine(c, me)
+      : tab === "unassigned"
+        ? !c.owner
+        : c.unread > 0;
+
+const inStatus = (status: Status) => (c: ChatView) =>
+  status === "" ? true : status === "waiting" ? c.waitingSince !== null : c.lead === null;
 
 /** Sahip süzgecinde "sahibi olmayan" seçeneği. */
 export const NO_OWNER = "-";
@@ -27,29 +50,31 @@ export const ownersOf = (chats: ChatView[]): string[] =>
 
 export const chatTitle = (chat: ChatView) => chat.name ?? chat.ref.split("@")[0]!;
 
+export interface ChatFilters {
+  query: string;
+  lineId: string;
+  tab: Tab;
+  status?: Status;
+  owner?: string;
+  tagId?: string;
+  /** Panel kullanıcısının adı ("Bana atanan" için). */
+  me?: string;
+}
+
 export function filterChats(
   chats: ChatView[],
-  {
-    query,
-    lineId,
-    tab,
-    owner = "",
-    tagId = "",
-  }: {
-    query: string;
-    lineId: string;
-    tab: Tab;
-    owner?: string;
-    tagId?: string;
-  },
+  { query, lineId, tab, status = "", owner = "", tagId = "", me = "" }: ChatFilters,
 ): ChatView[] {
   const needle = query.trim().toLocaleLowerCase("tr");
+  const tabOk = inTab(tab, me);
+  const statusOk = inStatus(status);
   return chats.filter(
     (c) =>
       (!lineId || c.lineId === lineId) &&
       // Zoho sahibi (sohbet sahibi) süzgeci; "-" sahibi olmayanlar.
       (!owner || (owner === NO_OWNER ? c.owner === null : c.owner === owner)) &&
-      inTab[tab](c) &&
+      tabOk(c) &&
+      statusOk(c) &&
       (!tagId || c.tagIds.includes(tagId)) &&
       (!needle ||
         [c.name, c.ref, c.lead, c.preview].some((v) =>
@@ -58,17 +83,89 @@ export function filterChats(
   );
 }
 
-export function tabCounts(chats: ChatView[], lineId: string): Record<Tab, number> {
+/** Sekme sayaçları: yalnız seçili hatta göre (diğer süzgeçler sayacı değiştirmez). */
+export function tabCounts(chats: ChatView[], lineId: string, me = ""): Record<Tab, number> {
   const own = chats.filter((c) => !lineId || c.lineId === lineId);
-  const count = (tab: Tab) => own.filter(inTab[tab]).length;
+  const count = (tab: Tab) => own.filter(inTab(tab, me)).length;
   return {
     all: own.length,
-    waiting: count("waiting"),
+    mine: count("mine"),
+    unassigned: count("unassigned"),
     unread: count("unread"),
-    unlinked: count("unlinked"),
   };
 }
 
+/** Sekme dışındaki etkin süzgeç sayısı (hat, arama, durum, sahip, etiket). */
+export const activeFilterCount = (f: ChatFilters) =>
+  [f.lineId, f.query.trim(), f.status, f.owner, f.tagId].filter(Boolean).length;
+
+export interface EmptyCopy {
+  title: string;
+  description: string;
+  /** clear: süzgeçleri temizle düğmesi; lines: Hatlar sayfasına bağlantı. */
+  action: "clear" | "lines";
+}
+
+/** Boş listenin nedeni ve sonraki adımı. */
+export function emptyCopy(total: number, f: ChatFilters): EmptyCopy {
+  if (total === 0) {
+    return {
+      title: "Henüz sohbet yok",
+      description:
+        "Bağlı bir hatta ilk mesaj geldiğinde sohbet burada görünür. Hatların bağlı olduğunu Hatlar sayfasından denetleyin.",
+      action: "lines",
+    };
+  }
+  const query = f.query.trim();
+  if (query) {
+    return {
+      title: `“${query}” için sonuç yok`,
+      description:
+        "Ad, numara, Lead adı ve son mesajda arandı. Yazımı denetleyin ya da süzgeçleri temizleyin.",
+      action: "clear",
+    };
+  }
+  if (f.tab === "mine" && activeFilterCount(f) === 0) {
+    return {
+      title: "Size atanmış sohbet yok",
+      description:
+        "Zoho'da sahibi siz olan sohbetler burada listelenir; eşleşme adınızla yapılır. Atama Zoho'dan değişir.",
+      action: "clear",
+    };
+  }
+  const n = activeFilterCount(f) + (f.tab === "all" ? 0 : 1);
+  return {
+    title: "Bu süzgeçlere uyan sohbet yok",
+    description: `${n} süzgeç etkin. Temizleyerek tüm sohbetleri görün.`,
+    action: "clear",
+  };
+}
+
+/** Satırın ekran okuyucu adı: önce ad ve dikkat gerektiren durum, sonra ayrıntı. */
+export function rowLabel(p: {
+  title: string;
+  unread: number;
+  wait: string | null;
+  lineName: string;
+  time: string;
+  preview: string;
+  tags: string[];
+  zohoError: boolean;
+}): string {
+  const preview = p.preview.length > 120 ? `${p.preview.slice(0, 119)}…` : p.preview;
+  return [
+    p.title,
+    p.unread > 0 ? `${p.unread} okunmamış` : null,
+    p.wait ? `${p.wait} yanıt bekliyor` : null,
+    p.zohoError ? "Zoho hatası" : null,
+    `hat ${p.lineName}`,
+    p.time,
+    p.tags.length > 0 ? `etiket: ${p.tags.join(", ")}` : null,
+    preview,
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
 export const LINE_COLORS = 8;
 
 /** Hattın renk sırası: listedeki yerine göre (sunucu hatları açılış sırasıyla verir). */

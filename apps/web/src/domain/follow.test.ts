@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ChatView, LineView } from "../../../sandbox/src/api-types.js";
-import { lineSummaries, waited, waitingChats } from "./follow.js";
+import { lineSummaries, waited, waitedShort, waitingChats } from "./follow.js";
 
 const NOW = Date.parse("2026-01-01T12:00:00Z");
 const chat = (id: string, lineId: string, waitingSince: string | null) =>
@@ -38,5 +38,22 @@ describe("takip", () => {
     expect(after(60 * 50)).toEqual({ text: "2 gün", level: "overdue" });
     // Telefon saati ileriyse eksi süre gösterilmez.
     expect(after(-5)).toEqual({ text: "<1 dk", level: "fresh" });
+  });
+});
+
+describe("waitedShort", () => {
+  const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
+  it("eşikleri wait-levels.ts ile aynı uygular ve kritikte saati yuvarlar", () => {
+    expect(waitedShort(ago(14), NOW)).toEqual({ short: "14 dk", text: "14 dk", level: "fresh" });
+    expect(waitedShort(ago(15), NOW)).toEqual({ short: "15 dk", text: "15 dk", level: "late" });
+    expect(waitedShort(ago(59), NOW).level).toBe("late");
+    expect(waitedShort(ago(60), NOW)).toEqual({ short: "1 sa+", text: "1 sa", level: "overdue" });
+    expect(waitedShort(ago(125), NOW)).toEqual({
+      short: "2 sa+",
+      text: "2 sa 5 dk",
+      level: "overdue",
+    });
+    expect(waitedShort(ago(50 * 60), NOW).short).toBe("2 gün");
+    expect(waitedShort(ago(0), NOW).short).toBe("<1 dk");
   });
 });

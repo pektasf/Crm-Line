@@ -9,6 +9,16 @@ export const dayAndClock = (iso: string) => `${day(iso)} ${clock(iso)}`;
 export const listTime = (iso: string, now = new Date()) =>
   day(iso) === day(now.toISOString()) ? clock(iso) : day(iso);
 
+/** Son güncellemeden bu yana: "az önce", "12 sn önce", "3 dk önce", "2 sa önce". */
+export function ago(since: number, now = Date.now()): string {
+  const seconds = Math.max(0, Math.floor((now - since) / 1000));
+  if (seconds < 5) return "az önce";
+  if (seconds < 60) return `${seconds} sn önce`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes} dk önce`;
+  return `${Math.floor(minutes / 60)} sa önce`;
+}
+
 /** "Prof. Dr. Selim Karaaslan" -> "SK" */
 export function initials(name: string): string {
   const words = name.split(/\s+/).filter((word) => word.length > 0);
