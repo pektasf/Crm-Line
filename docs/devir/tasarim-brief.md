@@ -10,7 +10,7 @@ Bu belge, tasarımı yapacak ekip/model içindir. Kodu yazan ajan tasarımı yap
 - Dil: Türkçe. Hiçbir ekranda gerçek isim, numara veya mesaj yok (kural 1); yalnız sahte veri.
 
 ## Kısıtlar (bozulmaz)
-- Tailwind ve UI kütüphanesi yok. Stil `apps/web/src/styles.css` + bileşen CSS'i; belirteçler CSS değişkenleri.
+- Tailwind ve UI kütüphanesi yok. Stil `apps/web/src/styles/` (giriş: `index.css`) + bileşen CSS'i; belirteçler üç katmanlı CSS değişkenleri (ADR-017).
 - CSP `default-src 'none'; script-src 'self'`: satır içi stil/betik, `data:` görsel, dış yazı tipi/CDN yok. Yazı tipleri sistem yazı tipi veya yerel dosya.
 - Erişilebilirlik: klavye ile gezilebilir, odak halkası görünür, kontrast AA, renk tek başına anlam taşımaz (bekleme/uyarı için ikon+metin).
 - Mobil: danışman telefondan yazar; tek sütun akışı gerekir.
