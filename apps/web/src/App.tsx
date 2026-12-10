@@ -6,6 +6,7 @@ import { Inbox } from "./components/inbox/Inbox";
 import { LinesPage } from "./components/lines/LinesPage";
 import { MyLine } from "./components/lines/MyLine";
 import { Rail } from "./components/shell/Rail";
+import { TopBar } from "./components/shell/TopBar";
 import { UsersPage } from "./components/users/UsersPage";
 import { useHashRoute } from "./lib/use-route";
 import { api, type Me, type User } from "./services/api";
@@ -55,6 +56,7 @@ function AdminPanel({ user, onLogout }: { user: User; onLogout: () => void }) {
     <div className="app">
       <Rail view={route.view} waiting={waiting} name={user.name} onLogout={onLogout} />
       <div className="app__main">
+        <TopBar view={route.view} lines={state?.lines ?? null} offline={offline} />
         {notices.length > 0 && (
           <div className="banner" role="status">
             {notices.join(" · ")}

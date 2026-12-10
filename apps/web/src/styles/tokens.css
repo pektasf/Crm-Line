@@ -13,7 +13,6 @@
 :root {
   /* ---- 1) ham palet ---- */
   --p-sand-50: #f8f7f4;
-  --p-sand-100: #f2f0ec;
   --p-sand-150: #efece6;
   --p-sand-200: #e4e1d8;
   --p-sand-300: #d4d1c8;
@@ -48,7 +47,6 @@
 
   /* ---- 2) anlamsal ---- */
   --bg: var(--p-sand-50);
-  --rail: var(--p-sand-100);
   --surface: var(--p-white);
   --hover: var(--p-sand-150);
   --border: var(--p-sand-200);
@@ -126,6 +124,8 @@
   --rail-bg: var(--p-green-950);
   --rail-fg: var(--p-mist-300);
   --rail-fg-strong: var(--p-white);
+  --rail-fg-muted: var(--p-mist-500);
+  --rail-line: rgb(255 255 255 / 8%);
   --rail-hover-bg: rgb(255 255 255 / 6%);
   --rail-active-bg: var(--p-green-850);
   --rail-indicator: var(--p-green-200);

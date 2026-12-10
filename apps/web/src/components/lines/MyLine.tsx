@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { statusLabel } from "../../domain/inbox";
 import { api, type LineView } from "../../services/api";
+import { Mark } from "../ui/Mark";
 import { ChangePassword } from "../users/ChangePassword";
 
 /** Danışman: yalnız kendi hattının bağlantı durumu (K36). */
@@ -26,6 +27,9 @@ export function MyLine({ name, onLogout }: { name: string; onLogout: () => void 
   return (
     <main className="login">
       <div className="card login__card">
+        <span className="logo" aria-hidden="true">
+          <Mark />
+        </span>
         <h1>Hattım</h1>
         <p className="muted">{name}</p>
         {offline && <p className="alert">Panele ulaşılamıyor.</p>}
