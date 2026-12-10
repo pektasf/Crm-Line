@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createKillSwitch, engage, killable, type KillState } from "./kill-switch.js";
+import { createKillSwitch, engage, killable, killableZoho, type KillState } from "./kill-switch.js";
 import { createSender } from "./sender.js";
 
 function setup() {
@@ -44,5 +44,32 @@ describe("kapatma anahtarı", () => {
     const again = createKillSwitch({ load: () => first.file.load(), save: () => {} });
     expect(again.active()).toBe(true);
     expect(again.state().at).toBe("2026-01-01T10:00:00.000Z");
+  });
+});
+
+describe("killableZoho (O2)", () => {
+  it("anahtar açıkken hiçbir Zoho yöntemi isteğe gitmez", async () => {
+    const { kill } = setup();
+    const inner = {
+      leadOwner: vi.fn(async () => null),
+      searchByPhone: vi.fn(async () => []),
+      createLead: vi.fn(async () => ({ id: "1", name: "Sahte" })),
+      updateLead: vi.fn(async () => {}),
+    };
+    const zoho = killableZoho(inner, kill);
+    await zoho.searchByPhone("+10000000001");
+    expect(inner.searchByPhone).toHaveBeenCalledOnce();
+    kill.set(true); // tur ortasında
+    await expect(zoho.createLead({ lastName: "x", phone: "1" })).rejects.toMatchObject({
+      code: "kill_switch",
+      uncertain: false,
+    });
+    await expect(zoho.updateLead("1", {})).rejects.toThrow();
+    await expect(zoho.leadOwner("1")).rejects.toThrow();
+    await expect(zoho.searchByPhone("1")).rejects.toThrow();
+    expect(inner.createLead).not.toHaveBeenCalled();
+    expect(inner.updateLead).not.toHaveBeenCalled();
+    expect(inner.leadOwner).not.toHaveBeenCalled();
+    expect(inner.searchByPhone).toHaveBeenCalledOnce();
   });
 });

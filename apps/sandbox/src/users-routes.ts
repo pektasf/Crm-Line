@@ -23,6 +23,7 @@ const PASSWORD_MESSAGES: Record<PasswordChange, string> = {
   ok: "Parola değişti; yeniden giriş yapın.",
   wrong: "Mevcut parola yanlış.",
   invalid: "Yeni parola en az 8 karakter olmalı.",
+  locked: "Çok fazla hatalı deneme; 15 dakika sonra yeniden deneyin.",
 };
 
 export interface UserRoutesDeps {
@@ -123,6 +124,7 @@ export function registerUserRoutes(app: FastifyInstance, deps: UserRoutesDeps): 
       text(input.next),
     );
     if (result === "ok") reply.header("Set-Cookie", sessionCookie("", 0));
+    if (result === "locked") reply.code(429);
     return { result, message: PASSWORD_MESSAGES[result] };
   });
 }

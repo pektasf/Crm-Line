@@ -46,8 +46,15 @@ export const ROLE = sql`CASE WHEN EXISTS (SELECT 1 FROM role_assignments a JOIN 
 
 type Tx = Transaction<unknown>;
 
-/** Aktif yöneticileri kilitler: aynı anda iki kişi son yöneticiyi düşüremez. */
+/**
+ * Aktif yöneticileri kilitler: aynı anda iki kişi son yöneticiyi düşüremez (O1).
+ * FOR UPDATE tek başına yetmez: bekleyen işlem satırı kilitler ama sayımı eski anlık görüntüden
+ * yapar. Bu yüzden önce işlem kapsamlı danışma kilidiyle tüm yönetici değişiklikleri serileştirilir;
+ * kilit alındıktan sonraki her sorgu (READ COMMITTED) öncekinin sonucunu görür. Yönetici sayısını
+ * değiştiren her yol (rol düşürme, askıya alma) bu işlevi İLK iş olarak çağırmalıdır.
+ */
 async function lockAdmins(tx: Tx): Promise<string[]> {
+  await sql`SELECT pg_advisory_xact_lock(hashtext('izgi_admins'))`.execute(tx);
   const { rows } = await sql<{ id: string }>`
     SELECT u.id FROM users u
     WHERE u.organization_id = ${ORG_ID} AND u.status = 'active'

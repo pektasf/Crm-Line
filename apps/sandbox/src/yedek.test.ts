@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,6 +13,8 @@ interface Yedek {
     entries: AsyncIterable<{ name: string; stream: Iterable<Buffer> }>,
   ): Promise<void>;
   verifyArchive(path: string, pass: string): Promise<string[]>;
+  shouldRestore(name: string): boolean;
+  stageArchive(file: string): Promise<{ path: string; cleanup(): Promise<void> }>;
   readArchive(
     path: string,
     pass: string,
@@ -83,5 +85,51 @@ describe("yedek.mjs", { timeout: 30_000 }, () => {
       })(),
     );
     await expect(yedek.verifyArchive(bad, PASS)).rejects.toThrow(/beklenmeyen/);
+  });
+
+  it("kapatma anahtarı ve gönderim sayaçları geri yüklenmez (O3)", () => {
+    expect(yedek.shouldRestore("data/kill-switch.json")).toBe(false);
+    expect(yedek.shouldRestore("data/send-counts.json")).toBe(false);
+    expect(yedek.shouldRestore("data/lead-ledger.json")).toBe(true);
+    expect(yedek.shouldRestore("db.sql")).toBe(true);
+  });
+
+  it("psql meta komutu içeren db.sql doğrulamada reddedilir; COPY verisi ve \\restrict serbest (D6)", async () => {
+    const make = async (name: string, sql: string) => {
+      const file = join(dir, name);
+      await yedek.writeArchive(
+        file,
+        PASS,
+        (async function* () {
+          yield { name: "db.sql", stream: [Buffer.from(sql)] };
+        })(),
+      );
+      return file;
+    };
+    const good = await make(
+      "g.izgibak",
+      "\\restrict abc123\nSET x = 1;\nCOPY public.t (a) FROM stdin;\n\\! veri-satiri\\\\\n\\.\nSELECT 1;\n\\unrestrict abc123\n",
+    );
+    expect(await yedek.verifyArchive(good, PASS)).toEqual(["db.sql"]);
+    const bad = await make("h.izgibak", "SELECT 1;\n\\! calc\n");
+    await expect(yedek.verifyArchive(bad, PASS)).rejects.toThrow(/meta komutu/);
+    const afterCopy = await make("i.izgibak", "COPY t FROM stdin;\nx\n\\.\n\\! calc\n");
+    await expect(yedek.verifyArchive(afterCopy, PASS)).rejects.toThrow(/meta komutu/);
+  });
+
+  it("geri yükleme doğrulanan kopyadan okur: kopya aynıdır, özel dizindedir, temizlenir (D6)", async () => {
+    const file = join(dir, "k.izgibak");
+    await yedek.writeArchive(file, PASS, sample());
+    const staged = await yedek.stageArchive(file);
+    expect(staged.path).not.toBe(file);
+    expect(readFileSync(staged.path).equals(readFileSync(file))).toBe(true);
+    // Özgün dosya sonradan bozulsa da kopya geçerli kalır.
+    const bytes = readFileSync(file);
+    bytes[bytes.length - 40] = (bytes[bytes.length - 40] ?? 0) ^ 1;
+    writeFileSync(file, bytes);
+    expect(await yedek.verifyArchive(staged.path, PASS)).toHaveLength(3);
+    if (process.platform !== "win32") expect(statSync(staged.path).mode & 0o077).toBe(0);
+    await staged.cleanup();
+    expect(existsSync(staged.path)).toBe(false);
   });
 });

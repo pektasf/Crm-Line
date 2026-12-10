@@ -140,4 +140,28 @@ describe("yönetici işlemleri (K38)", () => {
     expect(await auth.login(user.email, "yeni-parola-1")).toBeTruthy();
     expect(audits).toContain("user.password_change");
   });
+
+  it("parola değiştirme hatalı denemede girişle aynı sınırla kilitlenir (D2)", async () => {
+    const { auth, advance } = setup();
+    await auth.setup(first);
+    for (let i = 0; i < 5; i++) {
+      expect(await auth.changePassword(user, "yanlis", "yeni-parola-1")).toBe("wrong");
+    }
+    // Doğru parola da kilit sürerken denenmez.
+    expect(await auth.changePassword(user, first.password, "yeni-parola-1")).toBe("locked");
+    advance(15 * 60_000 + 1);
+    expect(await auth.changePassword(user, first.password, "yeni-parola-1")).toBe("ok");
+  });
+
+  it("kurulum parolası için genel sayaç kilitler ve başarıyla sıfırlanır (D2)", () => {
+    const { auth, advance } = setup();
+    for (let i = 0; i < 5; i++) auth.setupAttempt(false);
+    expect(auth.setupBlocked()).toBe(true);
+    advance(15 * 60_000 + 1);
+    expect(auth.setupBlocked()).toBe(false);
+    auth.setupAttempt(false);
+    auth.setupAttempt(true);
+    for (let i = 0; i < 4; i++) auth.setupAttempt(false);
+    expect(auth.setupBlocked()).toBe(false);
+  });
 });

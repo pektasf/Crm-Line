@@ -16,7 +16,8 @@ import {
 } from "node:crypto";
 import { once } from "node:events";
 import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync } from "node:fs";
-import { open, readdir, stat, writeFile } from "node:fs/promises";
+import { copyFile, mkdtemp, open, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -28,6 +29,11 @@ const TAG = 16;
 const CHUNK = 1 << 20;
 const MIN_PASSPHRASE = 12;
 const NAME = /^(db\.sql|anahtar\.env|media\/[0-9a-f]{64}\.bin|data\/[A-Za-z0-9_.-]+\.json)$/;
+
+// O3: bu durum dosyaları geri yüklenmez. Kapatma anahtarı yedek anındaki (genelde kapalı) değere
+// dönmemeli; gönderim sayaçları eski değere dönüp saatlik/günlük sınırı sıfırlamamalı.
+export const RESTORE_SKIP = new Set(["data/kill-switch.json", "data/send-counts.json"]);
+export const shouldRestore = (name) => !RESTORE_SKIP.has(name);
 
 const deriveKey = (passphrase, salt) =>
   new Promise((resolve, reject) =>
@@ -168,15 +174,62 @@ const drain = async (chunks) => {
   for await (const piece of chunks) void piece;
 };
 
+/**
+ * D6: db.sql psql'e verilmeden önce satır başında psql meta komutu (\! gibi) aranır. COPY veri
+ * satırları (FROM stdin ... \.) atlanır; pg_dump'ın \restrict/\unrestrict satırları serbesttir.
+ * SINIR: SQL ifadesinin ortasındaki meta komut ayrıştırılmaz; asıl güvence dosyanın AES-GCM ile
+ * yalnız parola sahibince üretilebilmesidir (ADR-016).
+ */
+async function scanDump(chunks) {
+  let inCopy = false;
+  let rest = "";
+  const check = (line) => {
+    if (inCopy) {
+      if (line === "\\.") inCopy = false;
+      return;
+    }
+    if (line.startsWith("\\") && !/^\\(un)?restrict [A-Za-z0-9]+$/.test(line)) {
+      throw new Error("Yedekteki db.sql psql meta komutu içeriyor; geri yüklenmez.");
+    }
+    if (/^COPY\s.+\sFROM\s+stdin\b/i.test(line)) inCopy = true;
+  };
+  for await (const piece of chunks) {
+    rest += piece.toString("latin1");
+    let at;
+    while ((at = rest.indexOf("\n")) >= 0) {
+      check(rest.slice(0, at).replace(/\r$/, ""));
+      rest = rest.slice(at + 1);
+    }
+  }
+  if (rest) check(rest);
+}
+
 /** Tüm arşivi çözüp etiketi doğrular; hiçbir şey yazmaz. Kayıt adları ve sayısı döner. */
 export async function verifyArchive(path, passphrase) {
   const names = [];
   for await (const { name, chunks } of readArchive(path, passphrase)) {
     if (!NAME.test(name)) throw new Error("Yedekte beklenmeyen kayıt var; geri yüklenmez.");
     names.push(name);
-    await drain(chunks);
+    if (name === "db.sql") await scanDump(chunks);
+    else await drain(chunks);
   }
   return names;
+}
+
+/**
+ * D6 (TOCTOU): doğrulama ile geri yükleme aynı dosyayı iki kez okumasın diye arşiv, yalnız
+ * kullanıcıya açık (0700) geçici dizine kopyalanır; doğrulama ve yükleme bu kopyadan yapılır.
+ */
+export async function stageArchive(file) {
+  const dir = await mkdtemp(join(tmpdir(), "izgi-geri-yukle-"));
+  const path = join(dir, "yedek.izgibak");
+  try {
+    await copyFile(file, path);
+  } catch (error) {
+    await rm(dir, { recursive: true, force: true });
+    throw error;
+  }
+  return { path, cleanup: () => rm(dir, { recursive: true, force: true }) };
 }
 
 // ---------------------------------------------------------------- komut satırı
@@ -302,6 +355,15 @@ async function restore(args) {
     );
   }
   const pass = await passphrase(false);
+  const staged = await stageArchive(file);
+  try {
+    await restoreFrom(staged.path, pass, args);
+  } finally {
+    await staged.cleanup();
+  }
+}
+
+async function restoreFrom(file, pass, args) {
   const names = await verifyArchive(file, pass).catch((e) => {
     if (/authenticate/i.test(e.message)) throw new Error("Parola yanlış veya dosya bozuk.");
     throw e;
@@ -310,6 +372,11 @@ async function restore(args) {
   const useDb = !args.includes("--db-yok");
   for await (const { name, chunks } of readArchive(file, pass)) {
     if (!NAME.test(name)) throw new Error("Beklenmeyen kayıt.");
+    if (!shouldRestore(name)) {
+      await drain(chunks);
+      process.stdout.write(`Atlandı (durum dosyası, geri yüklenmez): ${name}\n`);
+      continue;
+    }
     if (name === "db.sql") {
       if (!useDb) {
         await drain(chunks);

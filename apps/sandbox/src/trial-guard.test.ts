@@ -76,4 +76,19 @@ describe("deneme hesabı koruması", () => {
       expect(read).not.toHaveBeenCalled();
     }
   });
+
+  it("doğrulama sürerken reset olursa eski hesabın sonucu yeni duruma yazılmaz (D3)", async () => {
+    let release: (value: typeof owner) => void = () => {};
+    const pending = new Promise<typeof owner>((resolve) => (release = resolve));
+    const { guard, read } = setup(www, "1001", () => pending);
+    const first = guard.allowed();
+    guard.reset(); // bağlantı değişti
+    release(owner);
+    expect(await first).toBe(false);
+    expect(guard.note()).toContain("henüz doğrulanmadı");
+    // Yeni hesap için doğrulama baştan yapılır.
+    read.mockImplementation(async () => owner);
+    expect(await guard.allowed()).toBe(true);
+    expect(read).toHaveBeenCalledTimes(2);
+  });
 });

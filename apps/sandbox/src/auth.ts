@@ -4,6 +4,7 @@
  */
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 
+import { createFailureLimiter } from "./rate-limit.js";
 import type { AdminOutcome, AuthStore, Role, User } from "./auth-store.js";
 
 export const SESSION_SECONDS = 12 * 3600;
@@ -39,10 +40,14 @@ export interface NewUser {
 export type CreateResult = "created" | "invalid" | "exists";
 /** Yönetici işlemi sonucu; "self": kendine uygulanamaz (kendini askıya alma, kendi rolü). */
 export type AdminResult = AdminOutcome | "self" | "invalid";
-export type PasswordChange = "ok" | "wrong" | "invalid";
+export type PasswordChange = "ok" | "wrong" | "invalid" | "locked";
 
 export interface Auth {
   needsSetup(): Promise<boolean>;
+  /** Kurulum parolası denemeleri için genel sayaç (D2): kilitliyse true. */
+  setupBlocked(): boolean;
+  /** Yanlış kurulum parolası denemesini sayar; doğruysa sayacı sıfırlar. */
+  setupAttempt(ok: boolean): void;
   /** Yalnızca hiç parolalı kullanıcı yokken; ilk yönetici. */
   setup(user: Omit<NewUser, "role">): Promise<CreateResult>;
   /** Oturum belirteci; hatalı bilgide veya kilitte null. */
@@ -71,7 +76,9 @@ export interface Auth {
 }
 
 export function createAuth(store: AuthStore, now: () => number = Date.now): Auth {
-  const failures = new Map<string, { count: number; until: number }>();
+  const limiter = createFailureLimiter({ maxFailures: MAX_FAILURES, lockMs: LOCK_MS, now });
+  // Kurulum parolası için tek genel anahtar: IP/e-posta yok, herkes aynı sayacı paylaşır.
+  const SETUP_KEY = "setup";
   let setupRunning = false;
 
   async function create(input: NewUser, by: string | null): Promise<CreateResult> {
@@ -89,6 +96,11 @@ export function createAuth(store: AuthStore, now: () => number = Date.now): Auth
 
   return {
     needsSetup: async () => !(await store.hasCredentials()),
+    setupBlocked: () => limiter.blocked(SETUP_KEY),
+    setupAttempt(ok) {
+      if (ok) limiter.clear(SETUP_KEY);
+      else limiter.fail(SETUP_KEY);
+    },
     async setup(input) {
       if (setupRunning) return "exists";
       setupRunning = true;
@@ -101,18 +113,15 @@ export function createAuth(store: AuthStore, now: () => number = Date.now): Auth
     },
     async login(email, password) {
       const key = email.trim().toLowerCase();
-      const failed = failures.get(key);
-      if (failed && failed.count >= MAX_FAILURES && now() < failed.until) return null;
+      if (limiter.blocked(`login:${key}`)) return null;
       const found = await store.credentials(key);
       // Kullanıcı yoksa da özet hesaplanır: yanıt süresi e-postayı ele vermez.
       const ok = await verifyPassword(password, found?.passwordHash ?? `AAAA:${"A".repeat(43)}=`);
       if (!found || !ok) {
-        const count = failed && now() < failed.until ? failed.count + 1 : 1;
-        if (failures.size > 1000) failures.clear();
-        failures.set(key, { count, until: now() + LOCK_MS });
+        limiter.fail(`login:${key}`);
         return null;
       }
-      failures.delete(key);
+      limiter.clear(`login:${key}`);
       const token = randomBytes(32).toString("base64url");
       await store.createSession(tokenHash(token), found.userId, SESSION_SECONDS);
       await store.audit({ userId: found.userId, action: "auth.login" });
@@ -161,14 +170,22 @@ export function createAuth(store: AuthStore, now: () => number = Date.now): Auth
       const email = await store.setPassword(userId, await hashPassword(password));
       if (!email) return { result: "not_found" };
       // Unutulan parola yüzünden kilitlenmiş kullanıcı yeni parolayla hemen girebilsin.
-      failures.delete(email.trim().toLowerCase());
+      limiter.clear(`login:${email.trim().toLowerCase()}`);
+      limiter.clear(`pw:${userId}`);
       await store.audit({ userId: by.id, action: "user.password_reset", targetId: userId });
       return temporary ? { result: "ok", password } : { result: "ok" };
     },
     async changePassword(user, current, next) {
       if (next.length < MIN_PASSWORD || next.length > 200) return "invalid";
+      // D2: mevcut parola denemesi giriş ile aynı sınıra tabidir (anahtar: kullanıcı kimliği).
+      const key = `pw:${user.id}`;
+      if (limiter.blocked(key)) return "locked";
       const stored = await store.passwordHash(user.id);
-      if (!stored || !(await verifyPassword(current, stored))) return "wrong";
+      if (!stored || !(await verifyPassword(current, stored))) {
+        limiter.fail(key);
+        return "wrong";
+      }
+      limiter.clear(key);
       await store.setPassword(user.id, await hashPassword(next));
       await store.audit({ userId: user.id, action: "user.password_change", targetId: user.id });
       return "ok";

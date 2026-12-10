@@ -17,6 +17,8 @@ export function createTrialGuard(deps: {
   const nonLive = !new URL(deps.apiBase).hostname.startsWith("www.");
   let verified = nonLive;
   let retryAt = 0;
+  // D3: reset sırasında süren doğrulama eski hesabın sonucunu yeni duruma yazmasın.
+  let generation = 0;
   let note: string | null = verified ? null : "Zoho deneme hesabı henüz doğrulanmadı.";
 
   return {
@@ -25,6 +27,7 @@ export function createTrialGuard(deps: {
      * belirteçle yeniden okunur.
      */
     reset(): void {
+      generation += 1;
       verified = nonLive;
       retryAt = 0;
       note = verified ? null : "Zoho deneme hesabı henüz doğrulanmadı.";
@@ -38,11 +41,16 @@ export function createTrialGuard(deps: {
         note = "Zoho kapalı: ZOHO_TRIAL_LEAD_ID (deneme hesabındaki bir Lead) tanımlı değil.";
         return false;
       }
+      const started = generation;
+      let result: boolean;
       try {
-        verified = (await deps.zoho.leadOwner(deps.leadId)) !== null;
+        result = (await deps.zoho.leadOwner(deps.leadId)) !== null;
       } catch {
-        verified = false;
+        result = false;
       }
+      // Okuma sürerken bağlantı değiştiyse sonuç eski hesaba aittir: yazılmaz, izin verilmez.
+      if (started !== generation) return false;
+      verified = result;
       note = verified
         ? null
         : "Zoho kapalı: deneme hesabı doğrulanamadı (deneme Lead'i okunamadı).";

@@ -33,6 +33,35 @@ const env = {
 };
 
 describe("Lead eşleme", () => {
+  it("kapatma anahtarı tur ortasında açılırsa sonraki sohbetler Zoho'ya gitmez (O2)", async () => {
+    let on = false;
+    const zoho = {
+      searchByPhone: vi.fn(async () => {
+        on = true; // ilk sohbetin aramasından sonra anahtar açılır
+        return [];
+      }),
+      createLead: vi.fn(async () => ({ id: "yeni", name: "Sahte" })),
+      updateLead: vi.fn(async () => {}),
+      leadOwner: vi.fn(async () => null),
+    };
+    const linkLead = vi.fn(async () => {});
+    const sync = createLeadSync({
+      store: {
+        unlinkedChats: async () => [0, 1, 2].map((i) => ({ id: `c${i}`, ref: `${i}`, name: null })),
+        linkLead,
+      },
+      zoho,
+      phoneOf: async (ref) => `+1000000000${ref}`,
+      logError: vi.fn(),
+      allowed: () => !on,
+    });
+    await sync.run();
+    // İlk sohbet iki aramadan sonra Lead açmadan durur; diğerlerine hiç dokunulmaz.
+    expect(zoho.searchByPhone).toHaveBeenCalledTimes(2);
+    expect(zoho.createLead).not.toHaveBeenCalled();
+    expect(linkLead).not.toHaveBeenCalled();
+  });
+
   it("var olan Lead'e bağlar, yenisini açmaz", async () => {
     const match = { id: "7", name: "Sahte", phones: ["+1 000 000 0001"] };
     const { sync, zoho, linkLead } = setup([match]);

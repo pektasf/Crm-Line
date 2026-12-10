@@ -84,7 +84,9 @@ function setup(overrides: Partial<SandboxStore> = {}) {
   };
   const auth: Auth = {
     needsSetup: async () => false,
-    setup: async () => "exists",
+    setupBlocked: vi.fn(() => false),
+    setupAttempt: vi.fn(),
+    setup: vi.fn(async () => "exists" as const),
     login: async () => null,
     user: async (token) =>
       token === "sahte-yonetici" || token === "sahte-danisman"
@@ -244,6 +246,23 @@ describe("panel", () => {
       }
     }
     expect((await app.inject({ url: "/", headers: { host: HOST } })).statusCode).toBe(200);
+  });
+
+  it("kurulum parolası hatalıysa sayılır; sayaç kilitliyse 429 ve kurulum denenmez (D2)", async () => {
+    const { app, auth } = setup();
+    const headers = { host: HOST, origin: `http://${HOST}`, "content-type": "application/json" };
+    const post = (panelPassword: string) =>
+      app.inject({
+        method: "POST",
+        url: "/api/setup",
+        headers,
+        payload: JSON.stringify({ panelPassword, email: "a@example.invalid", name: "S" }),
+      });
+    expect((await post("yanlis")).statusCode).toBe(403);
+    expect(auth.setupAttempt).toHaveBeenLastCalledWith(false);
+    vi.mocked(auth.setupBlocked).mockReturnValue(true);
+    expect((await post("sahte-parola")).statusCode).toBe(429);
+    expect(auth.setup).not.toHaveBeenCalled();
   });
 
   it("danışman hattı yönetemez ve kullanıcı ekleyemez; hat durumunu alır", async () => {

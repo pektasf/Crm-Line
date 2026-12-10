@@ -38,9 +38,15 @@ export function registerAuthRoutes(
 
   app.post("/api/setup", async (request, reply) => {
     const input = deps.body(request.body);
-    if (!deps.setupPassword(text(input.panelPassword))) {
-      return reply.code(403).send({ message: "Kurulum parolası yanlış." });
+    // D2: kurulum parolası kaba kuvvetle denenemesin (genel sayaç).
+    if (auth.setupBlocked()) {
+      return reply
+        .code(429)
+        .send({ message: "Çok fazla hatalı deneme; 15 dakika sonra yeniden deneyin." });
     }
+    const allowed = deps.setupPassword(text(input.panelPassword));
+    auth.setupAttempt(allowed);
+    if (!allowed) return reply.code(403).send({ message: "Kurulum parolası yanlış." });
     const result = await auth.setup({
       email: text(input.email),
       name: text(input.name),

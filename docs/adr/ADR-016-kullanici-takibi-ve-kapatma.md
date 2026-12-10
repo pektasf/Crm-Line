@@ -28,7 +28,7 @@ Birden çok kişinin hattını izleyen yönetici, kimin geç kaldığını ve ki
 
 ## Riskler
 - Parola sıfırlama yanıtı geçici parolayı taşır: `Cache-Control: no-store`, yalnız yönetici, yalnız yerel; yönetici parolayı kullanıcıya güvenli yoldan iletmelidir. Ekran görüntüsü paylaşılmaz.
-- `POST /api/password` mevcut parola denemesine hız sınırı koymaz (oturumlu istek); girişteki 5 deneme kilidi burada yoktur.
+- `POST /api/password` mevcut parola denemesi girişle aynı sınıra tabidir (5 hata, 15 dk, anahtar: kullanıcı kimliği; `rate-limit.ts`); `/api/setup` kurulum parolası için tek genel sayaç vardır. Sayaçlar bellektedir, yeniden başlatmada sıfırlanır; tablo dolunca yalnız süresi dolan/kilitsiz/en eski kayıtlar atılır, kilitler toptan silinmez.
 - Son görülme ve ilk yanıt süresi **yaklaşıktır**: sunucu saati, geriden tamamlanan mesajlar (backfill) ve telefondan yazılan yanıtlar ortalamayı etkiler. Bu bir performans değerlendirme aracı değildir.
 - "Bugün" Europe/Istanbul gün başına göre; DB saat dilimi farklı olsa da doğru çalışır.
 - Kopukluk dosyası silinir/bozulursa geçmiş aralıklar kaybolur; bozuk dosya açılışta hata verir (sessiz sıfırlanmaz, `json-file.ts`).
@@ -36,3 +36,9 @@ Birden çok kişinin hattını izleyen yönetici, kimin geç kaldığını ve ki
 - Yedek parolası kaybolursa geri dönüş yoktur; yedek dosyası içerik anahtarını da taşır (parolayla korunur), dosya ve parola ayrı saklanmalıdır.
 - Askıya alınan kullanıcının WhatsApp hattı açık kalır; ayrı kesilmelidir.
 - Bu ADR ADR-006'yı (parolasız giriş, zorunlu MFA) karşılamaz; gerçek veri öncesi ADR-006 uygulanır (ADR-013 ile aynı sınır).
+- **Kapatma anahtarı tur ortasında (O2):** Zoho yöntemleri anahtara bağlıdır (`killableZoho`) ve Lead açma, alan yazma, sahip okuma her öğeden önce `allowed()` sorar; anahtar tur ortasında açılırsa sonraki öğeler Zoho'ya gitmez. Anahtardan önce HTTP'ye çıkmış tek istek geri alınamaz. Alınmış ama gönderilmemiş alan işleri deneme hakkı tüketmeden bekleyene döner.
+- **Yönetici sayısı yarışı (O1):** rol düşürme ve askıya alma, `pg_advisory_xact_lock` ile serileştirilir; `FOR UPDATE` tek başına yetmiyordu (bekleyen işlem sayımı eski anlık görüntüden yapıyordu). Gerçek PostgreSQL testi: `users-admins.integration.test.ts`.
+- **Geri yükleme sınırları (O3, D6):**
+  - `data/kill-switch.json` ve `data/send-counts.json` geri yüklenmez (anahtar yedek anındaki değere dönmez, gönderim sayacı sıfırlanmaz).
+  - **`audit_logs` yedek anına döner:** DB dökümü geri yüklenince yedekten sonra yazılan denetim kayıtları kaybolur ve hash zinciri yedek anında biter. Geri yüklemeden önceki mevcut kayıtların ayrıca saklanması gerekir (sandbox'ta kabul edilen risk; append-only kuralı geri yükleme eylemini kapsamaz).
+  - D6: dökümü psql'e vermek psql meta komutlarını (`\!` gibi) yürütebilir. Önlem: doğrulama sırasında `db.sql` içinde COPY verisi dışında satır başı meta komut aranır (pg_dump'ın `\restrict`/`\unrestrict` satırları serbest); doğrulanan arşiv özel geçici dizine kopyalanır ve yükleme yalnız o kopyadan okur (doğrulama ile yükleme arası dosya değişimi, TOCTOU, kapanır). **Kalan sınır:** SQL ifadesi ortasındaki meta komut ayrıştırılmaz; asıl güvence, dosyanın AES-GCM ile yalnız parola sahibince üretilebilmesidir.

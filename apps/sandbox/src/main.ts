@@ -13,7 +13,7 @@ import { readFieldMapping, runFieldSync } from "./field-sync.js";
 import { createChanges, notifying } from "./changes.js";
 import { createIngest } from "./ingest.js";
 import { jsonFile } from "./json-file.js";
-import { createKillSwitch, killable, type KillState } from "./kill-switch.js";
+import { createKillSwitch, killable, killableZoho, type KillState } from "./kill-switch.js";
 import { createLeadLedger } from "./lead-ledger.js";
 import { createLeadSync } from "./lead-sync.js";
 import { createLineWatch, type LineWatchState } from "./line-watch.js";
@@ -97,6 +97,14 @@ const zoho =
   zohoOptions && connection
     ? createZohoLeads({ ...zohoOptions, refreshToken: () => connection.refreshToken() })
     : null;
+const dataFile = (name: string) => fileURLToPath(new URL(`../data/${name}`, import.meta.url));
+// Kapatma anahtarı yeniden başlatmada korunur (K38); kopukluk aralıkları da (Faz B).
+const kill = createKillSwitch(
+  jsonFile<KillState>(dataFile("kill-switch.json"), { on: false, at: null }),
+);
+// O2: anahtar tur ortasında açılsa da Zoho'ya istek gitmez (her yöntem anahtara bağlı).
+const zohoGated = zoho && killableZoho(zoho, kill);
+const zohoAllowed = () => !kill.active();
 const mapping = readFieldMapping(process.env);
 guard =
   zoho && zohoOptions
@@ -107,10 +115,11 @@ guard =
       })
     : null;
 await connection?.refreshToken();
-const leads = zoho
+const leads = zohoGated
   ? createLeadSync({
       store,
-      zoho,
+      zoho: zohoGated,
+      allowed: zohoAllowed,
       phoneOf: (ref, session) => waha(session ?? SESSION_NAME).phoneOf(ref),
       ledger: createLeadLedger({
         path: fileURLToPath(new URL("../data/lead-ledger.json", import.meta.url)),
@@ -134,12 +143,8 @@ const media = createMediaStore({
   apiKey: required("SANDBOX_WAHA_API_KEY"),
   logError,
 });
-const dataFile = (name: string) => fileURLToPath(new URL(`../data/${name}`, import.meta.url));
 const lineSince = jsonFile<Record<string, string>>(dataFile("line-since.json"), {});
-// Kapatma anahtarı yeniden başlatmada korunur (K38); kopukluk aralıkları da (Faz B).
-const kill = createKillSwitch(
-  jsonFile<KillState>(dataFile("kill-switch.json"), { on: false, at: null }),
-);
+// Kopukluk aralıkları yeniden başlatmada korunur (Faz B).
 const lineWatch = createLineWatch(jsonFile<LineWatchState>(dataFile("line-gaps.json"), {}));
 async function watchLines(): Promise<void> {
   for (const line of await store.lines()) {
@@ -190,9 +195,10 @@ const backfillNote = () =>
 // Sahip eşitleme: zamanlanmış tur ve yönetici düğmesi aynı denetimden geçer (Faz B).
 const ownerSeconds = Math.min(600, Math.max(30, Number(process.env.OWNER_SYNC_SECONDS) || 120));
 const ownerSync =
-  zoho && leads && guard
+  zohoGated && leads && guard
     ? createOwnerSyncControl({
-        page: (after) => runOwnerSync({ store, zoho, logError }, after),
+        page: (after) =>
+          runOwnerSync({ store, zoho: zohoGated, logError, allowed: zohoAllowed }, after),
         allowed: async () => !kill.active() && (await guard.allowed()),
         intervalMs: ownerSeconds * 1000,
       })
@@ -262,7 +268,7 @@ setInterval(complete, 120_000);
 const watch = () => void watchLines().catch((e: Error) => logError("hat_izleme", e.name));
 watch();
 setInterval(watch, 30_000);
-if (leads && zoho) {
+if (leads && zohoGated) {
   if (mapping) await store.recoverFieldJobs();
   let busy = false;
   setInterval(() => {
@@ -283,9 +289,10 @@ if (leads && zoho) {
       if (!mapping || kill.active()) return;
       await runFieldSync({
         store,
-        update: (id, fields) => zoho.updateLead(id, fields),
+        update: (id, fields) => zohoGated.updateLead(id, fields),
         mapping,
         logError,
+        allowed: zohoAllowed,
       });
     })()
       .catch((e: Error) => {

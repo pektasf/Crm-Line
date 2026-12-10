@@ -5,6 +5,7 @@
  */
 import type { JsonFile } from "./json-file.js";
 import type { Sender } from "./sender.js";
+import { ZohoError, type ZohoLeads } from "./zoho.js";
 
 export interface KillState {
   on: boolean;
@@ -44,4 +45,23 @@ export function killable(sender: Sender, kill: KillSwitch): Sender {
 export function engage(kill: KillSwitch, sender: Sender, on: boolean): void {
   kill.set(on);
   if (on) sender.setEnabled(false);
+}
+
+/**
+ * Zoho çağrılarını anahtara bağlar (O2): anahtar açıkken (tur ortasında açılsa da) hiçbir yöntem
+ * HTTP isteği yapmaz; "kill_switch" koduyla reddeder (istek gitmediği için belirsiz değildir).
+ */
+export function killableZoho(zoho: ZohoLeads, kill: KillSwitch): ZohoLeads {
+  const guard =
+    <A extends unknown[], R>(call: (...args: A) => Promise<R>) =>
+    async (...args: A): Promise<R> => {
+      if (kill.active()) throw new ZohoError("kill_switch");
+      return call(...args);
+    };
+  return {
+    leadOwner: guard((id) => zoho.leadOwner(id)),
+    searchByPhone: guard((phone) => zoho.searchByPhone(phone)),
+    createLead: guard((input) => zoho.createLead(input)),
+    updateLead: guard((id, fields) => zoho.updateLead(id, fields)),
+  };
 }
