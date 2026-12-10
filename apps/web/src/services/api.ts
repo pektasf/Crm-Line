@@ -1,7 +1,11 @@
 /** Sandbox sunucusunun uçları. Aynı kökten sunulur; oturum çerezdedir. */
 import type {
+  CannedView,
+  NoteView,
   OwnerPeriodView,
   StateView,
+  TagColor,
+  TagView,
   User,
   ZohoStatusView,
 } from "../../../sandbox/src/api-types.js";
@@ -31,6 +35,26 @@ async function post(path: string, body: object = {}): Promise<Outcome & { ok: bo
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
+  const data = (await res.json().catch(() => ({}))) as Outcome;
+  return { ...data, ok: res.ok };
+}
+
+/** PUT/PATCH/DELETE: gövde yoksa da 4xx açıklaması okunur. */
+async function send(
+  method: "PUT" | "PATCH" | "DELETE",
+  path: string,
+  body?: object,
+): Promise<Outcome & { ok: boolean }> {
+  const res = await fetch(
+    path,
+    body
+      ? {
+          method,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }
+      : { method },
+  );
   const data = (await res.json().catch(() => ({}))) as Outcome;
   return { ...data, ok: res.ok };
 }
@@ -75,5 +99,18 @@ export const api = {
   },
   zohoDisconnect: () => post("/api/zoho/disconnect"),
   info: (chat: string) => get<{ phone: string | null }>(`/api/chats/${chat}/info`),
+  notes: (chat: string) => get<NoteView[]>(`/api/chats/${chat}/notes`),
+  addNote: (chat: string, text: string, visibility: "team" | "admin") =>
+    post(`/api/chats/${chat}/notes`, { text, visibility }),
+  deleteNote: (id: string) => send("DELETE", `/api/notes/${id}`),
+  tags: () => get<TagView[]>("/api/tags"),
+  createTag: (name: string, color: TagColor) => post("/api/tags", { name, color }),
+  archiveTag: (id: string) => send("PATCH", `/api/tags/${id}`, { archived: true }),
+  addChatTag: (chat: string, tag: string) => send("PUT", `/api/chats/${chat}/tags/${tag}`),
+  removeChatTag: (chat: string, tag: string) => send("DELETE", `/api/chats/${chat}/tags/${tag}`),
+  canned: () => get<CannedView[]>("/api/canned"),
+  createCanned: (input: { title: string; body: string; shared: boolean }) =>
+    post("/api/canned", input),
+  deleteCanned: (id: string) => send("DELETE", `/api/canned/${id}`),
   history: (chat: string) => get<OwnerPeriodView[]>(`/api/chats/${chat}/history`),
 };

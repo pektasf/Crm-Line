@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 
 import { chatTitle } from "../../domain/inbox";
-import { api, type ChatView, type Outcome } from "../../services/api";
+import { slashQuery } from "../../domain/tags";
+import { api, type CannedView, type ChatView, type Outcome } from "../../services/api";
 import { Icon } from "../ui/Icon";
+import { CannedPicker } from "./CannedPicker";
 
 const UNKNOWN = "Sonuç bilinmiyor; tekrar göndermeden önce telefondan kontrol edin.";
 
@@ -26,12 +28,25 @@ export function Composer({
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [recording, setRecording] = useState(false);
+  const [picker, setPicker] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
+  const first = useRef<CannedView | null>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
   const recorder = useRef<MediaRecorder | null>(null);
   const engaged = useRef(false);
 
   const write = (value: string) => {
+    if (slashQuery(value) === null) setDismissed(false);
     setDraft(value);
     sessionStorage.setItem(`taslak-${chat.id}`, value);
+  };
+
+  /** Hazır yanıt yalnız kutuya konur; gönderim elle (K16). */
+  const insert = (text: string) => {
+    write(text);
+    setPicker(false);
+    setDismissed(true);
+    box.current?.focus();
   };
 
   /** Süren ses kaydı gönderilmeden atılır. */
@@ -134,6 +149,8 @@ export function Composer({
   }
 
   const closed = !sending || busy || offline;
+  const slash = slashQuery(draft);
+  const pickerOpen = picker || (slash !== null && !dismissed);
   return (
     <footer className="composer composer--active">
       <div className="composer__bar">
@@ -156,6 +173,19 @@ export function Composer({
             Yeniden aç
           </button>
         </p>
+      )}
+      {pickerOpen && (
+        <CannedPicker
+          query={slash ?? ""}
+          // Gelen kutusu yalnız yöneticiye açıktır.
+          isAdmin
+          highlighted={(c) => (first.current = c)}
+          onPick={insert}
+          onClose={() => {
+            setPicker(false);
+            setDismissed(true);
+          }}
+        />
       )}
       <div className="composer__row">
         <label className="iconbtn" title="Dosya gönder" aria-disabled={closed}>
@@ -182,7 +212,18 @@ export function Composer({
         >
           <Icon name="mic" />
         </button>
+        <button
+          type="button"
+          className="iconbtn"
+          title="Hazır yanıt (veya / yazın)"
+          aria-label="Hazır yanıt seç"
+          aria-pressed={pickerOpen}
+          onClick={() => setPicker(!picker)}
+        >
+          <Icon name="note" />
+        </button>
         <textarea
+          ref={box}
           rows={2}
           maxLength={2000}
           value={draft}
@@ -191,6 +232,17 @@ export function Composer({
           placeholder="Yanıt yazın (Enter: gönder, Shift+Enter: satır)"
           onChange={(e) => write(e.target.value)}
           onKeyDown={(e) => {
+            if (e.key === "Escape" && pickerOpen) {
+              setPicker(false);
+              setDismissed(true);
+              return;
+            }
+            // "/" ile açılan seçicide Enter ilk eşleşmeyi kutuya koyar; hiçbir şey göndermez.
+            if (e.key === "Enter" && slash !== null && pickerOpen && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              if (first.current) insert(first.current.body);
+              return;
+            }
             if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
             e.preventDefault();
             // Basılı tutulan tuş ikinci gönderim üretmesin.
