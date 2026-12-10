@@ -104,6 +104,11 @@ if (psql("SELECT to_regclass('public.user_credentials') IS NULL") === "t") {
   psql(readFileSync(`${migrations}0005_sandbox_auth_lines.sql`, "utf8"));
   process.stdout.write("uygulandı: 0005_sandbox_auth_lines.sql\n");
 }
+// 0006 (ADR-014/015, K38, ürün sahibi onayı 2026-12-10): yalnız yeni tablo ekler, bir kez uygulanır.
+if (psql("SELECT to_regclass('public.chat_notes') IS NULL") === "t") {
+  psql(readFileSync(`${migrations}0006_sandbox_notlar_etiket_zoho.sql`, "utf8"));
+  process.stdout.write("uygulandı: 0006_sandbox_notlar_etiket_zoho.sql\n");
+}
 // Var olan tek hat "default" WAHA oturumudur.
 psql(`UPDATE channels SET session_name = 'default'
   WHERE id = '00000000-0000-4000-8000-000000000002' AND session_name IS NULL`);
