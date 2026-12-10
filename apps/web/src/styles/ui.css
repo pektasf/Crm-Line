@@ -1,0 +1,260 @@
+/* Ortak arayüz parçaları: düğme, kart, avatar, hat tonu, rozet, nokta. */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.btn--primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.btn--primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.btn--danger {
+  color: var(--danger);
+}
+
+.iconbtn {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.iconbtn:hover {
+  background: var(--hover);
+}
+
+.iconbtn--rec {
+  background: var(--danger);
+  color: #fff;
+}
+
+.iconbtn--rec:hover {
+  background: var(--danger);
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.link--danger {
+  color: var(--danger);
+}
+
+.alert {
+  color: var(--warn);
+}
+
+.alert:empty {
+  display: none;
+}
+
+.card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.zohocard {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  margin-bottom: 16px;
+}
+
+.zohocard header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.logo {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--accent-weak);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.avatar--sm {
+  width: 28px;
+  height: 28px;
+  font-size: 11px;
+}
+
+.avatar--lg {
+  width: 72px;
+  height: 72px;
+  font-size: 22px;
+}
+
+/* Hat rengi: satır şeridi ve etiket aynı tonu kullanır. */
+.line-tone-0 {
+  --line: #1b4332;
+  --line-bg: #e6f0ec;
+}
+.line-tone-1 {
+  --line: #1d4e89;
+  --line-bg: #e7eff8;
+}
+.line-tone-2 {
+  --line: #8a4b0f;
+  --line-bg: #f8eee0;
+}
+.line-tone-3 {
+  --line: #6b2f8a;
+  --line-bg: #f2e9f7;
+}
+.line-tone-4 {
+  --line: #9b1b51;
+  --line-bg: #fae8ef;
+}
+.line-tone-5 {
+  --line: #0f6674;
+  --line-bg: #e3f2f4;
+}
+.line-tone-6 {
+  --line: #5a5f14;
+  --line-bg: #f0f1dc;
+}
+.line-tone-7 {
+  --line: #3f3f9e;
+  --line-bg: #ebebf8;
+}
+
+.linetag {
+  display: inline-block;
+  max-width: 150px;
+  overflow: hidden;
+  padding: 1px 7px;
+  border-radius: 5px;
+  background: var(--line-bg, var(--hover));
+  color: var(--line, var(--text-2));
+  font-size: 11px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wait,
+.badge,
+.count,
+.warnmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.wait .icon,
+.warnmark .icon {
+  width: 12px;
+  height: 12px;
+}
+
+.wait--fresh {
+  background: var(--hover);
+  color: var(--text-2);
+}
+
+.wait--late,
+.warnmark,
+.count--warn,
+.badge--bad {
+  border-color: var(--warn-line);
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.wait--overdue {
+  background: var(--warn);
+  color: #fff;
+}
+
+.badge--ok {
+  border-color: var(--accent-line);
+  background: var(--accent-weak);
+  color: var(--accent);
+}
+
+.count {
+  min-width: 20px;
+  justify-content: center;
+  background: var(--accent);
+  color: #fff;
+}
+
+.count--warn {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: #c86d51;
+}
+
+.dot--ok {
+  background: #2f855a;
+}

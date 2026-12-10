@@ -1,0 +1,13 @@
+/* Satır içi form (Hatlar, Kullanıcılar). */
+
+.inlineform {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 14px;
+}
+
+.inlineform label {
+  flex: 1 1 180px;
+}

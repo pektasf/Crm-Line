@@ -1,0 +1,57 @@
+/* Sağ çekmece: kişi, Zoho, sahip geçmişi. */
+
+.details {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 340px;
+  flex: none;
+  padding: 14px;
+  overflow-y: auto;
+  border-left: 1px solid var(--border-strong);
+  background: var(--bg);
+}
+
+.details__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.details__who {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  text-align: center;
+}
+
+.details .card {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+}
+
+.details dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+}
+
+.details dt {
+  color: var(--muted);
+}
+
+.history {
+  display: grid;
+  gap: 10px;
+}
+
+.history li {
+  display: grid;
+  padding-left: 10px;
+  border-left: 3px solid var(--accent-line);
+}
+
+.history small {
+  color: var(--muted);
+}

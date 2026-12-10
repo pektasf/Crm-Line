@@ -1,0 +1,34 @@
+/* Görsel dil: sıcak zemin ve koyu yeşil (K37). CSP gereği dış yazı tipi ve data: görsel yok. */
+:root {
+  --bg: #f8f7f4;
+  --rail: #f2f0ec;
+  --surface: #ffffff;
+  --hover: #efece6;
+  --border: #e4e1d8;
+  --border-strong: #d4d1c8;
+
+  --text: #111827;
+  --text-2: #374151;
+  --muted: #6b7280;
+
+  --accent: #1b4332;
+  --accent-hover: #143326;
+  --accent-weak: #e6f0ec;
+  --accent-line: #b7d4c7;
+
+  --warn: #9a3412;
+  --warn-bg: #fdf0ec;
+  --warn-line: #f4c7b8;
+  --danger: #b91c1c;
+  --danger-bg: #fef2f2;
+
+  --radius: 10px;
+  --shadow: 0 8px 24px rgb(17 24 39 / 12%);
+
+  color-scheme: light;
+  font-family: system-ui, "Segoe UI", Roboto, sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--text);
+  background: var(--bg);
+}

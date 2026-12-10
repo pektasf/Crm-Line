@@ -1,0 +1,27 @@
+/* Medya görüntüleyici. */
+
+.viewer {
+  max-width: 92vw;
+  max-height: 92vh;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius);
+  background: #000;
+}
+
+.viewer::backdrop {
+  background: rgb(17 24 39 / 75%);
+}
+
+.viewer img {
+  display: block;
+  max-width: 92vw;
+  max-height: 92vh;
+}
+
+.viewer__close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  background: var(--surface);
+}
