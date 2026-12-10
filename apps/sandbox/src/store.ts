@@ -4,6 +4,7 @@ import { sql, type Kysely } from "kysely";
 
 import { decryptContent, encryptContent } from "./crypto.js";
 import type { FieldJobStore } from "./field-sync.js";
+import type { TransferSource } from "./first-transfer.js";
 import type { StoredMedia } from "./media.js";
 import type { ChatMessage, Delivery } from "./waha-event.js";
 
@@ -67,7 +68,7 @@ export interface OwnerPeriod {
   lastOutboundAt: Date | null;
 }
 
-export interface SandboxStore extends FieldJobStore {
+export interface SandboxStore extends FieldJobStore, TransferSource {
   /** Sahiplik dönemleri (yeniden eskiye) ve her dönemde sohbetteki mesajlar. */
   ownerHistory(chatId: string): Promise<OwnerPeriod[]>;
   /** Açılışta: yarım kalan işleri geri alır, işi olmayan bağlı sohbetlere iş açar. */
@@ -116,13 +117,16 @@ const ensureFieldJob = (chatId: string) => sql`
   WHERE NOT EXISTS (SELECT 1 FROM zoho_sync_jobs
     WHERE chat_id = ${chatId} AND job_type = 'write_fields' AND status = 'pending')`;
 
+const UNREADABLE = "[içerik çözülemedi: anahtar farklı]";
+const readable = (text: string | null) => (text === UNREADABLE ? null : text);
+
 export function createStore(db: Kysely<unknown>, contentKey: Buffer): SandboxStore {
   const open = (content: string | null): string | null => {
     if (content === null) return null;
     try {
       return decryptContent(content, contentKey);
     } catch {
-      return "[içerik çözülemedi: anahtar farklı]";
+      return UNREADABLE;
     }
   };
 
@@ -472,6 +476,45 @@ export function createStore(db: Kysely<unknown>, contentKey: Buffer): SandboxSto
         HAVING p.owner IS NOT NULL OR count(m.id) > 0
         ORDER BY p.f DESC NULLS LAST`.execute(db);
       return rows;
+    },
+
+    async firstInbound(chatId, until, limit) {
+      // K40: yalnız gelen mesajlar ve until anına kadar kaydedilmiş olanlar.
+      const { rows } = await sql<{
+        id: string;
+        sentAt: Date;
+        content: string | null;
+        key: string | null;
+        mime: string | null;
+        fileName: string | null;
+        name: string | null;
+      }>`
+        SELECT m.id, m.sent_at AS "sentAt", m.content, o.storage_key AS key, o.mime_type AS mime,
+               m.source_ref->>'file_name' AS "fileName", k.wa_name AS name
+        FROM messages m
+        JOIN chats c ON c.id = m.chat_id JOIN contacts k ON k.id = c.contact_id
+        LEFT JOIN media_objects o ON o.id = m.media_object_id
+        WHERE m.organization_id = ${ORG_ID} AND m.chat_id = ${chatId} AND m.direction = 'in'
+          AND m.created_at <= ${until.toISOString()}::timestamptz
+        ORDER BY m.sent_at, m.created_at, m.id
+        LIMIT ${limit}`.execute(db);
+      let name = rows[0]?.name ?? null;
+      if (!rows[0]) {
+        const chat = await sql<{ name: string | null }>`
+          SELECT k.wa_name AS name FROM chats c JOIN contacts k ON k.id = c.contact_id
+          WHERE c.id = ${chatId} AND c.organization_id = ${ORG_ID}`.execute(db);
+        name = chat.rows[0]?.name ?? null;
+      }
+      return {
+        name,
+        messages: rows.map((r) => ({
+          id: r.id,
+          sentAt: r.sentAt,
+          // Çözülemeyen içerik Zoho'ya yer tutucu olarak gitmez.
+          text: readable(open(r.content)),
+          media: r.key && r.mime ? { key: r.key, mime: r.mime, fileName: open(r.fileName) } : null,
+        })),
+      };
     },
 
     async listMessages(chatId) {
