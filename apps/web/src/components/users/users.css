@@ -1,0 +1,55 @@
+/* Kullanıcı yönetimi ve takibi (K38). Genel belirteçler styles.css'ten gelir. */
+.users td {
+  vertical-align: middle;
+}
+
+.users .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.row--off {
+  opacity: 0.6;
+}
+
+.secret {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-color: var(--warn-line);
+  background: var(--warn-bg);
+}
+
+.secret code {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--surface, #fff);
+  font-size: 15px;
+  user-select: all;
+}
+
+.pwchange {
+  padding: 10px 14px;
+}
+
+.pwchange summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.ops {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+  padding: 14px;
+}
+
+.ops__block {
+  display: grid;
+  flex: 1 1 280px;
+  gap: 6px;
+}

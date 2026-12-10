@@ -51,6 +51,8 @@ export interface StateView {
   /** Kullanıcının görebildiği hatlar. */
   lines: LineView[];
   sending: boolean;
+  /** Kapatma anahtarı açık: gönderim ve Zoho yazımı durduruldu (K38). */
+  killed: boolean;
   zohoNote: string | null;
   backfillNote: string | null;
   chats: ChatView[];

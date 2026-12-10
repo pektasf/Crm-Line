@@ -1,9 +1,6 @@
 /** Takip ekranının hesapları. */
 import type { ChatView, LineView } from "../../../sandbox/src/api-types.js";
-
-/** Görsel eşikler (dakika); SLA kuralı veya bildirim değildir. */
-const LATE = 15;
-const OVERDUE = 60;
+import { minutesSince, waitLevel } from "../../../sandbox/src/wait-levels.js";
 
 type Waiting = ChatView & { waitingSince: string };
 
@@ -29,7 +26,7 @@ export function lineSummaries(lines: LineView[], chats: ChatView[]) {
 }
 
 export function waited(since: string, now = Date.now()) {
-  const minutes = Math.max(0, Math.floor((now - Date.parse(since)) / 60_000));
+  const minutes = minutesSince(since, now);
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
   const text =
@@ -40,6 +37,6 @@ export function waited(since: string, now = Date.now()) {
         : hours < 48
           ? `${hours} sa${rest ? ` ${rest} dk` : ""}`
           : `${Math.floor(hours / 24)} gün`;
-  const level = minutes >= OVERDUE ? "overdue" : minutes >= LATE ? "late" : "fresh";
-  return { text, level } as const;
+  // Eşikler sunucuyla ortaktır (K38: 15 dk uyarı, 60 dk kritik).
+  return { text, level: waitLevel(minutes) } as const;
 }

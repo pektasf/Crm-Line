@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { Kysely, PostgresDialect } from "kysely";
 import pg from "pg";
 
+import { createActivityStore, createPresence } from "./activity.js";
 import { createAuthStore } from "./auth-store.js";
 import { createAuth } from "./auth.js";
 import { buildApp } from "./app.js";
@@ -12,9 +13,12 @@ import { readFieldMapping, runFieldSync } from "./field-sync.js";
 import { createChanges, notifying } from "./changes.js";
 import { createIngest } from "./ingest.js";
 import { jsonFile } from "./json-file.js";
+import { createKillSwitch, killable, type KillState } from "./kill-switch.js";
 import { createLeadLedger } from "./lead-ledger.js";
 import { createLeadSync } from "./lead-sync.js";
+import { createLineWatch, type LineWatchState } from "./line-watch.js";
 import { createMediaStore } from "./media.js";
+import { createOwnerSyncControl } from "./owner-sync-control.js";
 import { runOwnerSync } from "./owner-sync.js";
 import { createSender } from "./sender.js";
 import { createStore, type ChatTarget } from "./store.js";
@@ -104,6 +108,22 @@ const media = createMediaStore({
 });
 const dataFile = (name: string) => fileURLToPath(new URL(`../data/${name}`, import.meta.url));
 const lineSince = jsonFile<Record<string, string>>(dataFile("line-since.json"), {});
+// Kapatma anahtarı yeniden başlatmada korunur (K38); kopukluk aralıkları da (Faz B).
+const kill = createKillSwitch(
+  jsonFile<KillState>(dataFile("kill-switch.json"), { on: false, at: null }),
+);
+const lineWatch = createLineWatch(jsonFile<LineWatchState>(dataFile("line-gaps.json"), {}));
+async function watchLines(): Promise<void> {
+  for (const line of await store.lines()) {
+    // WAHA'ya ulaşılamıyorsa hat bağlı sayılmaz.
+    lineWatch.observe(
+      line.id,
+      await waha(line.session)
+        .status()
+        .catch(() => "UNREACHABLE"),
+    );
+  }
+}
 // Kaçan mesajlar hat başına tamamlanır.
 const backfills = new Map<string, { name: string; job: Backfill }>();
 async function runBackfills(): Promise<void> {
@@ -139,7 +159,33 @@ const backfillNote = () =>
     .flatMap(({ name, job }) => (job.note() ? [`${name}: ${job.note()}`] : []))
     .join(" · ") || null;
 
+// Sahip eşitleme: zamanlanmış tur ve yönetici düğmesi aynı denetimden geçer (Faz B).
+const ownerSeconds = Math.min(600, Math.max(30, Number(process.env.OWNER_SYNC_SECONDS) || 120));
+const ownerSync =
+  zoho && leads && guard
+    ? createOwnerSyncControl({
+        page: (after) => runOwnerSync({ store, zoho, logError }, after),
+        allowed: async () => !kill.active() && (await guard.allowed()),
+        intervalMs: ownerSeconds * 1000,
+      })
+    : undefined;
+const rawSender = createSender<ChatTarget>({
+  target: (chatId) => store.replyTarget(chatId),
+  sendText: (to, text) => waha(to.session).sendText(to.ref, text),
+  sendMedia: (to, file) => waha(to.session).sendMedia(to.ref, file),
+  lineOf: (to) => to.session,
+  counts: jsonFile<Record<string, number[]>>(dataFile("send-counts.json"), {}),
+  logError,
+});
+// Kapatma anahtarı açıkken gönderim kapısı kapalıdır ve açılamaz.
+const sender = killable(rawSender, kill);
+
 const app = buildApp({
+  activity: createActivityStore(db),
+  presence: createPresence(),
+  kill,
+  lineWatch,
+  ...(ownerSync && { ownerSync }),
   media,
   backfillNote,
   changes,
@@ -158,14 +204,7 @@ const app = buildApp({
   // [DOĞRULANACAK] CRM kayıt adresi biçimi resmî belgede aranmadı.
   leadUrl: (id) =>
     zohoTld && /^[0-9]+$/.test(id) ? `https://crm.zoho.${zohoTld}/crm/tab/Leads/${id}` : null,
-  sender: createSender<ChatTarget>({
-    target: (chatId) => store.replyTarget(chatId),
-    sendText: (to, text) => waha(to.session).sendText(to.ref, text),
-    sendMedia: (to, file) => waha(to.session).sendMedia(to.ref, file),
-    lineOf: (to) => to.session,
-    counts: jsonFile<Record<string, number[]>>(dataFile("send-counts.json"), {}),
-    logError,
-  }),
+  sender,
   waha,
   logError,
 });
@@ -186,24 +225,25 @@ process.stdout.write(`Panel: http://127.0.0.1:${port} (Zoho ${leads ? "açık" :
 const complete = () => void runBackfills().catch((e: Error) => logError("tamamlama", e.name));
 complete();
 setInterval(complete, 120_000);
+const watch = () => void watchLines().catch((e: Error) => logError("hat_izleme", e.name));
+watch();
+setInterval(watch, 30_000);
 if (leads && zoho) {
   if (mapping) await store.recoverFieldJobs();
   let busy = false;
-  let ownersAt = 0;
-  let ownersAfter: string | undefined;
   setInterval(() => {
     if (busy) return;
     busy = true;
     void (async () => {
+      // Kapatma anahtarı açıkken Zoho'ya hiçbir şey gitmez (K38).
+      if (kill.active()) return;
       // Doğrulanmayan hesaba hiçbir şey yazılmaz.
       if (!(await guard!.allowed())) return;
       await leads.run();
-      // Sahip değişikliği 2 dakikada bir, 50'şerli turlarla okunur (Lead başına bir istek).
-      if (Date.now() - ownersAt >= 120_000) {
-        ownersAt = Date.now();
-        ownersAfter = await runOwnerSync({ store, zoho, logError }, ownersAfter);
-      }
-      if (!mapping) return;
+      // Sahip değişikliği OWNER_SYNC_SECONDS'ta bir (varsayılan 120), 50'şerli turlarla okunur
+      // (Lead başına bir istek); yönetici "şimdi eşitle" ile de tetikler.
+      await ownerSync?.tick();
+      if (!mapping || kill.active()) return;
       await runFieldSync({
         store,
         update: (id, fields) => zoho.updateLead(id, fields),

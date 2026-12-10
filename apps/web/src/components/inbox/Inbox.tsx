@@ -21,6 +21,8 @@ export function Inbox({
   const [query, setQuery] = useState("");
   const [lineId, setLineId] = useState(() => sessionStorage.getItem("izgi-hat") ?? "");
   const [tab, setTab] = useState<Tab>("all");
+  // Kullanıcı kartındaki "sahibi olduğu sohbetler" buraya taşır (yalnız yönetici ekranı).
+  const [owner, setOwner] = useState(() => sessionStorage.getItem("izgi-sahip") ?? "");
   const [details, setDetails] = useState(() => window.innerWidth >= 1360);
   const chat = state.chats.find((c) => c.id === chatId) ?? null;
   const selectLine = (id: string) => {
@@ -39,6 +41,11 @@ export function Inbox({
         onLine={selectLine}
         tab={tab}
         onTab={setTab}
+        owner={owner}
+        onOwner={(next) => {
+          sessionStorage.setItem("izgi-sahip", next);
+          setOwner(next);
+        }}
       />
       {chat ? (
         <Conversation

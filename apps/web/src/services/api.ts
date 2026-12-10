@@ -1,7 +1,9 @@
 /** Sandbox sunucusunun uçları. Aynı kökten sunulur; oturum çerezdedir. */
+import type { GapView, OpsView, UserActivityView } from "../../../sandbox/src/activity-types.js";
 import type { OwnerPeriodView, StateView, User } from "../../../sandbox/src/api-types.js";
 
 export type * from "../../../sandbox/src/api-types.js";
+export type * from "../../../sandbox/src/activity-types.js";
 
 export interface Me {
   user: User | null;
@@ -10,6 +12,8 @@ export interface Me {
 export interface Outcome {
   result?: string;
   message?: string;
+  /** Yalnız parola sıfırlama yanıtında; bir kez gösterilir. */
+  temporaryPassword?: string;
 }
 
 async function get<T>(path: string): Promise<T> {
@@ -40,7 +44,27 @@ export const api = {
     ),
   users: () => get<User[]>("/api/users"),
   createUser: (input: object) => post("/api/users", input),
-  disableUser: (id: string) => post("/api/users/disable", { id }),
+  activity: () => get<UserActivityView[]>("/api/users/activity"),
+  updateUser: (id: string, patch: { name?: string; role?: "admin" | "agent" }) =>
+    post("/api/users/update", { id, ...patch }),
+  suspendUser: (id: string) => post("/api/users/suspend", { id }),
+  enableUser: (id: string) => post("/api/users/enable", { id }),
+  /** Parola verilmezse sunucu geçici parola üretir ve yanıtta döndürür. */
+  resetPassword: (id: string, password?: string) =>
+    post("/api/users/reset-password", { id, ...(password ? { password } : {}) }),
+  changePassword: (current: string, next: string) => post("/api/password", { current, next }),
+  ops: () => get<OpsView>("/api/ops"),
+  setKill: async (on: boolean): Promise<OpsView> => {
+    const res = await fetch("/api/kill-switch", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ on }),
+    });
+    if (!res.ok) throw new Error(String(res.status));
+    return (await res.json()) as OpsView;
+  },
+  syncOwners: () => post("/api/owner-sync"),
+  gaps: (lineId: string) => get<GapView[]>(`/api/lines/${lineId}/gaps`),
   createLine: (userId: string) => post("/api/lines", { userId }),
   connectLine: (id: string) => post("/api/lines/connect", { id }),
   disconnectLine: (id: string) => post("/api/lines/disconnect", { id }),
