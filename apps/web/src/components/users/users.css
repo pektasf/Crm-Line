@@ -26,7 +26,7 @@
 .secret code {
   padding: 2px 8px;
   border-radius: 6px;
-  background: var(--surface, #fff);
+  background: var(--surface);
   font-size: 15px;
   user-select: all;
 }

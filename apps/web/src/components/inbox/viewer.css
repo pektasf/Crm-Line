@@ -6,11 +6,11 @@
   padding: 0;
   border: 0;
   border-radius: var(--radius);
-  background: #000;
+  background: var(--media-bg);
 }
 
 .viewer::backdrop {
-  background: rgb(17 24 39 / 75%);
+  background: var(--scrim);
 }
 
 .viewer img {

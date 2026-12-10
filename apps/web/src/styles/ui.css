@@ -21,7 +21,7 @@
 .btn--primary {
   border-color: var(--accent);
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .btn--primary:hover:not(:disabled) {
@@ -50,7 +50,7 @@
 
 .iconbtn--rec {
   background: var(--danger);
-  color: #fff;
+  color: var(--on-danger);
 }
 
 .iconbtn--rec:hover {
@@ -105,7 +105,7 @@
   height: 36px;
   border-radius: 10px;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   font-size: 20px;
   font-weight: 700;
 }
@@ -226,7 +226,7 @@
 
 .wait--overdue {
   background: var(--warn);
-  color: #fff;
+  color: var(--on-warn);
 }
 
 .badge--ok {
@@ -239,7 +239,7 @@
   min-width: 20px;
   justify-content: center;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 
 .count--warn {
@@ -252,9 +252,9 @@
   height: 8px;
   flex: none;
   border-radius: 50%;
-  background: #c86d51;
+  background: var(--status-off);
 }
 
 .dot--ok {
-  background: #2f855a;
+  background: var(--status-ok);
 }

@@ -143,7 +143,7 @@
 
 .tick--read,
 .tick--played {
-  color: #1d6fd1;
+  color: var(--tick-read);
 }
 
 .tick--failed {
