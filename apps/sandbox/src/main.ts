@@ -17,6 +17,7 @@ import { createLeadSync } from "./lead-sync.js";
 import { createMediaStore } from "./media.js";
 import { runOwnerSync } from "./owner-sync.js";
 import { createSender } from "./sender.js";
+import { createNotesStore } from "./notes-store.js";
 import { createStore, type ChatTarget } from "./store.js";
 import { createTrialGuard } from "./trial-guard.js";
 import { createWahaClient, type WahaClient } from "./waha-client.js";
@@ -143,6 +144,7 @@ const app = buildApp({
   media,
   backfillNote,
   changes,
+  notes: createNotesStore(db, contentKey),
   assets: new Map([
     ["/", asset("index.html", "text/html")],
     ["/app.js", asset("app.js", "text/javascript")],

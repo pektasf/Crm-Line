@@ -23,6 +23,8 @@ export interface ChatView {
   leadUrl: string | null;
   /** Zoho bekleme veya yazma hatası açıklaması. */
   zohoError: string | null;
+  /** Sohbetteki (arşivlenmemiş) etiketler; StateView.tags ile eşlenir. */
+  tagIds: string[];
 }
 
 export interface MessageView {
@@ -47,6 +49,33 @@ export interface OwnerPeriodView {
   lastOutboundAt: string | null;
 }
 
+export type TagColor = "green" | "blue" | "amber" | "red" | "violet" | "gray";
+
+export interface TagView {
+  id: string;
+  name: string;
+  color: TagColor;
+}
+
+/** İç not: WhatsApp'a ve Zoho'ya gitmez. Metin düz metindir. */
+export interface NoteView {
+  id: string;
+  author: string;
+  /** İstekteki kullanıcının yazdığı not. */
+  mine: boolean;
+  visibility: "team" | "admin";
+  text: string;
+  createdAt: string;
+}
+
+export interface CannedView {
+  id: string;
+  /** true: ortak (yönetici), false: kişisel. */
+  shared: boolean;
+  title: string;
+  body: string;
+}
+
 export interface StateView {
   /** Kullanıcının görebildiği hatlar. */
   lines: LineView[];
@@ -55,6 +84,8 @@ export interface StateView {
   backfillNote: string | null;
   chats: ChatView[];
   messages: MessageView[];
+  /** Kuruluşun arşivlenmemiş etiketleri. */
+  tags: TagView[];
 }
 
 export type Role = "admin" | "agent";

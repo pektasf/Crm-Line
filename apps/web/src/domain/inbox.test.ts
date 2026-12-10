@@ -33,6 +33,13 @@ describe("gelen kutusu", () => {
     expect(ids(filterChats(chats, { ...all, query: "RANDEVU" }))).toEqual(["3"]);
   });
 
+  it("etikete göre süzer", () => {
+    const tagged = [chat("1", { tagIds: ["t"] }), chat("2", { tagIds: [] })];
+    const all = { query: "", lineId: "", tab: "all" } as const;
+    expect(ids(filterChats(tagged, { ...all, tagId: "t" }))).toEqual(["1"]);
+    expect(ids(filterChats(tagged, all))).toEqual(["1", "2"]);
+  });
+
   it("sayaçları seçili hatta göre verir", () => {
     expect(tabCounts(chats, "a")).toEqual({ all: 2, waiting: 1, unread: 1, unlinked: 1 });
   });

@@ -9,6 +9,8 @@ import type { Changes } from "./changes.js";
 import { isValidWahaSignature } from "./crypto.js";
 import { createIngest } from "./ingest.js";
 import { downloadName, mediaKind, type MediaStore } from "./media.js";
+import { registerNotesRoutes } from "./notes-routes.js";
+import type { NotesStore } from "./notes-store.js";
 import { MAX_SEND_BYTES, outgoingFile } from "./outgoing.js";
 import type { OwnerPeriodView, StateView } from "./api-types.js";
 import { SEND_RESULTS, type Sender, type SendResult } from "./sender.js";
@@ -37,6 +39,8 @@ export interface SandboxDeps {
   leadUrl: (leadId: string) => string | null;
   backfillNote?: () => string | null;
   changes?: Changes;
+  /** İç not, etiket ve hazır yanıt (ADR-015). Verilmezse uçlar kapalıdır. */
+  notes?: NotesStore;
   /** Yalnızca hata adı/kodu alır; mesaj metni, kimlik veya yük verilmez. */
   logError: (context: string, code: string) => void;
 }
@@ -46,6 +50,8 @@ function samePassword(given: string, password: string): boolean {
   return timingSafeEqual(hash(given), hash(password));
 }
 
+/** Durum değiştiren yöntemler Origin denetimine tabidir. */
+const WRITES = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 /** Oturumsuz açık uçlar (arayüz dosyaları da açıktır). */
 const PUBLIC = new Set(["/api/me", "/api/login", "/api/setup"]);
 /** Yalnızca yönetici. Danışman yalnız kendi hattının durumunu görür (K36). */
@@ -96,7 +102,7 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
     // DNS rebinding ve siteler arası POST engellenir.
     const host = request.headers.host ?? "";
     if (!hosts.has(host)) return reply.code(421).send();
-    if (request.method === "POST" && request.headers.origin !== `http://${host}`) {
+    if (WRITES.has(request.method) && request.headers.origin !== `http://${host}`) {
       return reply.code(403).send();
     }
     // Yönlendiricinin eşlediği yol esas alınır; kodlanmış adres denetimi atlatamaz.
@@ -167,6 +173,17 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
     userOf,
   });
 
+  if (deps.notes) {
+    registerNotesRoutes(app, {
+      notes: deps.notes,
+      chatLine: (chatId) => deps.store.chatLine(chatId),
+      audit: (user, action, chatId) => deps.auth.audit(user, action, chatId),
+      body: json,
+      userOf,
+      changes: deps.changes,
+    });
+  }
+
   for (const [path, asset] of deps.assets) {
     app.get(path, async (_request, reply) => reply.type(asset.type).send(asset.body));
   }
@@ -208,7 +225,15 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
     const user = userOf(request);
     if (user.role !== "admin") {
       const lines = await linesFor(user);
-      return { lines, sending: false, zohoNote: null, backfillNote: null, chats: [], messages: [] };
+      return {
+        lines,
+        sending: false,
+        zohoNote: null,
+        backfillNote: null,
+        chats: [],
+        messages: [],
+        tags: [],
+      };
     }
     const requested = uuid(chat);
     const target = await chatOf(requested);
@@ -217,10 +242,12 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
     if (selected && read === "1" && (!target!.userId || target!.userId === user.id)) {
       await deps.store.markRead(selected);
     }
-    const [lines, chats, messages] = await Promise.all([
+    const [lines, chats, messages, tags, tagIds] = await Promise.all([
       linesFor(user),
       deps.store.listChats(),
       selected ? deps.store.listMessages(selected) : [],
+      deps.notes?.listTags() ?? [],
+      deps.notes?.tagIdsByChat() ?? new Map<string, string[]>(),
     ]);
     return {
       lines,
@@ -229,11 +256,13 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
       backfillNote: deps.backfillNote?.() ?? null,
       chats: chats.map(({ leadId, syncError, lastAt, waitingSince, ...c }) => ({
         ...c,
+        tagIds: tagIds.get(c.id) ?? [],
         lastAt: lastAt.toISOString(),
         waitingSince: waitingSince?.toISOString() ?? null,
         leadUrl: leadId ? deps.leadUrl(leadId) : null,
         zohoError: deps.zohoNote(c.id) ?? (syncError ? `Alan yazılamadı: ${syncError}` : null),
       })),
+      tags,
       messages: messages.map(({ mime, sentAt, ...m }) => ({
         ...m,
         media: mime ? mediaKind(mime) : null,

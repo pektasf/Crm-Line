@@ -21,6 +21,7 @@ export function Inbox({
   const [query, setQuery] = useState("");
   const [lineId, setLineId] = useState(() => sessionStorage.getItem("izgi-hat") ?? "");
   const [tab, setTab] = useState<Tab>("all");
+  const [tagId, setTagId] = useState("");
   const [details, setDetails] = useState(() => window.innerWidth >= 1360);
   const chat = state.chats.find((c) => c.id === chatId) ?? null;
   const selectLine = (id: string) => {
@@ -39,6 +40,8 @@ export function Inbox({
         onLine={selectLine}
         tab={tab}
         onTab={setTab}
+        tagId={state.tags.some((t) => t.id === tagId) ? tagId : ""}
+        onTag={setTagId}
       />
       {chat ? (
         <Conversation
@@ -59,7 +62,15 @@ export function Inbox({
         </div>
       )}
       {chat && details && (
-        <DetailsPanel key={`zoho-${chat.id}`} chat={chat} onClose={() => setDetails(false)} />
+        <DetailsPanel
+          key={`zoho-${chat.id}`}
+          chat={chat}
+          tags={state.tags}
+          // Gelen kutusu yalnız yöneticiye açıktır.
+          isAdmin
+          reload={reload}
+          onClose={() => setDetails(false)}
+        />
       )}
     </div>
   );

@@ -1193,3 +1193,194 @@ tr:last-child td {
     scroll-behavior: auto !important;
   }
 }
+
+/* ---- Etiket, iç not, hazır yanıt (ADR-015) ---- */
+.small {
+  font-size: 12px;
+}
+
+.tag--green {
+  --tag: #2f7d5b;
+}
+.tag--blue {
+  --tag: #2b6cb0;
+}
+.tag--amber {
+  --tag: #b7791f;
+}
+.tag--red {
+  --tag: #c53030;
+}
+.tag--violet {
+  --tag: #6b46c1;
+}
+.tag--gray {
+  --tag: #6b7280;
+}
+
+.tagdot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--tag);
+  display: inline-block;
+  flex: none;
+}
+
+.tagchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid var(--tag);
+  border-radius: 999px;
+  color: var(--tag);
+  background: var(--surface);
+  font-size: 12px;
+}
+
+.tagchip__x {
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  padding: 0 2px;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.tagrow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+  margin: 6px 0;
+  padding: 0;
+}
+
+.tagfilter {
+  width: 100%;
+  margin-top: 8px;
+}
+
+.tagadmin {
+  margin-top: 10px;
+}
+
+.tagadmin__form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.notes {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.note {
+  background: var(--accent-weak);
+  border: 1px solid var(--accent-line);
+  border-radius: var(--radius);
+  padding: 8px 10px;
+}
+
+.note--admin {
+  background: var(--warn-bg);
+  border-color: var(--warn-line);
+}
+
+/* Not metni düz metindir; satır sonları korunur, uzun sözcükler taşmaz. */
+.note__text {
+  margin: 0 0 4px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.note__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  color: var(--muted);
+}
+
+.notebadge {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.notes__form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  justify-content: flex-end;
+}
+
+.canned {
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  margin: 0 12px 8px;
+  max-height: 260px;
+  overflow: auto;
+  padding: 8px;
+}
+
+.canned__head {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.canned ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.canned li {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.canned li > button:first-child {
+  flex: 1;
+  display: grid;
+  text-align: left;
+  gap: 2px;
+  border: 0;
+  background: none;
+  border-radius: 8px;
+  padding: 6px 8px;
+  cursor: pointer;
+  color: inherit;
+}
+
+.canned li > button:first-child:hover {
+  background: var(--hover);
+}
+
+.canned li small {
+  color: var(--muted);
+}
+
+.canned li span {
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.canned__form {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}

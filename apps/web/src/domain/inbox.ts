@@ -20,13 +20,14 @@ export const chatTitle = (chat: ChatView) => chat.name ?? chat.ref.split("@")[0]
 
 export function filterChats(
   chats: ChatView[],
-  { query, lineId, tab }: { query: string; lineId: string; tab: Tab },
+  { query, lineId, tab, tagId = "" }: { query: string; lineId: string; tab: Tab; tagId?: string },
 ): ChatView[] {
   const needle = query.trim().toLocaleLowerCase("tr");
   return chats.filter(
     (c) =>
       (!lineId || c.lineId === lineId) &&
       inTab[tab](c) &&
+      (!tagId || c.tagIds.includes(tagId)) &&
       (!needle ||
         [c.name, c.ref, c.lead, c.preview].some((v) =>
           v?.toLocaleLowerCase("tr").includes(needle),

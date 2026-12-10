@@ -2,11 +2,25 @@ import { useEffect, useState } from "react";
 
 import { dayAndClock } from "../../domain/format";
 import { chatTitle } from "../../domain/inbox";
-import { api, type ChatView, type OwnerPeriodView } from "../../services/api";
+import { api, type ChatView, type OwnerPeriodView, type TagView } from "../../services/api";
 import { Avatar } from "../ui/Avatar";
 import { Icon } from "../ui/Icon";
+import { NotesSection } from "./NotesSection";
+import { TagsSection } from "./TagsSection";
 
-export function DetailsPanel({ chat, onClose }: { chat: ChatView; onClose: () => void }) {
+export function DetailsPanel({
+  chat,
+  tags,
+  isAdmin,
+  reload,
+  onClose,
+}: {
+  chat: ChatView;
+  tags: TagView[];
+  isAdmin: boolean;
+  reload: () => Promise<void>;
+  onClose: () => void;
+}) {
   const [phone, setPhone] = useState<string | null>(null);
   const [history, setHistory] = useState<OwnerPeriodView[]>([]);
 
@@ -59,6 +73,9 @@ export function DetailsPanel({ chat, onClose }: { chat: ChatView; onClose: () =>
           <dd>{chat.count}</dd>
         </dl>
       </section>
+
+      <TagsSection chat={chat} tags={tags} isAdmin={isAdmin} reload={reload} />
+      <NotesSection chatId={chat.id} isAdmin={isAdmin} />
 
       <section className="card">
         <h3>Sahiplik geçmişi</h3>

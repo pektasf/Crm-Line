@@ -5,6 +5,7 @@ import type { StateView } from "../../services/api";
 import { Avatar } from "../ui/Avatar";
 import { Icon } from "../ui/Icon";
 import { Wait } from "../ui/Wait";
+import { tagsOf } from "../../domain/tags";
 import { LinePicker } from "./LinePicker";
 
 export function ChatList({
@@ -16,6 +17,8 @@ export function ChatList({
   onLine,
   tab,
   onTab,
+  tagId,
+  onTag,
 }: {
   state: StateView;
   selected: string | null;
@@ -25,9 +28,11 @@ export function ChatList({
   onLine: (id: string) => void;
   tab: Tab;
   onTab: (tab: Tab) => void;
+  tagId: string;
+  onTag: (id: string) => void;
 }) {
-  const { chats, lines } = state;
-  const visible = filterChats(chats, { query, lineId, tab });
+  const { chats, lines, tags } = state;
+  const visible = filterChats(chats, { query, lineId, tab, tagId });
   const counts = tabCounts(chats, lineId);
   const online = lines.filter((l) => l.status === "WORKING").length;
 
@@ -66,6 +71,21 @@ export function ChatList({
             </button>
           ))}
         </div>
+        {tags.length > 0 && (
+          <select
+            className="tagfilter"
+            value={tagId}
+            aria-label="Etikete göre süz"
+            onChange={(e) => onTag(e.target.value)}
+          >
+            <option value="">Tüm etiketler</option>
+            {tags.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+        )}
       </header>
 
       <ul className="list__rows">
@@ -91,6 +111,11 @@ export function ChatList({
                     <span className="linetag">
                       {lines.find((l) => l.id === c.lineId)?.name ?? "Hat"}
                     </span>
+                    {tagsOf(c.tagIds, tags).map((t) => (
+                      <span key={t.id} className={`tagdot tag--${t.color}`} title={t.name}>
+                        <span className="sr-only">{t.name}</span>
+                      </span>
+                    ))}
                     {c.waitingSince && <Wait since={c.waitingSince} />}
                     {c.zohoError && (
                       <span className="warnmark" title={c.zohoError}>
