@@ -2,7 +2,7 @@
 import type { GapView, OpsView, UserActivityView } from "../../../sandbox/src/activity-types.js";
 import type {
   CannedView,
-  NoteView,
+  NotesView,
   OwnerPeriodView,
   StateView,
   TagColor,
@@ -123,10 +123,9 @@ export const api = {
   },
   zohoDisconnect: () => post("/api/zoho/disconnect"),
   info: (chat: string) => get<{ phone: string | null }>(`/api/chats/${chat}/info`),
-  notes: (chat: string) => get<NoteView[]>(`/api/chats/${chat}/notes`),
+  notes: (chat: string) => get<NotesView>(`/api/chats/${chat}/notes`),
   addNote: (chat: string, text: string, visibility: "team" | "admin") =>
     post(`/api/chats/${chat}/notes`, { text, visibility }),
-  deleteNote: (id: string) => send("DELETE", `/api/notes/${id}`),
   tags: () => get<TagView[]>("/api/tags"),
   createTag: (name: string, color: TagColor) => post("/api/tags", { name, color }),
   archiveTag: (id: string) => send("PATCH", `/api/tags/${id}`, { archived: true }),

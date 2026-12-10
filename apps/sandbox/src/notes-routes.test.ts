@@ -20,8 +20,11 @@ const MISSING = "00000000-0000-4000-8000-0000000000ff";
 const cookieOf = (id: string) =>
   `izgi=${id === ADMIN ? "yonetici" : id === AGENT ? "danisman" : "danisman2"}`;
 
+/** Sohbetin mevcut sahibi (chat_owners, valid_to IS NULL); yoksa sahipsiz. */
+const owners = new Map<string, string>();
+
 function memoryNotes(): NotesStore {
-  const notes: (NoteRow & { deleted: boolean })[] = [];
+  const notes: NoteRow[] = [];
   const tags: (TagRow & { archived: boolean })[] = [];
   const links = new Set<string>();
   const canned: {
@@ -33,18 +36,13 @@ function memoryNotes(): NotesStore {
   }[] = [];
   return {
     listNotes: async (chatId, admin) =>
-      notes.filter((n) => n.chatId === chatId && !n.deleted && (admin || n.visibility === "team")),
+      notes.filter((n) => n.chatId === chatId && (admin || n.visibility === "team")),
     addNote: async (n) => {
       const id = randomUUID();
-      notes.push({ ...n, id, author: "Sahte", createdAt: new Date(), deleted: false });
+      notes.push({ ...n, id, author: "Sahte", createdAt: new Date() });
       return id;
     },
-    noteContext: async (id) => notes.find((n) => n.id === id && !n.deleted) ?? null,
-    deleteNote: async (id) => {
-      const n = notes.find((x) => x.id === id && !x.deleted);
-      if (n) n.deleted = true;
-      return !!n;
-    },
+    currentOwnerId: async (chat) => owners.get(chat) ?? null,
     listTags: async () =>
       tags.filter((t) => !t.archived).map(({ id, name, color }) => ({ id, name, color })),
     createTag: async ({ name, color }) => {
@@ -89,6 +87,7 @@ function memoryNotes(): NotesStore {
 }
 
 function setup() {
+  owners.clear();
   const notes = memoryNotes();
   const audit = vi.fn(async () => {});
   const changes = createChanges(0);
@@ -152,8 +151,12 @@ function setup() {
   return { app, call, audit, notify, notes };
 }
 
+const texts = (rows: { text: string }[]) => rows.map((n) => n.text);
+const notesOf = async (res: Promise<{ json: () => unknown }>) =>
+  (await res).json() as { canWrite: boolean; notes: { text: string; mine: boolean }[] };
+
 describe("iç not yetkisi ve görünürlüğü", () => {
-  it("danışman kendi hattında ekip notu yazar ve görür; yönetici notunu yazamaz", async () => {
+  it("sahipsiz sohbette hat danışmanı ekip notu yazar ve görür; yönetici notunu yazamaz", async () => {
     const { call } = setup();
     const ok = await call(AGENT, "POST", `/api/chats/${OWN_CHAT}/notes`, { text: " merhaba " });
     expect(ok.statusCode).toBe(201);
@@ -167,16 +170,57 @@ describe("iç not yetkisi ve görünürlüğü", () => {
       visibility: "admin",
     });
 
-    const agentView = (await call(AGENT, "GET", `/api/chats/${OWN_CHAT}/notes`)).json();
-    expect(agentView.map((n: { text: string }) => n.text)).toEqual(["merhaba"]);
-    expect(agentView[0].mine).toBe(true);
-    const adminView = (await call(ADMIN, "GET", `/api/chats/${OWN_CHAT}/notes`)).json();
-    expect(adminView.map((n: { text: string }) => n.text)).toEqual(["merhaba", "yalnız yönetici"]);
+    const agentView = await notesOf(call(AGENT, "GET", `/api/chats/${OWN_CHAT}/notes`));
+    expect(texts(agentView.notes)).toEqual(["merhaba"]);
+    expect(agentView.notes[0]!.mine).toBe(true);
+    expect(agentView.canWrite).toBe(true);
+    const adminView = await notesOf(call(ADMIN, "GET", `/api/chats/${OWN_CHAT}/notes`));
+    expect(texts(adminView.notes)).toEqual(["merhaba", "yalnız yönetici"]);
+  });
+
+  it("yetki matrisi: mevcut sahip, eski sahip, hat danışmanı, başka hat, yönetici", async () => {
+    const { call, notes } = setup();
+    // OWN_CHAT hattı AGENT'ındır; mevcut sahip OTHER'dır (AGENT'tan devredilmiş).
+    owners.set(OWN_CHAT, OTHER);
+    // Mevcut sahip başka hattın danışmanı olsa da yazar ve görür.
+    expect(
+      (await call(OTHER, "POST", `/api/chats/${OWN_CHAT}/notes`, { text: "sahip notu" }))
+        .statusCode,
+    ).toBe(201);
+    // Hattı kendisinin olup sahibi başkası olan danışman yazamaz (403) ve göremez (404).
+    const denied = await call(AGENT, "POST", `/api/chats/${OWN_CHAT}/notes`, { text: "x" });
+    expect(denied.statusCode).toBe(403);
+    expect(denied.json().message).toContain("yalnız sohbetin sahibi veya yönetici");
+    expect((await call(AGENT, "GET", `/api/chats/${OWN_CHAT}/notes`)).statusCode).toBe(404);
+    // Yönetici her zaman yazar ve görür.
+    expect(
+      (await call(ADMIN, "POST", `/api/chats/${OWN_CHAT}/notes`, { text: "yönetici" })).statusCode,
+    ).toBe(201);
+    expect(
+      texts((await notesOf(call(OTHER, "GET", `/api/chats/${OWN_CHAT}/notes`))).notes),
+    ).toEqual(["sahip notu", "yönetici"]);
+
+    // Sahip değişti: yeni sahip (AGENT) önceki notları da görür; eski sahip (OTHER) 404.
+    owners.set(OWN_CHAT, AGENT);
+    expect(
+      texts((await notesOf(call(AGENT, "GET", `/api/chats/${OWN_CHAT}/notes`))).notes),
+    ).toEqual(["sahip notu", "yönetici"]);
+    expect((await call(OTHER, "GET", `/api/chats/${OWN_CHAT}/notes`)).statusCode).toBe(404);
+    expect(
+      (await call(OTHER, "POST", `/api/chats/${OWN_CHAT}/notes`, { text: "x" })).statusCode,
+    ).toBe(404);
+    expect((await notes.listNotes(OWN_CHAT, true)).length).toBe(2);
+
+    // Başka hattın sohbeti, sahipsizse: hattın danışmanı değil -> 404.
+    expect((await call(AGENT, "GET", `/api/chats/${FOREIGN_CHAT}/notes`)).statusCode).toBe(404);
+    expect(
+      (await call(AGENT, "POST", `/api/chats/${FOREIGN_CHAT}/notes`, { text: "x" })).statusCode,
+    ).toBe(404);
   });
 
   it("danışman başka hattın sohbetinde okuyamaz, yazamaz, etiketleyemez (404)", async () => {
     const { call, notes } = setup();
-    const note = await notes.addNote({
+    await notes.addNote({
       chatId: FOREIGN_CHAT,
       authorId: OTHER,
       visibility: "team",
@@ -186,7 +230,6 @@ describe("iç not yetkisi ve görünürlüğü", () => {
     expect(
       (await call(AGENT, "POST", `/api/chats/${FOREIGN_CHAT}/notes`, { text: "x" })).statusCode,
     ).toBe(404);
-    expect((await call(AGENT, "DELETE", `/api/notes/${note}`)).statusCode).toBe(404);
     const tag = (await call(ADMIN, "POST", "/api/tags", { name: "VIP" })).json().id;
     expect((await call(AGENT, "PUT", `/api/chats/${FOREIGN_CHAT}/tags/${tag}`)).statusCode).toBe(
       404,
@@ -200,30 +243,16 @@ describe("iç not yetkisi ve görünürlüğü", () => {
     expect((await notes.listNotes(FOREIGN_CHAT, true)).length).toBe(1);
   });
 
-  it("silme: yazan veya yönetici; danışman yönetici notunu bilemez", async () => {
-    const { call, notes } = setup();
-    const mine = (
-      await call(AGENT, "POST", `/api/chats/${OWN_CHAT}/notes`, { text: "benim" })
+  it("not silme ucu yoktur: hiçbir rol için DELETE /api/notes/:id çalışmaz", async () => {
+    const { call, app, notes } = setup();
+    const id = (
+      await call(AGENT, "POST", `/api/chats/${OWN_CHAT}/notes`, { text: "kalıcı" })
     ).json().id;
-    const colleague = await notes.addNote({
-      chatId: OWN_CHAT,
-      authorId: ADMIN,
-      visibility: "team",
-      text: "yöneticinin",
-    });
-    const hidden = await notes.addNote({
-      chatId: OWN_CHAT,
-      authorId: ADMIN,
-      visibility: "admin",
-      text: "gizli",
-    });
-    expect((await call(AGENT, "DELETE", `/api/notes/${colleague}`)).statusCode).toBe(403);
-    expect((await call(AGENT, "DELETE", `/api/notes/${hidden}`)).statusCode).toBe(404);
-    expect((await call(AGENT, "DELETE", `/api/notes/${mine}`)).statusCode).toBe(204);
-    expect((await call(ADMIN, "DELETE", `/api/notes/${colleague}`)).statusCode).toBe(204);
-    expect((await call(ADMIN, "DELETE", `/api/notes/${hidden}`)).statusCode).toBe(204);
-    expect((await call(ADMIN, "DELETE", `/api/notes/${hidden}`)).statusCode).toBe(404);
-    expect(await notes.listNotes(OWN_CHAT, true)).toEqual([]);
+    for (const as of [AGENT, ADMIN]) {
+      expect([404, 405]).toContain((await call(as, "DELETE", `/api/notes/${id}`)).statusCode);
+    }
+    expect(app.printRoutes()).not.toContain("notes/:id");
+    expect(await notes.listNotes(OWN_CHAT, true)).toHaveLength(1);
   });
 
   it("metin sınırı: boş ve 2000 karakter üstü reddedilir", async () => {
@@ -235,19 +264,13 @@ describe("iç not yetkisi ve görünürlüğü", () => {
     expect((await call(AGENT, "POST", url, { text: 5 })).statusCode).toBe(400);
   });
 
-  it("not metni audit kaydına girmez; yazma ve silme audit ve sinyal üretir", async () => {
+  it("not metni audit kaydına girmez; yazma audit ve sinyal üretir", async () => {
     const { call, audit, notify } = setup();
-    const id = (
-      await call(AGENT, "POST", `/api/chats/${OWN_CHAT}/notes`, { text: "SIR-METIN" })
-    ).json().id;
-    await call(AGENT, "DELETE", `/api/notes/${id}`);
+    await call(AGENT, "POST", `/api/chats/${OWN_CHAT}/notes`, { text: "SIR-METIN" });
     const actions = audit.mock.calls.map((c) => c.slice(1));
-    expect(actions).toEqual([
-      ["note.create", OWN_CHAT],
-      ["note.delete", OWN_CHAT],
-    ]);
+    expect(actions).toEqual([["note.create", OWN_CHAT]]);
     expect(JSON.stringify(audit.mock.calls)).not.toContain("SIR-METIN");
-    expect(notify).toHaveBeenCalledTimes(2);
+    expect(notify).toHaveBeenCalledTimes(1);
   });
 
   it("XSS: betik içeren not düz JSON metni olarak döner, CSP korunur", async () => {
@@ -258,7 +281,7 @@ describe("iç not yetkisi ve görünürlüğü", () => {
     expect(res.headers["content-type"]).toContain("application/json");
     expect(res.headers["x-content-type-options"]).toBe("nosniff");
     expect(String(res.headers["content-security-policy"])).toContain("script-src 'self'");
-    expect(res.json()[0].text).toBe(evil);
+    expect(res.json().notes[0].text).toBe(evil);
   });
 
   it("siteler arası PUT/DELETE/PATCH Origin ile reddedilir", async () => {

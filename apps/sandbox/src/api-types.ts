@@ -68,6 +68,12 @@ export interface NoteView {
   createdAt: string;
 }
 
+/** Sohbetin notları ve istekteki kullanıcının yazma yetkisi. */
+export interface NotesView {
+  canWrite: boolean;
+  notes: NoteView[];
+}
+
 export interface CannedView {
   id: string;
   /** true: ortak (yönetici), false: kişisel. */

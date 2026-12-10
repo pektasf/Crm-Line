@@ -12,8 +12,8 @@ import { createNotesStore } from "./notes-store.js";
 import { createStore, ORG_ID } from "./store.js";
 
 /*
- * Atılabilir yerel DB (0001-0006 uygulanmış), uygulama rolüyle (izgi_app) bağlanılır:
- * 0006'daki yetkiler de sınanır. Yalnız IZGI_SANDBOX_TEST_DATABASE_URL verilirse koşar.
+ * Atılabilir yerel DB (0001-0007 uygulanmış), uygulama rolüyle (izgi_app) bağlanılır:
+ * 0006/0007'deki yetkiler de sınanır. Yalnız IZGI_SANDBOX_TEST_DATABASE_URL verilirse koşar.
  */
 const url = process.env.IZGI_SANDBOX_TEST_DATABASE_URL;
 const safe = /^postgres:\/\/[^?#\s]+@127\.0\.0\.1:\d+\/izgi_sandbox_test$/;
@@ -146,33 +146,92 @@ describe.skipIf(!url)("iç not, etiket, hazır yanıt (gerçek PostgreSQL)", () 
     }
 
     const own = (await call("a", "GET", `/api/chats/${chats.a}/notes`)).json();
-    expect(own.map((n: { text: string }) => n.text)).toEqual([secret]);
-    expect(own[0]).toMatchObject({ author: "Sahte danismana", mine: true, visibility: "team" });
-    expect(Number.isNaN(Date.parse(own[0].createdAt))).toBe(false);
+    expect(own.canWrite).toBe(true);
+    expect(own.notes.map((n: { text: string }) => n.text)).toEqual([secret]);
+    expect(own.notes[0]).toMatchObject({
+      author: "Sahte danismana",
+      mine: true,
+      visibility: "team",
+    });
+    expect(Number.isNaN(Date.parse(own.notes[0].createdAt))).toBe(false);
     const all = (await call("yonetici", "GET", `/api/chats/${chats.a}/notes`)).json();
-    expect(all).toHaveLength(2);
+    expect(all.notes).toHaveLength(2);
 
-    // Başka hat: okuma, yazma, silme kapalı.
+    // Başka hat (sahipsiz sohbet): okuma ve yazma kapalı.
     expect((await call("b", "GET", `/api/chats/${chats.a}/notes`)).statusCode).toBe(404);
     expect((await call("b", "POST", `/api/chats/${chats.a}/notes`, { text: "x" })).statusCode).toBe(
       404,
     );
-    expect((await call("b", "DELETE", `/api/notes/${own[0].id}`)).statusCode).toBe(404);
     expect((await call("a", "GET", `/api/chats/${chats.b}/notes`)).statusCode).toBe(404);
 
-    // Yumuşak silme: satır kalır, listeden düşer; ikinci silme 404.
-    expect((await call("a", "DELETE", `/api/notes/${own[0].id}`)).statusCode).toBe(204);
-    expect((await call("a", "DELETE", `/api/notes/${own[0].id}`)).statusCode).toBe(404);
-    const rows = await sql<{ n: number; d: number }>`
-      SELECT count(*)::int AS n, count(deleted_at)::int AS d FROM chat_notes
-      WHERE chat_id = ${chats.a}`.execute(db);
-    expect(rows.rows[0]).toEqual({ n: 2, d: 1 });
-    expect((await call("a", "GET", `/api/chats/${chats.a}/notes`)).json()).toEqual([]);
+    // Silme ucu yok; satır kalır.
+    for (const as of ["a", "yonetici"]) {
+      expect([404, 405]).toContain(
+        (await call(as, "DELETE", `/api/notes/${own.notes[0].id}`)).statusCode,
+      );
+    }
+    expect((await call("a", "GET", `/api/chats/${chats.a}/notes`)).json().notes).toHaveLength(1);
 
     const audit = await sql<{ action: string }>`
       SELECT action FROM audit_logs WHERE chat_id = ${chats.a} ORDER BY id`.execute(db);
-    expect(audit.rows.map((r) => r.action)).toEqual(
-      expect.arrayContaining(["note.create", "note.delete"]),
+    expect(audit.rows.map((r) => r.action)).toContain("note.create");
+    expect(audit.rows.map((r) => r.action)).not.toContain("note.delete");
+  });
+
+  it("0007: uygulama rolü notu güncelleyemez veya silemez (veritabanı reddeder)", async () => {
+    const id = (
+      await sql<{ id: string }>`
+        SELECT id FROM chat_notes WHERE chat_id = ${chats.a} LIMIT 1`.execute(db)
+    ).rows[0]!.id;
+    await expect(
+      sql`UPDATE chat_notes SET deleted_at = now() WHERE id = ${id}`.execute(db),
+    ).rejects.toThrow(/permission denied/);
+    await expect(sql`DELETE FROM chat_notes WHERE id = ${id}`.execute(db)).rejects.toThrow(
+      /permission denied/,
+    );
+    await expect(
+      sql`UPDATE chat_notes SET body_enc = 'x' WHERE id = ${id}`.execute(db),
+    ).rejects.toThrow(/permission denied/);
+  });
+
+  it("sahip değişimi: yeni sahip eski notları görür, eski sahip 404, hat danışmanı yazamaz", async () => {
+    const call = build();
+    const store = createStore(db, key);
+    const note = `devir-notu-${run}`;
+    // a hattının sohbeti B'ye devredilir (Zoho sahibi, e-posta eşlemesiyle panel kullanıcısına bağlanır).
+    await store.setOwner(chats.a, {
+      id: `zoho-b-${run}`,
+      name: "Sahte danismanb",
+      email: `danismanb${run}@example.invalid`,
+    });
+    // Hattın danışmanı (a) artık sahip değildir: 404 okuma, 403 yazma.
+    expect((await call("a", "GET", `/api/chats/${chats.a}/notes`)).statusCode).toBe(404);
+    const denied = await call("a", "POST", `/api/chats/${chats.a}/notes`, { text: "x" });
+    expect(denied.statusCode).toBe(403);
+    // Yeni sahip (b) önceki notları da görür ve yazar.
+    expect(
+      (await call("b", "POST", `/api/chats/${chats.a}/notes`, { text: note })).statusCode,
+    ).toBe(201);
+    const seenByB = (await call("b", "GET", `/api/chats/${chats.a}/notes`)).json();
+    expect(seenByB.notes.map((n: { text: string }) => n.text)).toHaveLength(2);
+    expect(seenByB.notes.map((n: { text: string }) => n.text)).toContain(note);
+
+    // Sahip yeniden a olur: b eski sahip olur, 404; a tüm notları görür.
+    await store.setOwner(chats.a, {
+      id: `zoho-a-${run}`,
+      name: "Sahte danismana",
+      email: `danismana${run}@example.invalid`,
+    });
+    expect((await call("b", "GET", `/api/chats/${chats.a}/notes`)).statusCode).toBe(404);
+    expect((await call("b", "POST", `/api/chats/${chats.a}/notes`, { text: "x" })).statusCode).toBe(
+      404,
+    );
+    const seenByA = (await call("a", "GET", `/api/chats/${chats.a}/notes`)).json();
+    expect(seenByA.notes.map((n: { text: string }) => n.text)).toContain(note);
+    expect(seenByA.notes.length).toBe(2);
+    // Yönetici etkilenmez.
+    expect((await call("yonetici", "GET", `/api/chats/${chats.a}/notes`)).json().notes.length).toBe(
+      3,
     );
   });
 

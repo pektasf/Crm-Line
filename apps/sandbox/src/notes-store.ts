@@ -40,7 +40,7 @@ export interface CannedRow {
 }
 
 export interface NotesStore {
-  /** includeAdminNotes=false: yalnız 'team' notları. Silinenler gelmez. Eskiden yeniye. */
+  /** includeAdminNotes=false: yalnız 'team' notları. Sohbetin tüm notları (sahibi ne olursa). Eskiden yeniye. */
   listNotes(chatId: string, includeAdminNotes: boolean): Promise<NoteRow[]>;
   addNote(note: {
     chatId: string;
@@ -48,12 +48,8 @@ export interface NotesStore {
     visibility: NoteVisibility;
     text: string;
   }): Promise<string>;
-  /** Silinmemiş notun bağlamı; yoksa null. */
-  noteContext(
-    noteId: string,
-  ): Promise<{ chatId: string; authorId: string; visibility: NoteVisibility } | null>;
-  /** Yumuşak silme; true: bu çağrı sildi. */
-  deleteNote(noteId: string): Promise<boolean>;
+  /** Sohbetin mevcut sahibi (chat_owners, valid_to IS NULL); sahipsiz veya ekip sahipliyse null. */
+  currentOwnerId(chatId: string): Promise<string | null>;
 
   listTags(): Promise<TagRow[]>;
   /** null: aynı adlı etiket var. */
@@ -109,22 +105,11 @@ export function createNotesStore(db: Kysely<unknown>, key: Buffer): NotesStore {
       return rows[0]!.id;
     },
 
-    async noteContext(noteId) {
-      const { rows } = await sql<{
-        chatId: string;
-        authorId: string;
-        visibility: NoteVisibility;
-      }>`
-        SELECT chat_id AS "chatId", author_user_id AS "authorId", visibility
-        FROM chat_notes WHERE id = ${noteId} AND deleted_at IS NULL`.execute(db);
-      return rows[0] ?? null;
-    },
-
-    async deleteNote(noteId) {
-      const { rows } = await sql`
-        UPDATE chat_notes SET deleted_at = now()
-        WHERE id = ${noteId} AND deleted_at IS NULL RETURNING id`.execute(db);
-      return rows.length > 0;
+    async currentOwnerId(chatId) {
+      const { rows } = await sql<{ userId: string | null }>`
+        SELECT owner_user_id AS "userId" FROM chat_owners
+        WHERE chat_id = ${chatId} AND organization_id = ${ORG_ID} AND valid_to IS NULL`.execute(db);
+      return rows[0]?.userId ?? null;
     },
 
     async listTags() {
