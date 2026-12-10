@@ -1,5 +1,10 @@
 /** Sandbox sunucusunun uçları. Aynı kökten sunulur; oturum çerezdedir. */
-import type { OwnerPeriodView, StateView, User } from "../../../sandbox/src/api-types.js";
+import type {
+  OwnerPeriodView,
+  StateView,
+  User,
+  ZohoStatusView,
+} from "../../../sandbox/src/api-types.js";
 
 export type * from "../../../sandbox/src/api-types.js";
 
@@ -8,6 +13,7 @@ export interface Me {
   needsSetup: boolean;
 }
 export interface Outcome {
+  url?: string;
   result?: string;
   message?: string;
 }
@@ -60,6 +66,14 @@ export const api = {
     if (!res.ok) throw new Error("send");
     return (await res.json()) as Outcome;
   },
+  zohoStatus: () => get<ZohoStatusView>("/api/zoho/status"),
+  /** Zoho yetkilendirme adresini alır; tarayıcı oraya yönlendirilir. */
+  async zohoConnect(): Promise<string | null> {
+    const res = await post("/api/zoho/connect");
+    const url = (res as { url?: unknown }).url;
+    return res.ok && typeof url === "string" ? url : null;
+  },
+  zohoDisconnect: () => post("/api/zoho/disconnect"),
   info: (chat: string) => get<{ phone: string | null }>(`/api/chats/${chat}/info`),
   history: (chat: string) => get<OwnerPeriodView[]>(`/api/chats/${chat}/history`),
 };

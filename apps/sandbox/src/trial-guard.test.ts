@@ -53,6 +53,22 @@ describe("deneme hesabı koruması", () => {
     }
   });
 
+  it("bağlantı değişince (reset) doğrulama yeni hesapla yeniden yapılır", async () => {
+    let lead: typeof owner | null = owner;
+    const { guard, read } = setup(www, "1001", async () => lead);
+    expect(await guard.allowed()).toBe(true);
+    // Başka hesaba bağlanıldı: deneme Lead'i orada yok.
+    lead = null;
+    guard.reset();
+    expect(guard.note()).not.toBeNull();
+    expect(await guard.allowed()).toBe(false);
+    expect(read).toHaveBeenCalledTimes(2);
+    // Sıfırlama bekleme süresini de kaldırır: deneme hesabına dönülünce hemen açılır.
+    lead = owner;
+    guard.reset();
+    expect(await guard.allowed()).toBe(true);
+  });
+
   it("sandbox ve developer adresinde kontrol istemez", async () => {
     for (const host of ["sandbox", "developer"]) {
       const { guard, read } = setup(`https://${host}.zohoapis.eu/crm/v8`, "", async () => null);

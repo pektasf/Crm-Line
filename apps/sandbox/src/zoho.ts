@@ -39,57 +39,95 @@ export class ZohoError extends Error {
   }
 }
 
+/** Yenileme belirteci: sabit değer (env) veya her çağrıda okunan kaynak (DB, ADR-014). */
+export type RefreshTokenSource = string | (() => Promise<string | null>);
+
 export interface ZohoOptions {
   accountsBase: string;
   apiBase: string;
   clientId: string;
   clientSecret: string;
-  refreshToken: string;
+  refreshToken: RefreshTokenSource;
 }
 
-/** Zoho değişkenleri yoksa null (özellik kapalı); eksik veya yabancı host ise hata. */
-export function readZohoOptions(env: NodeJS.ProcessEnv): ZohoOptions | null {
-  const get = (k: string) => env[k]?.trim() ?? "";
-  if (!get("ZOHO_REFRESH_TOKEN")) return null;
-  const url = (key: string, host: RegExp) => {
-    const parsed = new URL(get(key));
-    if (parsed.protocol !== "https:" || !host.test(parsed.hostname) || parsed.port) {
-      throw new Error(`${key} resmî Zoho adresi değil.`);
-    }
-    return `${parsed.origin}${parsed.pathname.replace(/\/+$/, "")}`;
-  };
-  const tld = "(com|eu|in|com\\.au|jp|com\\.cn|sa|ca)";
-  if (!get("ZOHO_CLIENT_ID") || !get("ZOHO_CLIENT_SECRET")) {
-    throw new Error("ZOHO_CLIENT_ID/ZOHO_CLIENT_SECRET eksik.");
+/** Belirteçsiz Zoho ayarı: adresler, istemci ve (isteğe bağlı) env belirteci. */
+export interface ZohoConfig {
+  accountsBase: string;
+  apiBase: string;
+  clientId: string;
+  clientSecret: string;
+  /** Geriye uyum: DB'de bağlantı yoksa kullanılır. */
+  envRefreshToken: string | null;
+}
+
+/** `https`, portsuz, resmî Zoho host'u; aksi hâlde hata (host allowlist). */
+function officialUrl(env: NodeJS.ProcessEnv, key: string, host: RegExp): string {
+  const parsed = new URL(env[key]?.trim() ?? "");
+  if (parsed.protocol !== "https:" || !host.test(parsed.hostname) || parsed.port) {
+    throw new Error(`${key} resmî Zoho adresi değil.`);
   }
+  return `${parsed.origin}${parsed.pathname.replace(/\/+$/, "")}`;
+}
+
+const TLD = "(com|eu|in|com\\.au|jp|com\\.cn|sa|ca)";
+
+/** Zoho özelliği kapalıysa (istemci kimliği yok) null; eksik veya yabancı host ise hata. */
+export function readZohoConfig(env: NodeJS.ProcessEnv): ZohoConfig | null {
+  const get = (k: string) => env[k]?.trim() ?? "";
+  if (!get("ZOHO_CLIENT_ID")) return null;
+  if (!get("ZOHO_CLIENT_SECRET")) throw new Error("ZOHO_CLIENT_ID/ZOHO_CLIENT_SECRET eksik.");
   return {
-    accountsBase: url(
+    accountsBase: officialUrl(
+      env,
       "ZOHO_ACCOUNTS_BASE",
-      new RegExp(`^accounts\\.(zoho\\.${tld}|zohocloud\\.ca)$`),
+      new RegExp(`^accounts\\.(zoho\\.${TLD}|zohocloud\\.ca)$`),
     ),
-    apiBase: url("ZOHO_API_BASE", new RegExp(`^(www|sandbox|developer)\\.zohoapis\\.${tld}$`)),
+    apiBase: officialUrl(
+      env,
+      "ZOHO_API_BASE",
+      new RegExp(`^(www|sandbox|developer)\\.zohoapis\\.${TLD}$`),
+    ),
     clientId: get("ZOHO_CLIENT_ID"),
     clientSecret: get("ZOHO_CLIENT_SECRET"),
-    refreshToken: get("ZOHO_REFRESH_TOKEN"),
+    envRefreshToken: get("ZOHO_REFRESH_TOKEN") || null,
   };
+}
+
+/** Yalnız env belirteci (eski yol): belirteç yoksa null. */
+export function readZohoOptions(env: NodeJS.ProcessEnv): ZohoOptions | null {
+  if (!env.ZOHO_REFRESH_TOKEN?.trim()) return null;
+  if (!env.ZOHO_CLIENT_ID?.trim() || !env.ZOHO_CLIENT_SECRET?.trim()) {
+    throw new Error("ZOHO_CLIENT_ID/ZOHO_CLIENT_SECRET eksik.");
+  }
+  const { envRefreshToken, ...config } = readZohoConfig(env)!;
+  return { ...config, refreshToken: envRefreshToken! };
 }
 
 const safeCode = (value: unknown): string | null =>
   typeof value === "string" && /^[A-Za-z0-9_]{1,60}$/.test(value) ? value : null;
 
 export function createZohoLeads(options: ZohoOptions, fetchFn: typeof fetch = fetch): ZohoLeads {
-  let cached: { token: string; until: number } | null = null;
+  let cached: { token: string; until: number; source: string } | null = null;
   let blockedUntil = 0;
+  let blockedSource = "";
 
   async function accessToken(): Promise<string> {
+    const source =
+      typeof options.refreshToken === "string"
+        ? options.refreshToken
+        : await options.refreshToken();
+    if (!source) throw new ZohoError("not_connected");
+    // Bağlantı değiştiyse (başka hesap) eski erişim belirteci kullanılmaz.
+    if (cached && cached.source !== source) cached = null;
     if (cached && Date.now() < cached.until) return cached.token;
     // 10 dakikada en çok 10 token: hata sonrası 2 dakika beklenir.
-    if (Date.now() < blockedUntil) throw new ZohoError("oauth_cooldown");
+    if (Date.now() < blockedUntil && blockedSource === source)
+      throw new ZohoError("oauth_cooldown");
     const res = await fetchFn(`${options.accountsBase}/oauth/v2/token`, {
       method: "POST",
       body: new URLSearchParams({
         grant_type: "refresh_token",
-        refresh_token: options.refreshToken,
+        refresh_token: source,
         client_id: options.clientId,
         client_secret: options.clientSecret,
       }),
@@ -103,10 +141,11 @@ export function createZohoLeads(options: ZohoOptions, fetchFn: typeof fetch = fe
     } | null;
     if (typeof body?.access_token !== "string") {
       blockedUntil = Date.now() + 120_000;
+      blockedSource = source;
       throw new ZohoError(`oauth_${safeCode(body?.error) ?? res.status}`);
     }
     const ttl = typeof body.expires_in === "number" ? body.expires_in : 3600;
-    cached = { token: body.access_token, until: Date.now() + (ttl - 300) * 1000 };
+    cached = { token: body.access_token, until: Date.now() + (ttl - 300) * 1000, source };
     return cached.token;
   }
 

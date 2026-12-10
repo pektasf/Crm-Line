@@ -34,7 +34,9 @@ Panel açılışta ve 2 dakikada bir WAHA deposundan eksik mesajları tamamlar: 
 ## Zoho (yalnız deneme hesabı, K31)
 Kök `.env` içindeki `ZOHO_ACCOUNTS_BASE`, `ZOHO_API_BASE`, `ZOHO_CLIENT_ID`, `ZOHO_CLIENT_SECRET`, `ZOHO_REFRESH_TOKEN` kullanılır; `.env.local` aynı adı taşırsa o geçerlidir. Anahtar yoksa Zoho kapalıdır. `www.zohoapis` adresinde ayrıca `ZOHO_TRIAL_LEAD_ID` gerekir: deneme hesabındaki bir Lead'in kimliği (CRM'de kaydı açınca adres çubuğunun sonundaki sayı). O kayıt okunamazsa Zoho'ya hiçbir şey yazılmaz.
 
-Yeni anahtar: Zoho API Console → Self Client → Generate Code, kapsam
+**Panelden bağlanma (ADR-014):** Yönetici Hatlar sayfasındaki Zoho kartından "Zoho'ya bağlan" der; belirteç şifreli olarak DB'ye yazılır ve `.env` belirtecinden önceliklidir. Gerekenler: kökte `ZOHO_CLIENT_ID/SECRET`, `ZOHO_ACCOUNTS_BASE`, `ZOHO_API_BASE`; Zoho API Console'da "Authorized Redirect URI" olarak `http://127.0.0.1:3100/api/zoho/callback` (veya `ZOHO_REDIRECT_URI`). **Migration `0006` insan onayıyla uygulanır**; `setup.mjs` onu otomatik uygulamaz. Uygulanmadan bağlanma çalışmaz, mevcut `.env` belirteci eskisi gibi çalışır. Kapsam adları ve uç noktalar doğrulanacak.
+
+Yedek yol (`.env`) — yeni anahtar: Zoho API Console → Self Client → Generate Code, kapsam
 `ZohoCRM.modules.leads.READ,ZohoCRM.modules.leads.CREATE,ZohoCRM.modules.leads.UPDATE,ZohoSearch.securesearch.READ,ZohoCRM.settings.fields.READ`,
 ardından `node apps/sandbox/scripts/zoho-token.mjs` (kodu terminale yapıştırın).
 

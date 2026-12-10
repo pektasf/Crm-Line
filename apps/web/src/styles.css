@@ -243,6 +243,19 @@ label {
   background: var(--surface);
 }
 
+.zohocard {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  margin-bottom: 16px;
+}
+
+.zohocard header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
 .logo {
   display: inline-grid;
   place-items: center;

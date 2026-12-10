@@ -57,6 +57,23 @@ export interface StateView {
   messages: MessageView[];
 }
 
+/** Zoho bağlantı durumu (ADR-014). Belirteç hiçbir alanda yer almaz. */
+export interface ZohoStatusView {
+  /** false: ZOHO_CLIENT_ID/SECRET tanımsız; özellik kapalı. */
+  configured: boolean;
+  connected: boolean;
+  /** db: panelden bağlandı; env: .env belirteci (panelden kesilemez). */
+  source: "db" | "env" | null;
+  /** Veri merkezi, ör. zoho.eu. */
+  dataCenter: string | null;
+  accountsHost: string | null;
+  apiHost: string | null;
+  connectedAt: string | null;
+  connectedBy: string | null;
+  lastError: string | null;
+  lastErrorAt: string | null;
+}
+
 export type Role = "admin" | "agent";
 
 export interface User {
