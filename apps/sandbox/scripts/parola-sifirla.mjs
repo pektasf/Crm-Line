@@ -85,7 +85,7 @@ const done = psql(`WITH t AS (
     WHERE user_id IN (SELECT id FROM t) RETURNING user_id
   ), s AS (
     UPDATE user_sessions SET revoked_at = now()
-    WHERE user_id IN (SELECT id FROM p) AND revoked_at IS NULL RETURNING 1
+    WHERE user_id IN (SELECT user_id FROM p) AND revoked_at IS NULL RETURNING 1
   )
   SELECT count(*) FROM p;`);
 
