@@ -323,9 +323,15 @@
   font-weight: 600;
 }
 
-/* Seçili satırın açık yeşil zemininde --muted 4.15:1 kalır; metin bir ton koyulaşır. */
+/*
+ * Seçili (açık yeşil, 4.15:1) ve üzerine gelinen (--hover, 4.10:1) zeminde --muted AA altında
+ * kalır; soluk metin bir ton koyulaşır.
+ */
+.chatrow:hover .chatrow__preview,
+.chatrow:hover:not(.chatrow--unread) .chatrow__time,
+.chatrow:hover .chatrow__more,
 .chatrow--selected .chatrow__preview,
-.chatrow--selected .chatrow__time,
+.chatrow--selected:not(.chatrow--unread) .chatrow__time,
 .chatrow--selected .chatrow__more {
   color: var(--text-2);
 }
@@ -433,7 +439,9 @@
   /* Hat pili yalnız renk noktasına iner; hat adı ipucunda ve satırın erişilebilir adında. */
   .linepill {
     gap: 0;
-    padding: 0 4px;
+    padding: 0;
+    border: 0;
+    background: none;
   }
 
   .linepill__name,

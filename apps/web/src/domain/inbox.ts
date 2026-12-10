@@ -15,7 +15,7 @@ export type Tab = (typeof TABS)[number][0];
 
 /** Durum süzgeci (eski "Yanıt bekliyor" ve "Zoho'suz" sekmeleri buraya taşındı). */
 export const STATUSES = [
-  ["", "Durum: tümü"],
+  ["", "Durum"],
   ["waiting", "Yanıt bekliyor"],
   ["unlinked", "Zoho'suz"],
 ] as const;

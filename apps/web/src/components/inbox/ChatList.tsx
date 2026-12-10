@@ -262,7 +262,7 @@ export function ChatList({
             onChange={(e) => onOwner(e.target.value)}
             aria-label="Zoho sahibine göre süz"
           >
-            <option value="">Sahip: tümü</option>
+            <option value="">Sahip</option>
             {ownersOf(chats).map((name) => (
               <option key={name} value={name}>
                 Sahip: {name}
@@ -276,7 +276,7 @@ export function ChatList({
               aria-label="Etikete göre süz"
               onChange={(e) => onTag(e.target.value)}
             >
-              <option value="">Etiket: tümü</option>
+              <option value="">Etiket</option>
               {tags.map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.name}
