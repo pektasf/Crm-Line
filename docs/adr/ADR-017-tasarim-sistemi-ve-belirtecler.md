@@ -55,3 +55,22 @@ ve veri saklama bu ADR'de değildir (dilim 7a'da ayrı ADR).
 - **İşaret taslaktır:** son çizim ürün sahibine sorulur (plan, "Mark").
 - **Otomatik görsel gerileme testi yok** (DOM testi eklenmez, plan); kontrol elle ve ekran
   görüntüsüyle yapılır.
+
+## Dilim 2 notu (2026-12-11, `feat/tasarim-2-liste`)
+
+Ayrıntı ve ölçümler: `docs/devir/tasarim-dilim2-notlar.md`.
+
+- **Rozet sistemi:** `components/ui/Badge.tsx` tonları `neutral`, `accent` (sayaç), `caution`
+  (dikkat, amber), `danger` (kritik), `ok`/`bad` (eski durum rozetleri). Anlam her zaman renk + ikon +
+  metin. Yeni anlamsal belirteç `--caution(-bg/-line)` (ham `--p-amber-50/200/800`); `--warn` (pas)
+  bağlantı/hat uyarısı olarak kalır. Bekleme eşikleri tek kaynaktan (`wait-levels.ts`).
+- **İskelet:** `components/ui/Skeleton.tsx`; genişlik sınıf ölçeğiyle (`.skel--w-*`), satır içi stil
+  yok; nabız genel hareket azaltma kuralıyla durur. Belirteç `--skeleton`.
+- **Liste satırı ölçüsü** `--chatrow-h` (60px): satır, iskelet ve `contain-intrinsic-size` aynı
+  değeri kullanır.
+- **Etkileşim kalıbı:** sohbet listesi `listbox`/`option` (seçim odağı izlemez, dolaşan tabindex);
+  kısayol mantığı saf `domain/shortcuts.ts`. Tek tuş kısayolları `localStorage`
+  `izgi.shortcuts.on` ile kapatılabilir (arayüz anahtarı dilim 3).
+- **Kontrast kuralı:** `--muted` açık yeşil seçili zeminde (4.15) ve `--hover` zemininde (4.10) AA
+  altında kalır; bu zeminlerde soluk metin `--text-2` kullanır. Soluk (eski) veri saydamlıkla değil
+  gri tonla gösterilir.

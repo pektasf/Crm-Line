@@ -56,7 +56,7 @@ Geçişler 200–240 ms transform/opacity; `prefers-reduced-motion` tüm animasy
 | # | Dilim | Backend |
 |---|---|---|
 | 1 | Belirteçler + koyu rail + TopBar + mark + styles.css bölme (görsel fark 0, davranış aynı) | — |
-| 2 | Gelen kutusu listesi, rozetler, listbox klavye, J/K, durum üçlüleri | — |
+| 2 | Gelen kutusu listesi, rozetler, listbox klavye, J/K, durum üçlüleri — **uygulandı** (`feat/tasarim-2-liste`, inceleme bekliyor; notlar `docs/devir/tasarim-dilim2-notlar.md`) | — |
 | 3 | Composer mod çubuğu + ⌘K paleti + kısayol yardımı | — |
 | 4 | Hatlar tablo/kart + günlük gönderim çubuğu | **4a:** salt okunur kota ucu (önce) |
 | 5 | Takip + Kullanıcılar sayfası | — |
