@@ -36,7 +36,7 @@ Takip: kullanıcı başına son giriş/görülme, hat durumu, açık ve bekleyen
 Kopukluk: hat bağlantısı kopunca veya panel kapalı kalınca aralık `data/line-gaps.json` içinde tutulur; sohbette "bu aralıkta mesaj alınmamış olabilir" ayırıcısı çıkar (kayıp kanıtı değildir, tamamlama sonradan doldurmuş olabilir).
 
 ## Kapatma anahtarı
-Takip ekranındaki **Gönderimi ve Zoho yazımını durdur** düğmesi: gönderim kapısını kapatır ve açılamaz kılar, Zoho'ya Lead açma, alan yazma ve sahip okuma durur. Durum `data/kill-switch.json` içinde kalır; panel yeniden başlasa da kapalı kalmaz. Anahtar kaldırılınca gönderim yine **kapalı** başlar (Müdahale et ile açılır). Her açma/kapama audit log'a yazılır. WhatsApp bağlantısını kesmez (bunun için Hatlar).
+Takip ekranındaki **Gönderimi ve Zoho yazımını durdur** düğmesi: gönderim kapısını kapatır ve açılamaz kılar, Zoho'ya Lead açma, alan yazma, ilk aktarım (Not/ek, K40) ve sahip okuma durur. Durum `data/kill-switch.json` içinde kalır; panel yeniden başlasa da kapalı kalmaz. Anahtar kaldırılınca gönderim yine **kapalı** başlar (Müdahale et ile açılır). Her açma/kapama audit log'a yazılır. WhatsApp bağlantısını kesmez (bunun için Hatlar).
 
 ## Yedek ve geri yükleme
     node apps/sandbox/scripts/yedek.mjs yedekle [hedef.izgibak]     # varsayılan: apps/sandbox/yedek/
@@ -62,8 +62,17 @@ Kök `.env` içindeki `ZOHO_ACCOUNTS_BASE`, `ZOHO_API_BASE`, `ZOHO_CLIENT_ID`, `
 **Panelden bağlanma (ADR-014):** Yönetici Hatlar sayfasındaki Zoho kartından "Zoho'ya bağlan" der; belirteç şifreli olarak DB'ye yazılır ve `.env` belirtecinden önceliklidir. Gerekenler: kökte `ZOHO_CLIENT_ID/SECRET`, `ZOHO_ACCOUNTS_BASE`, `ZOHO_API_BASE`; Zoho API Console'da "Authorized Redirect URI" olarak `http://127.0.0.1:3100/api/zoho/callback` (veya `ZOHO_REDIRECT_URI`). **Migration `0006` ve `0007` insan onayıyla uygulanır**; onaydan sonra `setup.mjs` bir kez uygular (zaten uygulanmışsa dokunmaz). Uygulanmadan bağlanma çalışmaz, mevcut `.env` belirteci eskisi gibi çalışır. Kapsam adları ve uç noktalar doğrulanacak.
 
 Yedek yol (`.env`) — yeni anahtar: Zoho API Console → Self Client → Generate Code, kapsam
-`ZohoCRM.modules.leads.READ,ZohoCRM.modules.leads.CREATE,ZohoCRM.modules.leads.UPDATE,ZohoSearch.securesearch.READ,ZohoCRM.settings.fields.READ`,
+`ZohoCRM.modules.leads.READ,ZohoCRM.modules.leads.CREATE,ZohoCRM.modules.leads.UPDATE,ZohoSearch.securesearch.READ,ZohoCRM.settings.fields.READ,ZohoCRM.modules.notes.CREATE,ZohoCRM.modules.attachments.CREATE`
+(son ikisi ilk aktarım için, K40; ek kapsamının işlem adı doğrulanacak),
 ardından `node apps/sandbox/scripts/zoho-token.mjs` (kodu terminale yapıştırın).
+
+### Yeni Lead alanları ve ilk aktarım (K40, ADR-018)
+Mesajlar Zoho'ya **aktarılmaz** (K5/K13). Tek istisna: panel Zoho'da olmayan biri için **yeni Lead açtığında**, o anda kayıtlı ilk gelen mesajlar (en çok `ZOHO_FIRST_MESSAGES`, varsayılan 10) Lead'in Notlarına ve ilk görsel/belgeler (en çok `ZOHO_FIRST_MEDIA`, varsayılan 5; `ZOHO_ATTACHMENT_MAX_MB`, varsayılan 10) eklerine **bir kez** yazılır. Var olan Lead'e, giden mesajlara ve sonradan gelen mesajlara hiçbir şey yazılmaz. Durum `data/first-transfer.json` içindedir (numara/metin yok); yönetici bandında "İlk aktarım: x bekliyor, y hatalı" görünür. Kapatma anahtarı ve deneme hesabı koruması geçerlidir.
+
+Yeni Lead açılırken yazılan alanlar (yalnız oluştururken): `Company` = `ZOHO_LEAD_COMPANY` (varsayılan "Fatih Clinic"), `Lead_Status` = `ZOHO_LEAD_STATUS_NEW` ("Yeni Başvuru"), `Lead_Source` = `ZOHO_LEAD_SOURCE` ("Whatsapp"), dil alanı `ZOHO_FIELD_LANGUAGE` ("Languages"), tedavi alanı `ZOHO_FIELD_TREATMENT` (varsayılan boş = yazılmaz). Değişkeni boş vermek o alanı kapatır. Dil ve tedavi hastanın ilk mesajlarından **bu bilgisayarda, ağsız** kurallarla çıkarılır; emin olunamazsa alan boş kalır. Metin hiçbir dış servise gitmez. Zoho bir alanı reddederse alan atlanır, Lead yine açılır ve bantta "Zoho alanı atlandı" görünür.
+
+Önce alan adlarını ve seçim listesi değerlerini doğrulayın (yalnız okur, belirteci yazdırmaz):
+`node apps/sandbox/scripts/zoho-alanlar.mjs`. Çıktıdaki `EKSİK` değerleri Zoho'da seçeneğe ekleyin veya env'i düzeltin; tedavi alanının gerçek API adını (`İlgilenilen_Tedavi`/`Ilgilenilen_Tedavi`?) `ZOHO_FIELD_TREATMENT`'a yazın.
 
 ## Kapatma
 - Bağlantıyı kes: paneldeki düğme; ayrıca telefonda Bağlı cihazlar listesinden kaldırın.
