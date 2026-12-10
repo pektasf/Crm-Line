@@ -23,6 +23,8 @@ export interface ChatView {
   leadUrl: string | null;
   /** Zoho bekleme veya yazma hatası açıklaması. */
   zohoError: string | null;
+  /** Sohbetteki (arşivlenmemiş) etiketler; StateView.tags ile eşlenir. */
+  tagIds: string[];
 }
 
 export interface MessageView {
@@ -47,14 +49,68 @@ export interface OwnerPeriodView {
   lastOutboundAt: string | null;
 }
 
+export type TagColor = "green" | "blue" | "amber" | "red" | "violet" | "gray";
+
+export interface TagView {
+  id: string;
+  name: string;
+  color: TagColor;
+}
+
+/** İç not: WhatsApp'a ve Zoho'ya gitmez. Metin düz metindir. */
+export interface NoteView {
+  id: string;
+  author: string;
+  /** İstekteki kullanıcının yazdığı not. */
+  mine: boolean;
+  visibility: "team" | "admin";
+  text: string;
+  createdAt: string;
+}
+
+/** Sohbetin notları ve istekteki kullanıcının yazma yetkisi. */
+export interface NotesView {
+  canWrite: boolean;
+  notes: NoteView[];
+}
+
+export interface CannedView {
+  id: string;
+  /** true: ortak (yönetici), false: kişisel. */
+  shared: boolean;
+  title: string;
+  body: string;
+}
+
 export interface StateView {
   /** Kullanıcının görebildiği hatlar. */
   lines: LineView[];
   sending: boolean;
+  /** Kapatma anahtarı açık: gönderim ve Zoho yazımı durduruldu (K38). */
+  killed: boolean;
   zohoNote: string | null;
   backfillNote: string | null;
   chats: ChatView[];
   messages: MessageView[];
+  /** Kuruluşun arşivlenmemiş etiketleri. */
+  tags: TagView[];
+}
+
+/** Zoho bağlantı durumu (ADR-014). Belirteç hiçbir alanda yer almaz. */
+export interface ZohoStatusView {
+  /** false: ZOHO_CLIENT_ID/SECRET tanımsız; özellik kapalı. */
+  configured: boolean;
+  connected: boolean;
+  /** db: panelden bağlandı; env: .env belirteci (panelden kesilemez). */
+  source: "db" | "env" | null;
+  /** Veri merkezi, ör. zoho.eu. */
+  dataCenter: string | null;
+  accountsHost: string | null;
+  apiHost: string | null;
+  connectedAt: string | null;
+  connectedBy: string | null;
+  lastError: string | null;
+  lastErrorAt: string | null;
 }
 
 export type Role = "admin" | "agent";

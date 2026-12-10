@@ -54,4 +54,20 @@ describe("sohbet sahibi eşitleme", () => {
     });
     expect(leadOwner).toHaveBeenCalledOnce();
   });
+
+  it("kapatma anahtarı tur ortasında açılırsa sonraki öğeler Zoho'ya gitmez (O2)", async () => {
+    let on = false;
+    const leadOwner = vi.fn(async () => {
+      on = true; // ilk istekten sonra anahtar açılır
+      return owner;
+    });
+    const result = await runOwnerSync({
+      store: { linkedChats: async () => chats, setOwner: async () => {} },
+      zoho: { leadOwner },
+      logError: () => {},
+      allowed: () => !on,
+    });
+    expect(leadOwner).toHaveBeenCalledOnce();
+    expect(result).toBe("c1"); // imleç ilk işlenen sohbette kalır; anahtar kapanınca sürer
+  });
 });

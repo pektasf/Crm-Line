@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 
-import { day } from "../../domain/format";
+import { clock, day, dayAndClock } from "../../domain/format";
+import { placeGaps } from "../../../../sandbox/src/gap-marks";
 import { chatTitle, lineTone } from "../../domain/inbox";
 import { DEFAULT_HASH } from "../../lib/route";
 import { navigate } from "../../lib/use-route";
-import type { ChatView, StateView } from "../../services/api";
+import { api, type ChatView, type GapView, type StateView } from "../../services/api";
 import { Avatar } from "../ui/Avatar";
 import { Icon } from "../ui/Icon";
 import { Wait } from "../ui/Wait";
+import "./gaps.css";
 import { Composer } from "./Composer";
 import { MediaViewer } from "./MediaViewer";
 import { MessageItem } from "./MessageItem";
@@ -31,6 +33,27 @@ export function Conversation({
   const thread = useRef<HTMLDivElement>(null);
   const { messages } = state;
   const line = state.lines.find((l) => l.id === chat.lineId);
+  const [gaps, setGaps] = useState<GapView[]>([]);
+  const lineStatus = line?.status;
+
+  // Kopukluk aralıkları: hat durumu değişince yeniden okunur.
+  useEffect(() => {
+    void api.gaps(chat.lineId).then(setGaps, () => setGaps([]));
+  }, [chat.lineId, lineStatus]);
+  const marks = placeGaps(
+    messages.map((m) => m.sentAt),
+    gaps,
+  );
+  const gapMarks = (after: number) =>
+    marks
+      .filter((m) => m.after === after)
+      .map(({ gap }) => (
+        <div key={gap.from} className="gapmark" role="note">
+          {gap.to
+            ? `${gap.kind === "panel" ? "Panel kapalıydı" : "Hat bağlantısı kesikti"} (${dayAndClock(gap.from)} – ${clock(gap.to)}): bu aralıkta mesaj alınmamış olabilir.`
+            : `Hat bağlantısı ${dayAndClock(gap.from)} tarihinden beri kesik: yeni mesajlar alınmıyor olabilir.`}
+        </div>
+      ));
 
   useEffect(() => {
     if (thread.current) thread.current.scrollTop = thread.current.scrollHeight;
@@ -62,12 +85,14 @@ export function Conversation({
       </header>
 
       <div className="thread__messages" ref={thread}>
+        {gapMarks(-1)}
         {messages.map((m, i) => (
           <div key={m.id} className="thread__item">
             {day(m.sentAt) !== (messages[i - 1] ? day(messages[i - 1]!.sentAt) : "") && (
               <div className="daychip">{day(m.sentAt)}</div>
             )}
             <MessageItem message={m} onImage={setImage} />
+            {gapMarks(i)}
           </div>
         ))}
       </div>

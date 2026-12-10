@@ -1,10 +1,20 @@
 import { listTime } from "../../domain/format";
-import { chatTitle, filterChats, lineTone, tabCounts, TABS, type Tab } from "../../domain/inbox";
+import {
+  chatTitle,
+  filterChats,
+  lineTone,
+  NO_OWNER,
+  ownersOf,
+  tabCounts,
+  TABS,
+  type Tab,
+} from "../../domain/inbox";
 import { inboxHash } from "../../lib/route";
 import type { StateView } from "../../services/api";
 import { Avatar } from "../ui/Avatar";
 import { Icon } from "../ui/Icon";
 import { Wait } from "../ui/Wait";
+import { tagsOf } from "../../domain/tags";
 import { LinePicker } from "./LinePicker";
 
 export function ChatList({
@@ -16,6 +26,10 @@ export function ChatList({
   onLine,
   tab,
   onTab,
+  tagId,
+  onTag,
+  owner,
+  onOwner,
 }: {
   state: StateView;
   selected: string | null;
@@ -25,9 +39,13 @@ export function ChatList({
   onLine: (id: string) => void;
   tab: Tab;
   onTab: (tab: Tab) => void;
+  tagId: string;
+  onTag: (id: string) => void;
+  owner: string;
+  onOwner: (owner: string) => void;
 }) {
-  const { chats, lines } = state;
-  const visible = filterChats(chats, { query, lineId, tab });
+  const { chats, lines, tags } = state;
+  const visible = filterChats(chats, { query, lineId, tab, owner, tagId });
   const counts = tabCounts(chats, lineId);
   const online = lines.filter((l) => l.status === "WORKING").length;
 
@@ -53,6 +71,21 @@ export function ChatList({
             aria-label="Sohbet ara"
           />
         </label>
+        <label className="search">
+          <select
+            value={owner}
+            onChange={(e) => onOwner(e.target.value)}
+            aria-label="Zoho sahibine göre süz"
+          >
+            <option value="">Sahip: tümü</option>
+            {ownersOf(chats).map((name) => (
+              <option key={name} value={name}>
+                Sahip: {name}
+              </option>
+            ))}
+            <option value={NO_OWNER}>Sahibi yok</option>
+          </select>
+        </label>
         <div className="tabs" role="group" aria-label="Süzgeç">
           {TABS.map(([key, label]) => (
             <button
@@ -66,6 +99,21 @@ export function ChatList({
             </button>
           ))}
         </div>
+        {tags.length > 0 && (
+          <select
+            className="tagfilter"
+            value={tagId}
+            aria-label="Etikete göre süz"
+            onChange={(e) => onTag(e.target.value)}
+          >
+            <option value="">Tüm etiketler</option>
+            {tags.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+        )}
       </header>
 
       <ul className="list__rows">
@@ -91,6 +139,11 @@ export function ChatList({
                     <span className="linetag">
                       {lines.find((l) => l.id === c.lineId)?.name ?? "Hat"}
                     </span>
+                    {tagsOf(c.tagIds, tags).map((t) => (
+                      <span key={t.id} className={`tagdot tag--${t.color}`} title={t.name}>
+                        <span className="sr-only">{t.name}</span>
+                      </span>
+                    ))}
                     {c.waitingSince && <Wait since={c.waitingSince} />}
                     {c.zohoError && (
                       <span className="warnmark" title={c.zohoError}>

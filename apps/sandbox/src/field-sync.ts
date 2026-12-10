@@ -54,9 +54,23 @@ export async function runFieldSync(deps: {
   update: (leadId: string, fields: Record<string, string>) => Promise<void>;
   mapping: FieldMapping;
   logError: (context: string, code: string) => void;
+  /** Öğe başına, HTTP çağrısından önce sorulur (kapatma anahtarı, O2). */
+  allowed?: () => boolean | Promise<boolean>;
 }): Promise<void> {
   const { mapping, store } = deps;
+  let stopped = false;
   for (const job of await store.claimFieldJobs()) {
+    if (!stopped && deps.allowed && !(await deps.allowed())) stopped = true;
+    if (stopped) {
+      // Alınmış ama gönderilmeyen iş bekleyene döner; deneme hakkı tüketilmez.
+      await store.failFieldJob({
+        id: job.id,
+        attempts: job.attempts,
+        error: "durduruldu",
+        retryInSeconds: 0,
+      });
+      continue;
+    }
     try {
       await deps.update(job.leadId, {
         [mapping.at]: job.sentAt.toISOString().replace(/\.\d{3}Z$/, "+00:00"),
@@ -67,7 +81,8 @@ export async function runFieldSync(deps: {
       const { name, code } = error as { name: string; code?: unknown };
       const reason = typeof code === "string" ? code : name;
       // Kimlik bilgisi hatası işin suçu değildir: deneme hakkı tüketilmez.
-      const attempts = reason.startsWith("oauth_") ? job.attempts : job.attempts + 1;
+      const attempts =
+        reason.startsWith("oauth_") || reason === "kill_switch" ? job.attempts : job.attempts + 1;
       deps.logError("zoho_alan", reason);
       await store.failFieldJob({
         id: job.id,

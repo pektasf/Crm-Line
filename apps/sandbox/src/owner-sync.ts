@@ -11,12 +11,16 @@ export async function runOwnerSync(
     store: Pick<SandboxStore, "linkedChats" | "setOwner">;
     zoho: Pick<ZohoLeads, "leadOwner">;
     logError: (context: string, code: string) => void;
+    /** Öğe başına, HTTP çağrısından önce sorulur (kapatma anahtarı, O2); false ise sayfa durur. */
+    allowed?: () => boolean | Promise<boolean>;
   },
   after?: string,
 ): Promise<string | undefined> {
   let done = after;
   const page = await deps.store.linkedChats(after);
   for (const { chatId, leadId } of page) {
+    // Durunca ilerleme imleci korunur: anahtar kapanınca kalan yerden sürer.
+    if (deps.allowed && !(await deps.allowed())) return done;
     try {
       const owner = await deps.zoho.leadOwner(leadId);
       // Kayıt okunamıyorsa (silinmiş/dönüştürülmüş olabilir) son bilinen sahip kalır.

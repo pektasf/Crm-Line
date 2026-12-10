@@ -1,11 +1,13 @@
 import { createHash } from "node:crypto";
 
-import { sql, type Kysely } from "kysely";
+import { sql, type Kysely, type Transaction } from "kysely";
 
 import type { Role, User } from "./api-types.js";
 import { ORG_ID } from "./store.js";
 
 export type { Role, User };
+
+export type AdminOutcome = "ok" | "unchanged" | "not_found" | "last_admin";
 
 export interface AuditEntry {
   userId: string;
@@ -28,13 +30,54 @@ export interface AuthStore {
   sessionUser(tokenHash: string): Promise<User | null>;
   revokeSession(tokenHash: string): Promise<void>;
   listUsers(): Promise<User[]>;
-  disableUser(userId: string): Promise<boolean>;
+  /** Ad ve/veya rol; son yöneticiyi düşürmez. */
+  updateUser(userId: string, patch: { name?: string; role?: Role }): Promise<AdminOutcome>;
+  /** false: askıya alır ve oturumlarını kapatır (son aktif yönetici alınmaz); true: yeniden etkinleştirir. */
+  setActive(userId: string, active: boolean): Promise<AdminOutcome>;
+  /** Parolayı değiştirir ve kullanıcının tüm oturumlarını kapatır; kullanıcının e-postası, yoksa null. */
+  setPassword(userId: string, passwordHash: string): Promise<string | null>;
+  passwordHash(userId: string): Promise<string | null>;
   audit(entry: AuditEntry): Promise<void>;
 }
 
-const ROLE = sql`CASE WHEN EXISTS (SELECT 1 FROM role_assignments a JOIN roles r ON r.id = a.role_id
+export const ROLE = sql`CASE WHEN EXISTS (SELECT 1 FROM role_assignments a JOIN roles r ON r.id = a.role_id
   WHERE a.user_id = u.id AND a.valid_to IS NULL AND r.code = 'super_admin')
   THEN 'admin' ELSE 'agent' END AS role`;
+
+type Tx = Transaction<unknown>;
+
+/**
+ * Aktif yöneticileri kilitler: aynı anda iki kişi son yöneticiyi düşüremez (O1).
+ * FOR UPDATE tek başına yetmez: bekleyen işlem satırı kilitler ama sayımı eski anlık görüntüden
+ * yapar. Bu yüzden önce işlem kapsamlı danışma kilidiyle tüm yönetici değişiklikleri serileştirilir;
+ * kilit alındıktan sonraki her sorgu (READ COMMITTED) öncekinin sonucunu görür. Yönetici sayısını
+ * değiştiren her yol (rol düşürme, askıya alma) bu işlevi İLK iş olarak çağırmalıdır.
+ */
+async function lockAdmins(tx: Tx): Promise<string[]> {
+  await sql`SELECT pg_advisory_xact_lock(hashtext('izgi_admins'))`.execute(tx);
+  const { rows } = await sql<{ id: string }>`
+    SELECT u.id FROM users u
+    WHERE u.organization_id = ${ORG_ID} AND u.status = 'active'
+      AND EXISTS (SELECT 1 FROM user_credentials c WHERE c.user_id = u.id)
+      AND EXISTS (SELECT 1 FROM role_assignments a JOIN roles r ON r.id = a.role_id
+        WHERE a.user_id = u.id AND a.valid_to IS NULL AND r.code = 'super_admin')
+    ORDER BY u.id FOR UPDATE OF u`.execute(tx);
+  return rows.map((r) => r.id);
+}
+
+async function targetOf(tx: Tx, userId: string) {
+  const { rows } = await sql<{
+    id: string;
+    name: string;
+    email: string;
+    status: string;
+    role: Role;
+  }>`
+    SELECT u.id, u.full_name AS name, u.email, u.status, ${ROLE}
+    FROM users u JOIN user_credentials c ON c.user_id = u.id
+    WHERE u.id::text = ${userId} AND u.organization_id = ${ORG_ID}`.execute(tx);
+  return rows[0] ?? null;
+}
 
 export function createAuthStore(db: Kysely<unknown>): AuthStore {
   return {
@@ -104,14 +147,69 @@ export function createAuthStore(db: Kysely<unknown>): AuthStore {
       return rows;
     },
 
-    async disableUser(userId) {
-      const { rows } = await sql`UPDATE users SET status = 'suspended'
-        WHERE id::text = ${userId} AND organization_id = ${ORG_ID} AND status = 'active'
-        RETURNING id`.execute(db);
-      if (rows.length === 0) return false;
-      await sql`UPDATE user_sessions SET revoked_at = now()
-        WHERE user_id::text = ${userId} AND revoked_at IS NULL`.execute(db);
-      return true;
+    async updateUser(userId, patch) {
+      return db.transaction().execute(async (tx) => {
+        const admins = await lockAdmins(tx);
+        const target = await targetOf(tx, userId);
+        if (!target) return "not_found";
+        let changed = false;
+        if (patch.role && patch.role !== target.role) {
+          if (target.role === "admin" && target.status === "active" && admins.length <= 1) {
+            return "last_admin";
+          }
+          await sql`UPDATE role_assignments SET valid_to = now()
+            WHERE user_id = ${target.id} AND valid_to IS NULL
+              AND role_id IN (SELECT id FROM roles WHERE code IN ('super_admin', 'agent'))`.execute(
+            tx,
+          );
+          await sql`INSERT INTO role_assignments (organization_id, user_id, role_id, scope_type)
+            SELECT ${ORG_ID}::uuid, ${target.id}::uuid, r.id, 'org' FROM roles r
+            WHERE r.code = ${patch.role === "admin" ? "super_admin" : "agent"}`.execute(tx);
+          changed = true;
+        }
+        if (patch.name !== undefined && patch.name !== target.name) {
+          await sql`UPDATE users SET full_name = ${patch.name} WHERE id = ${target.id}`.execute(tx);
+          changed = true;
+        }
+        return changed ? "ok" : "unchanged";
+      });
+    },
+
+    async setActive(userId, active) {
+      return db.transaction().execute(async (tx) => {
+        const admins = await lockAdmins(tx);
+        const target = await targetOf(tx, userId);
+        if (!target || target.status === "left") return "not_found";
+        if ((target.status === "active") === active) return "unchanged";
+        if (!active && target.role === "admin" && admins.length <= 1) return "last_admin";
+        await sql`UPDATE users SET status = ${active ? "active" : "suspended"}
+          WHERE id = ${target.id}`.execute(tx);
+        // Askıya alınan kullanıcının oturumları hemen kapanır.
+        if (!active) {
+          await sql`UPDATE user_sessions SET revoked_at = now()
+            WHERE user_id = ${target.id} AND revoked_at IS NULL`.execute(tx);
+        }
+        return "ok";
+      });
+    },
+
+    async setPassword(userId, passwordHash) {
+      return db.transaction().execute(async (tx) => {
+        const target = await targetOf(tx, userId);
+        if (!target || target.status === "left") return null;
+        await sql`UPDATE user_credentials SET password_hash = ${passwordHash}, updated_at = now()
+          WHERE user_id = ${target.id}`.execute(tx);
+        await sql`UPDATE user_sessions SET revoked_at = now()
+          WHERE user_id = ${target.id} AND revoked_at IS NULL`.execute(tx);
+        return target.email;
+      });
+    },
+
+    async passwordHash(userId) {
+      const { rows } = await sql<{ hash: string }>`
+        SELECT password_hash AS hash FROM user_credentials
+        WHERE user_id::text = ${userId}`.execute(db);
+      return rows[0]?.hash ?? null;
     },
 
     async audit({ userId, action, chatId, targetId }) {

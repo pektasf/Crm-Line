@@ -4,8 +4,9 @@ import { Kysely, PostgresDialect, sql } from "kysely";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { createActivityStore } from "./activity.js";
 import { createAuthStore } from "./auth-store.js";
-import { createAuth } from "./auth.js";
+import { createAuth, hashPassword } from "./auth.js";
 import { CHANNEL_ID, createStore, ORG_ID } from "./store.js";
 import type { ChatMessage } from "./waha-event.js";
 
@@ -195,8 +196,8 @@ describe.skipIf(!url)("sandbox store (gerçek PostgreSQL)", () => {
     const token = (await auth.login(other.email, password))!;
     const agent = (await auth.user(token))!;
     expect(agent.role).toBe("agent");
-    expect(await auth.disableUser(me, me.id)).toBe(false);
-    expect(await auth.disableUser(me, agent.id)).toBe(true);
+    expect(await auth.suspendUser(me, me.id)).toBe("self");
+    expect(await auth.suspendUser(me, agent.id)).toBe("ok");
     expect(await auth.user(token)).toBeNull();
 
     const store = createStore(db, randomBytes(32));
@@ -269,6 +270,125 @@ describe.skipIf(!url)("sandbox store (gerçek PostgreSQL)", () => {
     expect(refs).toContain(`bekleyen${ref}`);
     expect(refs).not.toContain(`yanitli${ref}`);
   }, 30_000);
+
+  it("kullanıcı yönetimi: ad, rol, askı, son yönetici, parola sıfırlama (gerçek DB)", async () => {
+    const authStore = createAuthStore(db);
+    const auth = createAuth(authStore);
+    // Önceki testlerin yöneticileri "son yönetici" sınamasını bozmasın (atılabilir test DB'si).
+    await sql`UPDATE users SET status = 'suspended' WHERE status = 'active' AND id IN (
+      SELECT a.user_id FROM role_assignments a JOIN roles r ON r.id = a.role_id
+      WHERE a.valid_to IS NULL AND r.code = 'super_admin')`.execute(db);
+    const tag = `${Date.now()}`;
+    const make = async (n: string, role: "admin" | "agent") => {
+      const email = `${n}${tag}@example.invalid`;
+      const id = (await authStore.createUser({
+        email,
+        name: `Sahte ${n}`,
+        role,
+        passwordHash: await hashPassword("sahte-parola"),
+      }))!;
+      return { id, email, name: `Sahte ${n}`, role };
+    };
+    const a1 = await make("y1", "admin");
+    const worker = await make("d1", "agent");
+    // İşlemi yapan: başka bir kişi (kendine uygulanamaz kuralı ayrı sınanır).
+    const actor = await make("i1", "agent");
+    const by = { ...actor, role: "admin" as const };
+
+    expect(await auth.suspendUser(by, by.id)).toBe("self");
+    expect(await auth.suspendUser(by, a1.id)).toBe("last_admin");
+    expect(await auth.updateUser(by, a1.id, { role: "agent" })).toBe("last_admin");
+    expect(await auth.updateUser(by, "00000000-0000-4000-8000-00000000dead", {})).toBe("not_found");
+
+    // Ad ve rol: ikinci yönetici varsa ilki düşürülebilir; sonuncu yine düşürülemez.
+    const a2 = await make("y2", "admin");
+    expect(await auth.updateUser(by, a1.id, { name: "Yeni Ad" })).toBe("ok");
+    expect(await auth.updateUser(by, a1.id, { name: "Yeni Ad" })).toBe("unchanged");
+    expect(await auth.updateUser(by, a1.id, { role: "agent" })).toBe("ok");
+    const login = async (email: string, password = "sahte-parola") => {
+      const token = await auth.login(email, password);
+      return token ? await auth.user(token) : null;
+    };
+    expect(await login(a1.email)).toMatchObject({ name: "Yeni Ad", role: "agent" });
+    expect(await auth.suspendUser(by, a2.id)).toBe("last_admin");
+    expect(await auth.updateUser(by, a2.id, { role: "agent" })).toBe("last_admin");
+    // Tek rol satırı açık kalır (geçmiş kapatılır, silinmez).
+    const open = await sql<{ n: number }>`SELECT count(*)::int AS n FROM role_assignments
+      WHERE user_id = ${a1.id} AND valid_to IS NULL`.execute(db);
+    expect(open.rows[0]!.n).toBe(1);
+
+    // Askı: oturum kapanır, giriş reddedilir; yeniden etkinleştirince girer.
+    const token = (await auth.login(worker.email, "sahte-parola"))!;
+    expect(await auth.user(token)).not.toBeNull();
+    expect(await auth.suspendUser(by, worker.id)).toBe("ok");
+    expect(await auth.suspendUser(by, worker.id)).toBe("unchanged");
+    expect(await auth.user(token)).toBeNull();
+    expect(await login(worker.email)).toBeNull();
+    expect(await auth.enableUser(by, worker.id)).toBe("ok");
+    expect(await auth.enableUser(by, worker.id)).toBe("unchanged");
+    expect(await login(worker.email)).toMatchObject({ id: worker.id });
+
+    // Parola sıfırlama: eski parola geçmez, açık oturum kapanır, yenisi girer.
+    const open2 = (await auth.login(a1.email, "sahte-parola"))!;
+    const reset = await auth.resetPassword(by, a1.id);
+    expect(reset.result).toBe("ok");
+    expect(await auth.user(open2)).toBeNull();
+    expect(await login(a1.email)).toBeNull();
+    expect(await login(a1.email, reset.password)).toMatchObject({ id: a1.id });
+    expect(await auth.resetPassword(by, "00000000-0000-4000-8000-00000000dead")).toEqual({
+      result: "not_found",
+    });
+
+    // Her işlem hedefiyle audit'e yazıldı (zincir bozulmadan).
+    const audit = await sql<{ action: string }>`SELECT action FROM audit_logs
+      WHERE target_id = ${a1.id} ORDER BY id`.execute(db);
+    expect(audit.rows.map((r) => r.action)).toEqual(
+      expect.arrayContaining(["user.rename", "user.role_change", "user.password_reset"]),
+    );
+  });
+
+  it("kullanıcı takibi: bugünkü sayılar, bekleme, ilk yanıt süresi mesaj metni okumadan", async () => {
+    const store = createStore(db, randomBytes(32));
+    const activity = createActivityStore(db);
+    const email = `t${Date.now()}@example.invalid`;
+    const id = (await createAuthStore(db).createUser({
+      email,
+      name: "Sahte Takip",
+      role: "agent",
+      passwordHash: await hashPassword("sahte-parola"),
+    }))!;
+    expect(await store.createLine(id)).toBe(true);
+    const line = (await store.lines()).find((l) => l.userId === id)!;
+    const who = `9${ref}`;
+    const now = Date.now();
+    const at = (n: string, direction: "in" | "out", secondsAgo: number): ChatMessage => ({
+      ...message(n, 0),
+      messageId: `waha:takip:${n}${ref}`,
+      chatRef: who,
+      direction,
+      sentAt: new Date(now - secondsAgo * 1000),
+    });
+    // Gelen (-240 sn), yanıt (-180 sn): ilk yanıt 60 sn. Sonra iki gelen: tek bekleme dönemi.
+    for (const m of [
+      at("1", "in", 240),
+      at("2", "out", 180),
+      at("3", "in", 120),
+      at("4", "in", 90),
+    ]) {
+      await store.save(m, null, line.id);
+    }
+    const mine = (await store.listChats(id)).filter((c) => c.ref === who);
+    expect(mine).toHaveLength(1);
+    expect(mine[0]!.waitingSince).toEqual(at("3", "in", 120).sentAt);
+
+    const people = await activity.people();
+    expect(people.find((p) => p.id === id)).toMatchObject({ suspended: false, role: "agent" });
+    const today = (await activity.today()).get(line.id);
+    // Gece yarısını (Türkiye) tam bu saniyelerde aşan çalışma nadir bir sahte hata verir.
+    expect(today).toEqual({ sent: 1, received: 3 });
+    expect((await activity.openChats()).get(line.id)).toBe(1);
+    expect(Math.round((await activity.firstResponse()).get(line.id)!)).toBe(60);
+  });
 
   it("izgi_app mesajı güncelleyemez ve silemez", async () => {
     for (const statement of [sql`UPDATE messages SET content = 'x'`, sql`DELETE FROM messages`]) {

@@ -14,11 +14,24 @@ export function createTrialGuard(deps: {
 }) {
   const now = deps.now ?? Date.now;
   // Sandbox ve Developer ortamları canlı hesap değildir.
-  let verified = !new URL(deps.apiBase).hostname.startsWith("www.");
+  const nonLive = !new URL(deps.apiBase).hostname.startsWith("www.");
+  let verified = nonLive;
   let retryAt = 0;
+  // D3: reset sırasında süren doğrulama eski hesabın sonucunu yeni duruma yazmasın.
+  let generation = 0;
   let note: string | null = verified ? null : "Zoho deneme hesabı henüz doğrulanmadı.";
 
   return {
+    /**
+     * Bağlantı değişti (ADR-014): önceki hesabın doğrulaması geçersizdir; deneme Lead'i yeni
+     * belirteçle yeniden okunur.
+     */
+    reset(): void {
+      generation += 1;
+      verified = nonLive;
+      retryAt = 0;
+      note = verified ? null : "Zoho deneme hesabı henüz doğrulanmadı.";
+    },
     /** Panelde gösterilecek kapalı olma nedeni; açıksa null. */
     note: () => note,
     async allowed(): Promise<boolean> {
@@ -28,11 +41,16 @@ export function createTrialGuard(deps: {
         note = "Zoho kapalı: ZOHO_TRIAL_LEAD_ID (deneme hesabındaki bir Lead) tanımlı değil.";
         return false;
       }
+      const started = generation;
+      let result: boolean;
       try {
-        verified = (await deps.zoho.leadOwner(deps.leadId)) !== null;
+        result = (await deps.zoho.leadOwner(deps.leadId)) !== null;
       } catch {
-        verified = false;
+        result = false;
       }
+      // Okuma sürerken bağlantı değiştiyse sonuç eski hesaba aittir: yazılmaz, izin verilmez.
+      if (started !== generation) return false;
+      verified = result;
       note = verified
         ? null
         : "Zoho kapalı: deneme hesabı doğrulanamadı (deneme Lead'i okunamadı).";

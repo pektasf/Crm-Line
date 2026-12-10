@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { Kysely, PostgresDialect } from "kysely";
 import pg from "pg";
 
+import { createActivityStore, createPresence } from "./activity.js";
 import { createAuthStore } from "./auth-store.js";
 import { createAuth } from "./auth.js";
 import { buildApp } from "./app.js";
@@ -12,16 +13,22 @@ import { readFieldMapping, runFieldSync } from "./field-sync.js";
 import { createChanges, notifying } from "./changes.js";
 import { createIngest } from "./ingest.js";
 import { jsonFile } from "./json-file.js";
+import { createKillSwitch, killable, killableZoho, type KillState } from "./kill-switch.js";
 import { createLeadLedger } from "./lead-ledger.js";
 import { createLeadSync } from "./lead-sync.js";
+import { createLineWatch, type LineWatchState } from "./line-watch.js";
 import { createMediaStore } from "./media.js";
+import { createOwnerSyncControl } from "./owner-sync-control.js";
 import { runOwnerSync } from "./owner-sync.js";
 import { createSender } from "./sender.js";
+import { createNotesStore } from "./notes-store.js";
 import { createStore, type ChatTarget } from "./store.js";
 import { createTrialGuard } from "./trial-guard.js";
 import { createWahaClient, type WahaClient } from "./waha-client.js";
 import { SESSION_NAME } from "./waha-event.js";
-import { createZohoLeads, readZohoOptions } from "./zoho.js";
+import { createZohoLeads, readZohoConfig, ZohoError } from "./zoho.js";
+import { createZohoConnection, readRedirectUri } from "./zoho-connection.js";
+import { createZohoConnectionStore } from "./zoho-connection-store.js";
 
 function required(name: string): string {
   const value = process.env[name]?.trim();
@@ -64,10 +71,42 @@ const logError = (context: string, code: string) =>
   process.stderr.write(`sandbox hata: ${context} ${code}
 `);
 // Zoho yalnızca deneme hesabı (K31). Değişkenler yoksa kapalıdır.
-const zohoOptions = readZohoOptions(process.env);
-const zoho = zohoOptions ? createZohoLeads(zohoOptions) : null;
+// Belirteç önce DB'deki bağlantıdan (panelden "Zoho'ya bağlan", ADR-014), yoksa env'den gelir.
+const zohoConfig = readZohoConfig(process.env);
+const authStore = createAuthStore(db);
+let guard: ReturnType<typeof createTrialGuard> | null = null;
+const connection = zohoConfig
+  ? createZohoConnection({
+      config: zohoConfig,
+      redirectUri: readRedirectUri(process.env, port),
+      store: createZohoConnectionStore(db),
+      key: contentKey,
+      audit: (userId, action) => authStore.audit({ userId, action }),
+      // Hesap değişti: deneme hesabı doğrulaması yeni belirteçle yeniden yapılır.
+      onChange: () => guard?.reset(),
+      logError,
+    })
+  : null;
+const zohoOptions = zohoConfig && {
+  accountsBase: zohoConfig.accountsBase,
+  apiBase: zohoConfig.apiBase,
+  clientId: zohoConfig.clientId,
+  clientSecret: zohoConfig.clientSecret,
+};
+const zoho =
+  zohoOptions && connection
+    ? createZohoLeads({ ...zohoOptions, refreshToken: () => connection.refreshToken() })
+    : null;
+const dataFile = (name: string) => fileURLToPath(new URL(`../data/${name}`, import.meta.url));
+// Kapatma anahtarı yeniden başlatmada korunur (K38); kopukluk aralıkları da (Faz B).
+const kill = createKillSwitch(
+  jsonFile<KillState>(dataFile("kill-switch.json"), { on: false, at: null }),
+);
+// O2: anahtar tur ortasında açılsa da Zoho'ya istek gitmez (her yöntem anahtara bağlı).
+const zohoGated = zoho && killableZoho(zoho, kill);
+const zohoAllowed = () => !kill.active();
 const mapping = readFieldMapping(process.env);
-const guard =
+guard =
   zoho && zohoOptions
     ? createTrialGuard({
         apiBase: zohoOptions.apiBase,
@@ -75,10 +114,12 @@ const guard =
         zoho,
       })
     : null;
-const leads = zoho
+await connection?.refreshToken();
+const leads = zohoGated
   ? createLeadSync({
       store,
-      zoho,
+      zoho: zohoGated,
+      allowed: zohoAllowed,
       phoneOf: (ref, session) => waha(session ?? SESSION_NAME).phoneOf(ref),
       ledger: createLeadLedger({
         path: fileURLToPath(new URL("../data/lead-ledger.json", import.meta.url)),
@@ -102,8 +143,20 @@ const media = createMediaStore({
   apiKey: required("SANDBOX_WAHA_API_KEY"),
   logError,
 });
-const dataFile = (name: string) => fileURLToPath(new URL(`../data/${name}`, import.meta.url));
 const lineSince = jsonFile<Record<string, string>>(dataFile("line-since.json"), {});
+// Kopukluk aralıkları yeniden başlatmada korunur (Faz B).
+const lineWatch = createLineWatch(jsonFile<LineWatchState>(dataFile("line-gaps.json"), {}));
+async function watchLines(): Promise<void> {
+  for (const line of await store.lines()) {
+    // WAHA'ya ulaşılamıyorsa hat bağlı sayılmaz.
+    lineWatch.observe(
+      line.id,
+      await waha(line.session)
+        .status()
+        .catch(() => "UNREACHABLE"),
+    );
+  }
+}
 // Kaçan mesajlar hat başına tamamlanır.
 const backfills = new Map<string, { name: string; job: Backfill }>();
 async function runBackfills(): Promise<void> {
@@ -139,10 +192,38 @@ const backfillNote = () =>
     .flatMap(({ name, job }) => (job.note() ? [`${name}: ${job.note()}`] : []))
     .join(" · ") || null;
 
+// Sahip eşitleme: zamanlanmış tur ve yönetici düğmesi aynı denetimden geçer (Faz B).
+const ownerSeconds = Math.min(600, Math.max(30, Number(process.env.OWNER_SYNC_SECONDS) || 120));
+const ownerSync =
+  zohoGated && leads && guard
+    ? createOwnerSyncControl({
+        page: (after) =>
+          runOwnerSync({ store, zoho: zohoGated, logError, allowed: zohoAllowed }, after),
+        allowed: async () => !kill.active() && (await guard.allowed()),
+        intervalMs: ownerSeconds * 1000,
+      })
+    : undefined;
+const rawSender = createSender<ChatTarget>({
+  target: (chatId) => store.replyTarget(chatId),
+  sendText: (to, text) => waha(to.session).sendText(to.ref, text),
+  sendMedia: (to, file) => waha(to.session).sendMedia(to.ref, file),
+  lineOf: (to) => to.session,
+  counts: jsonFile<Record<string, number[]>>(dataFile("send-counts.json"), {}),
+  logError,
+});
+// Kapatma anahtarı açıkken gönderim kapısı kapalıdır ve açılamaz.
+const sender = killable(rawSender, kill);
+
 const app = buildApp({
+  activity: createActivityStore(db),
+  presence: createPresence(),
+  kill,
+  lineWatch,
+  ...(ownerSync && { ownerSync }),
   media,
   backfillNote,
   changes,
+  notes: createNotesStore(db, contentKey),
   assets: new Map([
     ["/", asset("index.html", "text/html")],
     ["/app.js", asset("app.js", "text/javascript")],
@@ -151,31 +232,29 @@ const app = buildApp({
   hmacKey: required("SANDBOX_HMAC_KEY"),
   port,
   panelPassword: required("SANDBOX_PANEL_PASSWORD"),
-  auth: createAuth(createAuthStore(db)),
+  auth: createAuth(authStore),
+  zoho: connection,
   store,
   zohoNote: (chatId) =>
-    chatId ? (leads?.note(chatId) ?? null) : guard ? guard.note() : "Zoho kapalı (anahtar yok).",
+    chatId
+      ? (leads?.note(chatId) ?? null)
+      : !connection
+        ? "Zoho kapalı (anahtar yok)."
+        : !connection.isConnected()
+          ? "Zoho bağlı değil: Hatlar sayfasından bağlanın."
+          : (guard?.note() ?? null),
   // [DOĞRULANACAK] CRM kayıt adresi biçimi resmî belgede aranmadı.
   leadUrl: (id) =>
     zohoTld && /^[0-9]+$/.test(id) ? `https://crm.zoho.${zohoTld}/crm/tab/Leads/${id}` : null,
-  sender: createSender<ChatTarget>({
-    target: (chatId) => store.replyTarget(chatId),
-    sendText: (to, text) => waha(to.session).sendText(to.ref, text),
-    sendMedia: (to, file) => waha(to.session).sendMedia(to.ref, file),
-    lineOf: (to) => to.session,
-    counts: jsonFile<Record<string, number[]>>(dataFile("send-counts.json"), {}),
-    logError,
-  }),
+  sender,
   waha,
   logError,
 });
 
 // Giriş tabloları yoksa açık bir mesajla durulur.
-await createAuthStore(db)
-  .hasCredentials()
-  .catch(() => {
-    throw new Error("Giriş tabloları yok: önce node apps/sandbox/scripts/setup.mjs çalıştırın.");
-  });
+await authStore.hasCredentials().catch(() => {
+  throw new Error("Giriş tabloları yok: önce node apps/sandbox/scripts/setup.mjs çalıştırın.");
+});
 if ((await store.lines()).length === 0) {
   throw new Error("Ana hat tanımsız: önce node apps/sandbox/scripts/setup.mjs çalıştırın.");
 }
@@ -186,32 +265,40 @@ process.stdout.write(`Panel: http://127.0.0.1:${port} (Zoho ${leads ? "açık" :
 const complete = () => void runBackfills().catch((e: Error) => logError("tamamlama", e.name));
 complete();
 setInterval(complete, 120_000);
-if (leads && zoho) {
+const watch = () => void watchLines().catch((e: Error) => logError("hat_izleme", e.name));
+watch();
+setInterval(watch, 30_000);
+if (leads && zohoGated) {
   if (mapping) await store.recoverFieldJobs();
   let busy = false;
-  let ownersAt = 0;
-  let ownersAfter: string | undefined;
   setInterval(() => {
     if (busy) return;
     busy = true;
     void (async () => {
+      // Bağlantı yoksa (veya kesildiyse) hiçbir şey yapılmaz.
+      await connection!.refreshToken();
+      if (!connection!.isConnected()) return;
+      // Kapatma anahtarı açıkken Zoho'ya hiçbir şey gitmez (K38).
+      if (kill.active()) return;
       // Doğrulanmayan hesaba hiçbir şey yazılmaz.
       if (!(await guard!.allowed())) return;
       await leads.run();
-      // Sahip değişikliği 2 dakikada bir, 50'şerli turlarla okunur (Lead başına bir istek).
-      if (Date.now() - ownersAt >= 120_000) {
-        ownersAt = Date.now();
-        ownersAfter = await runOwnerSync({ store, zoho, logError }, ownersAfter);
-      }
-      if (!mapping) return;
+      // Sahip değişikliği OWNER_SYNC_SECONDS'ta bir (varsayılan 120), 50'şerli turlarla okunur
+      // (Lead başına bir istek); yönetici "şimdi eşitle" ile de tetikler.
+      await ownerSync?.tick();
+      if (!mapping || kill.active()) return;
       await runFieldSync({
         store,
-        update: (id, fields) => zoho.updateLead(id, fields),
+        update: (id, fields) => zohoGated.updateLead(id, fields),
         mapping,
         logError,
+        allowed: zohoAllowed,
       });
     })()
-      .catch((e: Error) => logError("zoho", e.name))
+      .catch((e: Error) => {
+        logError("zoho", e.name);
+        if (e instanceof ZohoError) void connection!.noteFailure(e.code);
+      })
       .finally(() => (busy = false));
   }, 10_000);
   process.stdout.write(`Zoho alan yazma: ${mapping ? "açık" : "kapalı (ZOHO_FIELD_* yok)"}\n`);

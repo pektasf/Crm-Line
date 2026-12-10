@@ -30,6 +30,8 @@ export function createLeadSync(deps: {
   /** Verilmezse bellekte tutulur. */
   ledger?: LeadLedger;
   now?: () => number;
+  /** Öğe başına, Zoho'ya gitmeden önce sorulur (kapatma anahtarı, O2); false ise tur durur. */
+  allowed?: () => boolean | Promise<boolean>;
 }): LeadSync {
   const now = deps.now ?? Date.now;
   const notes = new Map<string, { text: string; retryAt: number }>();
@@ -37,6 +39,8 @@ export function createLeadSync(deps: {
   let running = false;
   // Hata yazısında hangi isteğin takıldığı görünsün.
   let step = "";
+
+  const permitted = async () => (deps.allowed ? await deps.allowed() : true);
 
   const wait = (chatId: string, text: string, ms = RETRY_MS) =>
     notes.set(chatId, { text, retryAt: now() + ms });
@@ -66,6 +70,7 @@ export function createLeadSync(deps: {
     if (ledger.countSince(now() - 3_600_000) >= HOURLY_CREATE_LIMIT) {
       return "Saatlik Lead açma sınırı doldu; bekliyor.";
     }
+    if (!(await permitted())) return "Zoho kapalı (kapatma anahtarı); bekliyor.";
     step = "zoho_kayit";
     const at = now();
     // İstekten önce yazılır: yarıda kapanırsa tekrar açılmaz.
@@ -89,6 +94,8 @@ export function createLeadSync(deps: {
       try {
         for (const chat of await deps.store.unlinkedChats()) {
           if ((notes.get(chat.id)?.retryAt ?? 0) > now()) continue;
+          // Her öğeden önce: anahtar tur ortasında açılırsa kalanlar Zoho'ya gitmez.
+          if (!(await permitted())) return;
           try {
             step = "numara";
             const phone = await deps.phoneOf(chat.ref, chat.session);

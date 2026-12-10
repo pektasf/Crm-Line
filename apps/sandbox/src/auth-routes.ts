@@ -14,7 +14,7 @@ export const sessionToken = (request: FastifyRequest): string | null =>
   new RegExp(`(?:^|;\\s*)${COOKIE}=([A-Za-z0-9_-]+)`).exec(request.headers.cookie ?? "")?.[1] ??
   null;
 
-const cookie = (value: string, maxAge: number) =>
+export const sessionCookie = (value: string, maxAge: number) =>
   `${COOKIE}=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}`;
 
 const text = (v: unknown) => (typeof v === "string" ? v : "");
@@ -38,9 +38,15 @@ export function registerAuthRoutes(
 
   app.post("/api/setup", async (request, reply) => {
     const input = deps.body(request.body);
-    if (!deps.setupPassword(text(input.panelPassword))) {
-      return reply.code(403).send({ message: "Kurulum parolası yanlış." });
+    // D2: kurulum parolası kaba kuvvetle denenemesin (genel sayaç).
+    if (auth.setupBlocked()) {
+      return reply
+        .code(429)
+        .send({ message: "Çok fazla hatalı deneme; 15 dakika sonra yeniden deneyin." });
     }
+    const allowed = deps.setupPassword(text(input.panelPassword));
+    auth.setupAttempt(allowed);
+    if (!allowed) return reply.code(403).send({ message: "Kurulum parolası yanlış." });
     const result = await auth.setup({
       email: text(input.email),
       name: text(input.name),
@@ -57,12 +63,12 @@ export function registerAuthRoutes(
         .code(401)
         .send({ message: "Giriş yapılamadı. 5 hatalı denemede 15 dakika beklenir." });
     }
-    return reply.header("Set-Cookie", cookie(token, SESSION_SECONDS)).send({});
+    return reply.header("Set-Cookie", sessionCookie(token, SESSION_SECONDS)).send({});
   });
 
   app.post("/api/logout", async (request, reply) => {
     await auth.logout(sessionToken(request)!, deps.userOf(request));
-    return reply.header("Set-Cookie", cookie("", 0)).send({});
+    return reply.header("Set-Cookie", sessionCookie("", 0)).send({});
   });
 
   app.get("/api/users", async () => auth.users());
@@ -77,8 +83,4 @@ export function registerAuthRoutes(
     });
     return { result, message: MESSAGES[result] };
   });
-
-  app.post("/api/users/disable", async (request) => ({
-    ok: await auth.disableUser(deps.userOf(request), text(deps.body(request.body).id)),
-  }));
 }

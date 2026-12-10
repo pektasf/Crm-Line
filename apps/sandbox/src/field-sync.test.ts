@@ -50,6 +50,26 @@ describe("Zoho alan eşitleme", () => {
     expect(await fail("oauth_invalid_code", 0)).toMatchObject([{ attempts: 0 }]);
   });
 
+  it("kapatma anahtarı tur ortasında açılırsa kalan işler Zoho'ya gitmez, hak tüketilmez (O2)", async () => {
+    let on = false;
+    const jobs = [job, { ...job, id: "j2", attempts: 2 }, { ...job, id: "j3" }];
+    const store = {
+      claimFieldJobs: async () => jobs,
+      completeFieldJob: vi.fn(async () => {}),
+      failFieldJob: vi.fn(async () => {}),
+    };
+    const update = vi.fn(async () => {
+      on = true;
+    });
+    await runFieldSync({ store, update, mapping, logError: vi.fn(), allowed: () => !on });
+    expect(update).toHaveBeenCalledOnce();
+    expect(store.completeFieldJob).toHaveBeenCalledWith("j");
+    expect(store.failFieldJob.mock.calls).toMatchObject([
+      [{ id: "j2", attempts: 2, retryInSeconds: 0 }],
+      [{ id: "j3", attempts: 0, retryInSeconds: 0 }],
+    ]);
+  });
+
   it("eşleme eksikse kapalıdır", () => {
     expect(readFieldMapping({})).toBeNull();
   });

@@ -6,6 +6,7 @@ import { lineTone, statusLabel } from "../../domain/inbox";
 import { navigate } from "../../lib/use-route";
 import { api, type StateView, type User } from "../../services/api";
 import { Icon } from "../ui/Icon";
+import { ZohoCard } from "../zoho/ZohoCard";
 
 const ACTIVE = ["WORKING", "STARTING", "SCAN_QR_CODE"];
 
@@ -52,6 +53,8 @@ export function LinesPage({ state, reload }: { state: StateView; reload: () => P
           {note}
         </p>
       )}
+
+      <ZohoCard />
 
       <div className="linegrid">
         {lines.map((l) => {

@@ -46,6 +46,7 @@ function AdminPanel({ user, onLogout }: { user: User; onLogout: () => void }) {
   const waiting = state?.chats.filter((c) => c.waitingSince !== null).length ?? 0;
   const notices = [
     offline && "Panele ulaşılamıyor; ekrandaki bilgi eski olabilir.",
+    state?.killed && "Kapatma anahtarı açık: gönderim ve Zoho yazımı durduruldu.",
     state?.zohoNote,
     state?.backfillNote,
   ].filter((n): n is string => !!n);
@@ -66,7 +67,7 @@ function AdminPanel({ user, onLogout }: { user: User; onLogout: () => void }) {
         ) : route.view === "lines" ? (
           <LinesPage state={state} reload={reload} />
         ) : route.view === "users" ? (
-          <UsersPage me={user} />
+          <UsersPage me={user} state={state} />
         ) : (
           <Inbox state={state} offline={offline} chatId={route.chatId} reload={reload} />
         )}
