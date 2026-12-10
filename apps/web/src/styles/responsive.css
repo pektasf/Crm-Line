@@ -53,8 +53,13 @@
   }
 }
 
+/* Hareket azaltma: tüm geçiş ve animasyonlar kapanır (yeni eklenenler dahil). */
 @media (prefers-reduced-motion: reduce) {
-  * {
+  *,
+  *::before,
+  *::after {
     scroll-behavior: auto !important;
+    transition: none !important;
+    animation: none !important;
   }
 }
