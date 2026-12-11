@@ -241,6 +241,7 @@ a.pill:hover {
   flex: none;
   border-radius: var(--radius-lg);
   background: var(--rail-brand-bg);
+  box-shadow: var(--brand-shadow);
   color: var(--rail-brand-fg);
 }
 
