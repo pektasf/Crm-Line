@@ -100,4 +100,35 @@ describe.skipIf(!url)("rapor sorguları (gerçek PostgreSQL)", () => {
     expect(avgAfter).toBeGreaterThan(0);
     void avgBefore;
   });
+
+  it("başka örgütün mesajları hacme ve ilk yanıta girmez", async () => {
+    const reports = createReportsStore(db);
+    const volBefore = await reports.volume(7);
+    const frBefore = await reports.firstResponse();
+    const other = (
+      await sql<{
+        id: string;
+      }>`INSERT INTO organizations (name) VALUES ('Başka sahte örgüt') RETURNING id`.execute(db)
+    ).rows[0]!.id;
+    const phone = `+9${String(Date.now()).slice(-9)}`;
+    const channel = (
+      await sql<{ id: string }>`INSERT INTO channels (organization_id, type, phone_e164, status)
+        VALUES (${other}, 'qr_session', ${phone}, 'sandbox') RETURNING id`.execute(db)
+    ).rows[0]!.id;
+    const contact = (
+      await sql<{ id: string }>`INSERT INTO contacts (organization_id, wa_id)
+        VALUES (${other}, ${`diger-${Date.now()}@lid`}) RETURNING id`.execute(db)
+    ).rows[0]!.id;
+    const chat = (
+      await sql<{ id: string }>`INSERT INTO chats (organization_id, channel_id, contact_id)
+        VALUES (${other}, ${channel}, ${contact}) RETURNING id`.execute(db)
+    ).rows[0]!.id;
+    await sql`INSERT INTO messages (organization_id, chat_id, wa_message_id, direction, message_type, sent_at)
+      VALUES (${other}, ${chat}, ${`diger:${Date.now()}:1`}, 'in', 'text', now() - interval '20 minutes'),
+             (${other}, ${chat}, ${`diger:${Date.now()}:2`}, 'out', 'text', now() - interval '5 minutes')`.execute(
+      db,
+    );
+    expect(await reports.volume(7)).toEqual(volBefore);
+    expect(await reports.firstResponse()).toEqual(frBefore);
+  });
 });
