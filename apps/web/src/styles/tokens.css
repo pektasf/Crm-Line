@@ -18,6 +18,11 @@
   --p-brand-indigo: #4f46e5;
   --p-black: #000000;
 
+  /* Giriş sayfası marka paneli (ürün sahibi görseli, 2026-12-12): koyu yeşilimsi mavi. Yalnız Giriş. */
+  --p-teal-950: #0b3a3c;
+  --p-teal-700: #0e6662;
+  --p-teal-200: #c9e0de;
+
   /* Uyarı (--warn) pas tonu; v2'den kalan tek pas ailesi. */
   --p-rust-800: #9a3412;
   --p-rust-200: #f4c7b8;
@@ -249,6 +254,16 @@
   --brand-shadow: none;
   --brand-fg: var(--on-primary);
   --rail-brand-bg: var(--brand-bg);
+  /*
+   * Giriş sayfası (yalnız login.css): koyu panel ve düğme. Beyaz metin panelde 12,6:1, düğmede
+   * 6,5:1; açık metin (--login-muted) panelde 8,7:1.
+   */
+  --login-bg: var(--p-teal-950);
+  --login-fg: var(--p-white);
+  --login-muted: var(--p-teal-200);
+  --login-accent: var(--p-teal-700);
+  --login-accent-fg: var(--p-white);
+  --login-accent-hover: var(--p-teal-950);
   --rail-brand-fg: var(--brand-fg);
   --rail-badge-bg: var(--hover);
   --rail-badge-fg: var(--text-2);
