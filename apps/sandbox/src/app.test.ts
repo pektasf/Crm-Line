@@ -135,6 +135,8 @@ function setup(overrides: Partial<SandboxStore> = {}) {
     target: async () => "111@lid",
     sendText: waha.sendText,
     sendMedia: waha.sendMedia,
+    // Sayaç anahtarı oturum adıdır (main.ts: lineOf = to.session); hat kimliğinden farklıdır.
+    lineOf: () => "default",
     logError,
   });
   const app = buildApp({
@@ -530,6 +532,7 @@ describe("kullanıcı yönetimi ve işletme uçları (K38)", () => {
       ["/api/kill-switch", "POST"],
       ["/api/owner-sync", "POST"],
       ["/api/lines/hat/gaps", "GET"],
+      ["/api/sending/limits", "GET"],
     ] as const) {
       expect((await call(app, AGENT_COOKIE, url, { id: ID, on: true }, method)).statusCode).toBe(
         403,
@@ -624,5 +627,71 @@ describe("kullanıcı yönetimi ve işletme uçları (K38)", () => {
     const { app } = setup();
     expect((await call(app, ADMIN_COOKIE, "/api/lines/hat/gaps", {}, "GET")).json()).toEqual([]);
     expect((await call(app, ADMIN_COOKIE, "/api/lines/yok/gaps", {}, "GET")).statusCode).toBe(404);
+  });
+});
+
+describe("GET /api/sending/limits (ADR-019)", () => {
+  const url = "/api/sending/limits";
+  const headers = (cookie: string) => ({ host: HOST, cookie });
+
+  it("anonim 401, danışman 403 forbidden, yönetici 200; no-store", async () => {
+    const { app } = setup();
+    const anon = await app.inject({ url, headers: { host: HOST } });
+    expect(anon.statusCode).toBe(401);
+    const agent = await app.inject({ url, headers: headers(AGENT_COOKIE) });
+    expect(agent.statusCode).toBe(403);
+    expect(agent.json()).toEqual({ code: "forbidden" });
+    const admin = await app.inject({ url, headers: headers(ADMIN_COOKIE) });
+    expect(admin.statusCode).toBe(200);
+    expect(admin.headers["cache-control"]).toBe("no-store");
+  });
+
+  it("sayaçsız hat sıfırla listelenir; yalnız beyaz listedeki anahtarlar döner", async () => {
+    const { app } = setup();
+    const body = (await app.inject({ url, headers: headers(ADMIN_COOKIE) })).json();
+    expect(Object.keys(body).sort()).toEqual(["enabled", "limits", "lines"]);
+    expect(Object.keys(body.limits).sort()).toEqual(["maxLength", "minGapMs", "perDay", "perHour"]);
+    expect(body.enabled).toBe(false);
+    expect(body.lines).toEqual([
+      {
+        lineId: "hat",
+        sentLastHour: 0,
+        sentLast24h: 0,
+        remainingHour: 30,
+        remainingDay: 100,
+        nextSlotAt: null,
+      },
+    ]);
+    expect(Object.keys(body.lines[0]).sort()).toEqual([
+      "lineId",
+      "nextSlotAt",
+      "remainingDay",
+      "remainingHour",
+      "sentLast24h",
+      "sentLastHour",
+    ]);
+  });
+
+  it("sayaç anahtarı (oturum adı) hat kimliğine doğru eşlenir", async () => {
+    const { app, kill, inner } = setup();
+    inner.setEnabled(true);
+    expect(await inner.send("c", "sahte")).toBe("sent");
+    const on = (await app.inject({ url, headers: headers(ADMIN_COOKIE) })).json();
+    expect(on.enabled).toBe(true);
+    expect(on.lines[0]).toMatchObject({ lineId: "hat", sentLastHour: 1, sentLast24h: 1 });
+    kill.set(true);
+    const off = (await app.inject({ url, headers: headers(ADMIN_COOKIE) })).json();
+    expect(off.enabled).toBe(false);
+    expect(off.lines[0].sentLast24h).toBe(1);
+  });
+
+  it("yanıtta telefon, chat_id ve metin yoktur", async () => {
+    const { app, inner } = setup();
+    inner.setEnabled(true);
+    await inner.send("c", "gizli-metin-sahte");
+    const raw = (await app.inject({ url, headers: headers(ADMIN_COOKIE) })).body;
+    expect(raw).not.toContain("gizli-metin-sahte");
+    expect(raw).not.toContain("111@lid");
+    expect(raw).not.toContain("default");
   });
 });

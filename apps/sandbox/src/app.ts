@@ -17,8 +17,8 @@ import { downloadName, mediaKind, type MediaStore } from "./media.js";
 import { registerNotesRoutes } from "./notes-routes.js";
 import type { NotesStore } from "./notes-store.js";
 import { MAX_SEND_BYTES, outgoingFile } from "./outgoing.js";
-import type { OwnerPeriodView, StateView } from "./api-types.js";
-import { SEND_RESULTS, type Sender, type SendResult } from "./sender.js";
+import type { OwnerPeriodView, SendingLimitsView, StateView } from "./api-types.js";
+import { LIMITS, SEND_RESULTS, type Sender, type SendResult } from "./sender.js";
 import type { SandboxStore } from "./store.js";
 import type { WahaClient } from "./waha-client.js";
 import { registerUserRoutes } from "./users-routes.js";
@@ -87,6 +87,7 @@ const ADMIN = new Set([
   "/api/lines/disconnect",
   "/api/lines/:id/qr",
   "/api/sending",
+  "/api/sending/limits",
   "/api/users",
   ZOHO_PATHS.status,
   ZOHO_PATHS.connect,
@@ -407,6 +408,19 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
     deps.sender.setEnabled(json(request.body).enabled === true);
     deps.changes?.notify();
     return {};
+  });
+
+  // Salt okunur; sayaç anahtarı oturum adıdır (lineOf), yanıt hat kimliğiyle verilir (ADR-019).
+  app.get("/api/sending/limits", async (): Promise<SendingLimitsView> => {
+    const { perHour, perDay, minGapMs, maxLength } = LIMITS;
+    return {
+      limits: { perHour, perDay, minGapMs, maxLength },
+      enabled: deps.sender.enabled(),
+      lines: (await deps.store.lines()).map((line) => ({
+        lineId: line.id,
+        ...deps.sender.usage(line.session),
+      })),
+    };
   });
 
   // Gövde ham dosyadır; Origin ve parola denetimi onRequest'te yapılır.
