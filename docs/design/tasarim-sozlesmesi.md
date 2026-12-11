@@ -226,7 +226,7 @@ Girdi/seçim: 36px, kenar `--border-input`, `--radius-md`. Her girdinin görün�
 1. **Sahip bağlantısı (ayrım kuralı):** "Hat" hücresinin ikinci satırı `Sahibi: <a className="link" href="#/users">Ad</a>`. `userId === null` → "Ortak hat" (`cell-sub`, soluk), bağlantı yok. Kartta `h2` aynı metni taşır.
 2. **"Son görülme" sütunu Hatlar'dan kalkar** (kişi bilgisidir, Kullanıcılar'da durur). Kartta da kalkar.
 3. **"Bugün gön./alın."** Hatlar'da kalır (veri hat kapsamlıdır: `activity.ts` hattın tüm mesajlarını sayar, telefondan gönderilenler dahil). Başlığa `title="Telefondan gönderilenler dahil"` eklenir.
-4. **Günlük gönderim çubuğu:** dilim 4a ucu (§9-4) onaylanıp yazılmadan **çizilmez**, sütun ve yer tutucu yok. Uç gelince: tabloda "Bugün gönderim" sütunu (Durum'dan sonra), `BarRow` (§3.11) değer "62 / 100", ton: <%80 neutral, %80–99 caution, %100 danger + `alert` ikonu + "Sınırda" metni. Kartta aynı çubuk Durum altında. Veri yalnız uçtan; `sentToday` ile hesaplanmaz.
+4. **Günlük gönderim çubuğu:** dilim 4a ucu (§9-4) onaylanıp yazılmadan **çizilmez**, sütun ve yer tutucu yok. Uç gelince: tabloda "Son 24 sa. gönderim" sütunu (Durum'dan sonra; çubuk etiketi "Son 24 sa. panelden gönderim", ADR-019 §5: kayan 24 saat, yalnız panel gönderimi; ürün sahibi onayı 2026-12-11), `BarRow` (§3.11) değer "62 / 100", ton: <%80 neutral, %80–99 caution, %100 danger + `alert` ikonu + "Sınırda" metni. Kartta aynı çubuk Durum altında. Veri yalnız uçtan; `sentToday` ile hesaplanmaz.
 5. **Kopukluk:** `api.gaps(lineId)` mevcut uçtur. Yalnız kart görünümünde ve tabloda QR satırı gibi açılan "Ayrıntı" satırında gösterilir (tablo yüklenirken N istek atılmaz): son 3 aralık, "11 Ara 10:20 – 10:45 · hat" biçiminde, `to === null` → "sürüyor" + `warn` rozet. Ayrıntı satırı satırdaki "Ayrıntı" (`icon="chevron"`, `aria-expanded`) düğmesiyle açılır; aynı anda bir satır açık.
 6. **Zoho kartı** dilim 6'da Ayarlar'a taşınır; dilim 4'te yerinde kalır.
 
@@ -348,11 +348,13 @@ Rota: `View`'a `"reports"`, `NAV`'a `{ view: "reports", icon: "chart", label: "R
 | 1 | **Mesaj yükleniyor sinyali** | `use-live-state.ts` sohbet değişince mesajları `[]` yapar, sohbet başına yükleniyor bayrağı yok; `count > 0 && messages.length === 0` saklama yüzünden güvenilir değil. **Doğrulanacak** (istemci tarafı bayrak mı, uç alanı mı). | Tuval iskeleti çizilmez. |
 | 2 | **QR süresi dolunca durum** | `/api/lines/:id/qr` QR yoksa 404; zaman aşımından sonra WAHA'nın bildirdiği durum dış davranış. **Doğrulanacak** (WAHA belgesi/deneme hesabı). | Arayüz yalnız görsel hatasında "QR alınamadı" + Yeniden dene gösterir. |
 | 3 | **`sentToday` kapsamı** | Hattın tüm giden mesajları (telefondan gönderilenler dahil). Panelden gönderilen sayısı ayrı yok. **Doğrulandı**; ayrı sayım gerekiyorsa uç kararı gerekir. | Gönderim sınırı çubuğu bu sayıyla çizilmez; sütun "telefondan dahil" notuyla. |
-| 4 | **Dilim 4a: salt okunur gönderim sınırı ucu** (`sender.ts` `LIMITS` + sayaçlar) | **Architect ADR'si + ürün sahibi onayı gerekir.** Yazılmadan önce ADR. | Hatlar gönderim çubuğu ve Ayarlar "gönderim sınırları" satırı çizilmez. |
-| 5 | **Dilim 7a: `/api/reports/*`** (yalnız sayım, mesaj metni okunmaz, yönetici dışına 403) | **ADR + onay gerekir**; migration beklenmiyor, gerekirse insan onayı. | 7.2 kartları çizilmez. |
-| 6 | **Danışman MyLine içeriği (A1)** | Hangi sayıların danışmana gösterilebileceği **doğrulanacak**. | §8-4. |
-| 7 | **Şirket ana hatları** | Pilotta yok; arayüz kullanıcısız hattı "Ortak hat" diye gösterebilir, yer tutucu çizilmez. Yetki kuralı ayrı karar (K36, ADR-006). | §4-1. |
-| 8 | **İşaret (Mark) son çizimi** | Ürün sahibine sorulacak. | Yok (mevcut SVG kalır). |
+| 4 | **Dilim 4a: salt okunur gönderim sınırı ucu** (`sender.ts` `LIMITS` + sayaçlar) | **ONAYLANDI (2026-12-11, K41, ADR-019, PR #57).** | Hatlar gönderim çubuğu ve Ayarlar "gönderim sınırları" satırı çizilmez. |
+| 5 | **Dilim 7a: `/api/reports/*`** (yalnız sayım, mesaj metni okunmaz, yönetici dışına 403) | **ONAYLANDI (2026-12-11, K42, ADR-020, PR #56).** Migration gerekmedi. | 7.2 kartları çizilmez. |
+| 6 | **Danışman MyLine içeriği (A1)** | **KARAR (2026-12-11, K43, ADR-021):** MyLine içeriksiz özet (hat durumu, kendi bekleyen sayısı, parola, çıkış); içerik yalnız Gelen kutusunda. | §8-4. |
+| 7 | **Şirket ana hatları** | Arayüz kullanıcısız hattı "Ortak hat" gösterir. **KARAR (K43):** hattı olmayan sohbeti yalnız yönetici görür. | §4-1. |
+| 8 | **İşaret (Mark) son çizimi** | **KARAR (2026-12-11):** mevcut işaret kalır. | Yok. |
+| 9 | **Hatlar sınır verisi hatası** | **ONAYLANDI (2026-12-11):** uç alınamazsa hücrede "—" + sayfada tek uyarı "Gönderim sınırı bilgisi alınamadı." + Yeniden dene; hat uçta yoksa "—"; sınır verisi 30 sn'de bir yenilenir. | Dilim 4. |
+| 10 | **Kopukluk etiketleri** | **ONAYLANDI (2026-12-11):** tür etiketleri "hat" / "panel"; boş durum "Kayıtlı kopukluk yok."; "Sürüyor" uyarı rozeti. | Dilim 4. |
 
 ---
 
