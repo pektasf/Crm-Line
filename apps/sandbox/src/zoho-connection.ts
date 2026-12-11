@@ -201,8 +201,13 @@ export function createZohoConnection(deps: ZohoConnectionDeps): ZohoConnection {
       if (!(await store.isAdmin(userId))) return { ok: false, reason: "yetki_yok" };
 
       const fail = async (reason: FailureReason, detail: string): Promise<CompleteResult> => {
-        await store.setError(detail).catch(() => undefined);
-        await deps.audit(userId, "zoho.connect_failed").catch(() => undefined);
+        // Yan etki hataları sonucu değiştirmez ama sessiz kalmaz: yalnız hata adı loglanır.
+        await store
+          .setError(detail)
+          .catch((e: unknown) => deps.logError("zoho-hata-kaydi", errName(e)));
+        await deps
+          .audit(userId, "zoho.connect_failed")
+          .catch((e: unknown) => deps.logError("zoho-audit", errName(e)));
         return { ok: false, reason };
       };
       if (typeof error === "string" && error) return fail("reddedildi", "access_denied");

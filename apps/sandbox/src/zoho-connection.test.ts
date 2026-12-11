@@ -227,6 +227,18 @@ describe("callback (complete)", () => {
     expect(audit).toHaveBeenCalledWith("yonetici", "zoho.connect_failed");
   });
 
+  it("başarısızlık audit'i yazılamazsa sonuç değişmez ama hata loglanır", async () => {
+    const { zoho, audit, logError } = setup({ handler: exchangeOk });
+    const { state } = await zoho.connect("yonetici");
+    audit.mockRejectedValueOnce(new TypeError("sahte audit hatasi"));
+    expect(
+      await zoho.complete({ state, cookieState: state, code: null, error: "access_denied" }),
+    ).toEqual({ ok: false, reason: "reddedildi" });
+    expect(logError).toHaveBeenCalledWith("zoho-audit", "TypeError");
+    // Hata ayrıntısı (mesaj) loglanmaz: yalnız hata adı.
+    expect(JSON.stringify(logError.mock.calls)).not.toContain("sahte audit hatasi");
+  });
+
   it("kod yoksa veya biçimsizse reddeder", async () => {
     const { zoho, calls } = setup({ handler: exchangeOk });
     for (const code of [undefined, "", "a b", "x".repeat(600)]) {
