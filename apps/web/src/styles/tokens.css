@@ -42,6 +42,7 @@
   --p-amber-50: #fdf4dc;
   --p-amber-200: #ecd193;
   --p-amber-300: #f2c46d;
+  --p-amber-600: #b7791f;
   --p-amber-800: #7a4b00;
   --p-red-700: #b91c1c;
   --p-red-50: #fef2f2;
@@ -78,6 +79,8 @@
   --caution: var(--p-amber-800);
   --caution-bg: var(--p-amber-50);
   --caution-line: var(--p-amber-200);
+  /* Not modu çerçevesi: bileşen kontrastı (≥3:1) için koyu amber. */
+  --caution-strong: var(--p-amber-600);
 
   --status-ok: var(--p-green-600);
   --status-off: var(--p-rust-500);

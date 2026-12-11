@@ -75,7 +75,7 @@ export function DetailsPanel({
       </section>
 
       <TagsSection chat={chat} tags={tags} isAdmin={isAdmin} reload={reload} />
-      <NotesSection chatId={chat.id} isAdmin={isAdmin} />
+      <NotesSection chatId={chat.id} />
 
       <section className="card">
         <h3>Sahiplik geçmişi</h3>
