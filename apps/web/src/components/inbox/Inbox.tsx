@@ -15,7 +15,10 @@ export function Inbox({
   updatedAt,
   chatId,
   reload,
+  isAdmin,
 }: {
+  /** Danışmanda hat süzgeci ve "Müdahale et" yoktur (ADR-021). */
+  isAdmin: boolean;
   state: StateView;
   /** Panel kullanıcısının adı ("Bana atanan" sekmesi). */
   me: string;
@@ -54,6 +57,7 @@ export function Inbox({
   return (
     <div className={chat ? "inbox inbox--open" : "inbox"}>
       <ChatList
+        isAdmin={isAdmin}
         state={state}
         me={me}
         selected={chatId}
@@ -81,6 +85,7 @@ export function Inbox({
           key={chat.id}
           chat={chat}
           state={state}
+          isAdmin={isAdmin}
           offline={offline}
           reload={reload}
           notes={notes ?? []}
@@ -102,8 +107,7 @@ export function Inbox({
           tags={state.tags}
           notes={notes}
           canWriteNotes={canWrite}
-          // Gelen kutusu yalnız yöneticiye açıktır.
-          isAdmin
+          isAdmin={isAdmin}
           reload={reload}
           onClose={() => setDetails(false)}
         />

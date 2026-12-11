@@ -194,7 +194,7 @@ describe.skipIf(!url)("iç not, etiket, hazır yanıt (gerçek PostgreSQL)", () 
     ).rejects.toThrow(/permission denied/);
   });
 
-  it("sahip değişimi: yeni sahip eski notları görür, eski sahip 404, hat danışmanı yazamaz", async () => {
+  it("sahip değişimi: yeni sahip eski notları görür, eski sahip (hat sahibi) 404", async () => {
     const call = build();
     const store = createStore(db, key);
     const note = `devir-notu-${run}`;
@@ -204,10 +204,10 @@ describe.skipIf(!url)("iç not, etiket, hazır yanıt (gerçek PostgreSQL)", () 
       name: "Sahte danismanb",
       email: `danismanb${run}@example.invalid`,
     });
-    // Hattın danışmanı (a) artık sahip değildir: 404 okuma, 403 yazma.
+    // Hattın danışmanı (a) artık sahip değildir: okuma ve yazma 404 (ADR-021; 403 not_owner kalktı).
     expect((await call("a", "GET", `/api/chats/${chats.a}/notes`)).statusCode).toBe(404);
     const denied = await call("a", "POST", `/api/chats/${chats.a}/notes`, { text: "x" });
-    expect(denied.statusCode).toBe(403);
+    expect(denied.statusCode).toBe(404);
     // Yeni sahip (b) önceki notları da görür ve yazar.
     expect(
       (await call("b", "POST", `/api/chats/${chats.a}/notes`, { text: note })).statusCode,

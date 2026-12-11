@@ -86,7 +86,11 @@ export interface SandboxStore extends FieldJobStore, TransferSource {
   mediaOf(
     messageId: string,
   ): Promise<{ key: string; mime: string; fileName: string | null; chatId?: string } | null>;
-  /** userId verilirse yalnızca o danışmanın hattı. */
+  /**
+   * userId verilirse yalnızca o danışmanın sohbetleri (ADR-021): hattı olan sohbetlerde mevcut
+   * sahip (chat_owners, valid_to IS NULL, kullanıcı sahipli) esastır; sahip yoksa hat sahibi.
+   * Hattı olmayan sohbet yalnız userId verilmeden (yönetici) gelir.
+   */
   listChats(userId?: string): Promise<ChatSummary[]>;
   listMessages(chatId: string): Promise<StoredMessage[]>;
   /** Karşı tarafın başlattığı, henüz Lead'e bağlanmamış sohbetler. */
@@ -240,7 +244,11 @@ export function createStore(db: Kysely<unknown>, contentKey: Buffer): SandboxSto
         LEFT JOIN patients p ON p.id = l.patient_id
         WHERE c.organization_id = ${ORG_ID}
           AND (${userId ?? null}::uuid IS NULL OR EXISTS (SELECT 1 FROM channels h
-            WHERE h.id = c.channel_id AND h.owner_user_id = ${userId ?? null}::uuid))
+            WHERE h.id = c.channel_id AND h.owner_user_id IS NOT NULL
+              AND COALESCE((SELECT o.owner_user_id FROM chat_owners o
+                  WHERE o.chat_id = c.id AND o.organization_id = ${ORG_ID}
+                    AND o.valid_to IS NULL AND o.owner_user_id IS NOT NULL LIMIT 1),
+                h.owner_user_id) = ${userId ?? null}::uuid))
         ) listed WHERE recency <= 200 OR "waitingSince" IS NOT NULL
         ORDER BY "lastAt" DESC`.execute(db);
       // recency yalnız sorgunun sınırı içindir; dışarı verilmez.
