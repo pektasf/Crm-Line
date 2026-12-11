@@ -243,9 +243,26 @@ ilk mesajı duyurmaz.
 
 ### Riskler
 
-- **Görsel doğrulama yapılmadı** (tarayıcı yok); özellikle yapışık bildirim kartının 390 px'te
-  altta içerik üstüne binmesi, `FormStatus` boşluğunun Ayarlar kartlarında fazla görünmesi.
+- Görsel doğrulama ilk turda yapılmamıştı; ikinci turda yapıldı (aşağıda).
 - `BannerArea` kaydırıcıları sınıf adıyla bulur (`.page, .list__rows, .thread__messages,
   .details__body`); yeni kaydırıcı eklenirse listeye eklenmeli.
-- `.thread__messages` alttan yapışıksa (yeni mesajda en alta inen akış) bant değişiminde ek
-  kaydırma etkisi elle doğrulanmalı.
+- En alttaki kaydırıcıda bant kalkınca tarayıcı kırpması: ikinci turda birim testle güvenceye
+  alındı.
+
+### İkinci tur (aynı dal, açık maddeler)
+
+- **Sayfa bildirimi:** yapışık alt şerit seçildi, toast reddedildi (zaman aşımlı kaybolma hata ve
+  tek seferlik parola için erişilebilir değil). `bottom: 0`: Chrome yapışma sınırını kaydırıcı
+  dolgusunun içinden ölçer; `bottom: 16px` bildirimi son satırın 16px üstüne itiyordu (ölçüldü).
+  ≤760 px tam genişlik şerit, sayfa alt dolgusu şeride devredilir. Yapışık öğe akıştaki yerini
+  koruduğu için "sabit şerit + eşit alt dolgu" JS'siz elde edilir.
+- **`FormStatus` sabit yükseklik** (`16px × lines`, 1 ya da 2), line-clamp + `title`; tam metin
+  DOM'da. Kart sonunda kartın alt dolgusunu devralır (`:has()` ile hesaplı dolgu, satır aralığı
+  yok); negatif kenar boşluğu kullanılmaz.
+- **`createBannerAnchor`** saf ve testli; kırpılmamış son kaydırma konumu kaydırma olayından
+  tutulur (en alttayken bant kalkınca çift kaydırma olmaz).
+- **Görsel doğrulama** yerel headless Chrome ile yapıldı (depo dışı düzenek, sahte `/api`, port
+  açılmadı); ölçümler `docs/devir/tasarim-duzeltme-notlar.md`.
+- **Risk:** kırpılan metnin tamamı dokunmatikte yalnız ekran okuyucuyla erişilir (`title`
+  fareyle); `:has()` desteklemeyen tarayıcıda kart alt boşluğu 16px fazla olur (işlev
+  etkilenmez).

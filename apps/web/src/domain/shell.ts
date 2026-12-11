@@ -90,3 +90,33 @@ export function anchoredScrollTop(scrollTop: number, delta: number): number {
   if (scrollTop <= 0 || delta === 0) return scrollTop;
   return Math.max(0, scrollTop + delta);
 }
+
+/** Kaydırma konumu okunup yazılabilen öğe (HTMLElement ya da testte sahte kaydırıcı). */
+export interface ScrollTarget {
+  scrollTop: number;
+}
+
+/**
+ * Bant alanı çapası (BannerArea'nın mantığı, DOM'suz). Bant yüksekliği her değiştiğinde
+ * çağrılır; farkı hesaplar ve kaydırıcıları `anchoredScrollTop` ile aynı miktar kaydırır.
+ *
+ * `lastTop`: kaydırıcının bant değişiminden önceki son konumu. Tarayıcı, alan büyüyünce konumu
+ * yerleşim sırasında en çoğa kırpar (ör. en alttayken bant kalkınca); kırpılmış değerden yeniden
+ * çıkarmak içeriği iki kez kaydırırdı. Bilinmiyorsa güncel konum kullanılır.
+ */
+export function createBannerAnchor(
+  initialHeight: number,
+  lastTop: (target: ScrollTarget) => number | undefined = () => undefined,
+) {
+  let prev = initialHeight;
+  return (height: number, targets: Iterable<ScrollTarget>): number => {
+    const delta = height - prev;
+    prev = height;
+    if (delta === 0) return 0;
+    for (const target of targets) {
+      const next = anchoredScrollTop(lastTop(target) ?? target.scrollTop, delta);
+      if (next !== target.scrollTop) target.scrollTop = next;
+    }
+    return delta;
+  };
+}

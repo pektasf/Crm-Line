@@ -333,14 +333,22 @@
 }
 
 /*
- * Kaymasız durum satırı (components/ui/FormStatus.tsx): iki canlı bölge aynı hücrede,
- * bir satırlık yer hep ayrılı. Renk tek başına anlam taşımaz: ikon + metin.
+ * Kaymasız durum satırı (components/ui/FormStatus.tsx): iki canlı bölge aynı hücrede, yükseklik
+ * sabit (`--formstatus-lines` × 16px). Uzun metin satır sınırında görsel olarak kırpılır
+ * (line-clamp, üç nokta); tam metin DOM'da ve `title`'da. Renk tek başına anlam taşımaz:
+ * ikon + metin.
  */
 .formstatus {
+  --formstatus-line: 16px;
+  --formstatus-lines: 1;
   display: grid;
-  min-height: 20px;
+  height: calc(var(--formstatus-line) * var(--formstatus-lines));
   font-size: var(--fs-sm);
-  line-height: 20px;
+  line-height: var(--formstatus-line);
+}
+
+.formstatus--2 {
+  --formstatus-lines: 2;
 }
 
 .formstatus__msg {
@@ -349,14 +357,45 @@
   align-items: flex-start;
   gap: var(--space-2);
   min-width: 0;
+  overflow: hidden;
+}
+
+.formstatus__text {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--formstatus-lines);
+  line-clamp: var(--formstatus-lines);
   overflow-wrap: anywhere;
 }
 
 .formstatus__msg .icon {
+  flex: none;
   width: 14px;
   height: 14px;
-  margin-top: 3px;
+  margin-top: 1px;
   stroke-width: var(--icon-stroke-sm);
+}
+
+/*
+ * Kart sonundaki durum satırı kartın alt dolgusunu devralır: satır arası boşluk (gap) bu satıra
+ * uygulanmaz, alt dolgu = eski dolgu − ayrılmış satır (16 − 16 = 0). Boşken son içerik ile kart
+ * kenarı arası eskisi gibi 16px; mesaj gelince bu 16px'in içine yazılır, kart büyümez.
+ */
+:is(.cardbody, .cardsection):has(> .formstatus:last-child) {
+  row-gap: 0;
+  padding-bottom: calc(var(--space-4) - var(--formstatus-line, 16px));
+}
+
+:is(.cardbody, .cardsection):has(> .formstatus:last-child) > * + *:not(.formstatus) {
+  margin-top: var(--space-3);
+}
+
+/* Düğme satırının solunda (parola): kalan genişliği alır, düğmeyi itmez. */
+.formactions > .formstatus {
+  flex: 1 1 12rem;
+  min-width: 0;
 }
 
 .formstatus__msg--info {
@@ -375,26 +414,49 @@
 
 /*
  * Sayfa düzeyi bildirimler (PageNotices): sayfa sonunda, görünür alanın altına yapışık.
- * Boşken yer kaplamaz (sayfa aralığı negatif kenar boşluğuyla geri alınır); dolunca içeriği
- * itmez, üstüne biner. Yalnız bildirimler tıklanır; aradaki boşluk alttaki içeriği engellemez.
+ * Yapışık öğe akıştaki yerini korur: sayfa sonunda bildirim yüksekliği kadar yer ayrılıdır
+ * (sabit alt şerit + eşit alt dolgu ile aynı sonuç, JS ölçümü ve satır içi stil olmadan); en
+ * alta kaydırınca son satır bildirimin üstünde kalır. Boşken yer kaplamaz (sayfa aralığı geri
+ * alınır). Bildirim belirirken yalnız opaklık + kayma. Dar ekran biçimi: responsive.css.
+ */
+/*
+ * `bottom: 0`: Chrome yapışma sınırını kaydırıcının dolgu içinden ölçer; bildirim görünür alanın
+ * 24px (sayfa dolgusu) üstünde durur ve en alttayken doğal yerindedir (son satırın 20px altı).
+ * Sıfırdan büyük değer bildirimi doğal yerinin üstüne, son satırın üzerine iter (ölçüldü: 16px).
  */
 .pagenotices {
   position: sticky;
-  bottom: var(--space-4);
+  bottom: 0;
   z-index: var(--z-raised);
   display: grid;
-  margin-top: calc(var(--space-5) * -1);
   pointer-events: none;
+}
+
+/* Boşken sayfa aralığı (gap) da yer tutmasın. */
+.pagenotices:not(:has(.pagenotices__region > *)) {
+  margin-top: calc(var(--space-5) * -1);
 }
 
 .pagenotices__region {
   display: grid;
+  gap: var(--space-2);
+}
+
+.pagenotices__region:not(:empty) + .pagenotices__region:not(:empty) {
+  margin-top: var(--space-2);
 }
 
 .pagenotices__region > * {
-  margin-top: var(--space-2);
   box-shadow: var(--shadow-md);
   pointer-events: auto;
+  animation: notice-enter var(--dur) var(--ease-out) both;
+}
+
+@keyframes notice-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
 }
 
 /* Onay kutusu öğesi: kutu + etiket + (isteğe bağlı) açıklama, tek blok. */

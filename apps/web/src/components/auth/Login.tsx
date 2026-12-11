@@ -61,7 +61,7 @@ export function Login({ me, onDone }: { me: Me; onDone: () => Promise<void> }) {
           {me.needsSetup ? "Oluştur" : "Giriş yap"}
         </button>
         {/* Sonuç satırı hep yer ayırır: mesaj gelince ortalanmış kart zıplamaz. */}
-        <FormStatus error={note} />
+        <FormStatus error={note} lines={2} />
       </form>
     </main>
   );
