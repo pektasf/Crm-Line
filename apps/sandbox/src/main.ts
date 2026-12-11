@@ -148,11 +148,12 @@ const leads = zohoGated
       allowed: zohoAllowed,
       // Dil ve tedavi hastanın ilk mesajlarından YEREL çıkarılır; metin dışarı gitmez (K40).
       leadFields: async (chatId) => {
-        const { messages } = await store.firstInbound(chatId, new Date(), 3);
+        const { messages } = await store.firstInbound(chatId, await store.dbNow(), 3);
         const texts = messages.flatMap((m) => (m.text ? [m.text] : []));
         return leadFieldsFor(texts, leadDefaults);
       },
-      onCreated: (chatId, lead) => firstTransfer?.enqueue(chatId, lead.id),
+      onCreated: async (chatId, lead) =>
+        firstTransfer?.enqueue(chatId, lead.id, await store.dbNow()),
       phoneOf: (ref, session) => waha(session ?? SESSION_NAME).phoneOf(ref),
       ledger: createLeadLedger({
         path: fileURLToPath(new URL("../data/lead-ledger.json", import.meta.url)),

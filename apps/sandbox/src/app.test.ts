@@ -52,6 +52,7 @@ function setup(
       return isNew;
     },
     listChats: async () => [],
+    dbNow: async () => new Date(),
     firstInbound: async () => ({ name: null, messages: [] }),
     listMessages: async () => [],
     unlinkedChats: async () => [],
