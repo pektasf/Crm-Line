@@ -206,3 +206,46 @@ Belirteç mimarisi (üç katman, kaskad) değişmedi.
   kullanan yeni bir kural yazılırsa çakışabilir (bugün yok).
 - **"Engel bildirilmedi"** sunucu notuna dayanır; sunucu yazma kapısını not üretmeden kapatırsa
   (ör. koruma nesnesi yoksa) kart bunu bilemez: koordinatörün backend incelemesine bırakıldı.
+
+## Düzeltme: kaymasız mesaj ve form tutarlılığı (2026-12-11, `fix/tasarim-kayma-ve-form`)
+
+### Karar
+
+1. **Canlı bölge hep DOM'da.** `role="status"`/`"alert"` öğesi koşulsuz çizilir, içeriği koşullu.
+   Sınıf koşula göre `sr-only` ↔ görünür değişmez (eski Ayarlar/İşletme/parola deseni).
+2. **`FormStatus`** (`components/ui/FormStatus.tsx`): form/kart sonu için bir satırlık ayrılmış yer;
+   `status` ve `alert` aynı ızgara hücresinde. **`PageNotices`**: sayfa düzeyi işlem bildirimleri
+   sayfa sonunda yapışık (`position: sticky`), akışı itmez (Hatlar, Kullanıcılar).
+3. **`Field` yardım/hata aynı hücrede**, `display` yerine `visibility`; yer hep ayrılı.
+4. **`BannerArea`**: üst bantlar ve sohbet listesi bağlantı uyarısı; yükseklik değişince kaydırılmış
+   kaydırıcı aynı miktar kaydırılır (saf `anchoredScrollTop`, testli). `.page`
+   `scrollbar-gutter: stable`.
+5. **Form temel kuralları `base.css`'e:** tek satırlı alan ve seçim her yerde 36px; odak halkası
+   `outline-offset: 1px`; `:disabled` gömük zemin + soluk metin (saydamlık yok); `[readonly]` gömük.
+   Giriş ekranı `Field` kullanır.
+
+### Neden
+
+Koşullu mesaj ve bantlar sayfayı itiyordu: Ayarlar'da "Eklendi" notu formun altına satır ekliyor,
+Hatlar/Kullanıcılar'da işlem hatası tablonun üstünde belirip tıklanan satırı aşağı kaydırıyordu;
+`.field__error` `display` ile gelince alttaki alanlar zıplıyordu; bağlantı/Zoho bandı gelince
+kaydırılmış içerik aşağı atlıyordu. Ayrıca koşullu bağlanan canlı bölgeler bazı ekran okuyucularda
+ilk mesajı duyurmaz.
+
+### Alternatifler
+
+- **Toast (sağ alt, zaman aşımlı):** yeni bileşen + zamanlayıcı; hata mesajını kendiliğinden
+  kaldırmak erişilebilirlikte sorunlu. Reddedildi; `PageNotices` kapat düğmeli ve kalıcı.
+- **Her mesaja sabit yükseklik (örn. 2 satır):** kısa mesajda boşluk, uzunda taşma. Bir satır en
+  az, uzun mesaj büyür (yalnız uzun hata metninde kayma kalır).
+- **CSS `overflow-anchor`:** sohbet listesi ve sayfa kaydırıcısında çapa bant üstünde olmadığı için
+  işe yaramaz; JS ile açık kaydırma seçildi.
+
+### Riskler
+
+- **Görsel doğrulama yapılmadı** (tarayıcı yok); özellikle yapışık bildirim kartının 390 px'te
+  altta içerik üstüne binmesi, `FormStatus` boşluğunun Ayarlar kartlarında fazla görünmesi.
+- `BannerArea` kaydırıcıları sınıf adıyla bulur (`.page, .list__rows, .thread__messages,
+  .details__body`); yeni kaydırıcı eklenirse listeye eklenmeli.
+- `.thread__messages` alttan yapışıksa (yeni mesajda en alta inen akış) bant değişiminde ek
+  kaydırma etkisi elle doğrulanmalı.
