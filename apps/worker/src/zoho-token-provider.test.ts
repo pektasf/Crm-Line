@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { createZohoTokenProvider } from "./zoho-token-provider.js";
+import { createZohoTokenProvider, ZohoAuthError } from "./zoho-token-provider.js";
 import { ZohoTransientError } from "./zoho-client.js";
 
 // Sahte hesaplar sunucusu: gerçek Zoho'ya, client secret'a veya refresh token'a istek atılmaz.
@@ -149,6 +149,8 @@ describe("createZohoTokenProvider", () => {
 
     const error = await provider.getAccessToken().catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ZohoTransientError);
+    // T-19/B12: kimlik bilgisi hatası önek yerine sınıfla tanınır.
+    expect(error).toBeInstanceOf(ZohoAuthError);
     expect((error as ZohoTransientError).code).toBe(code);
     const text = String((error as Error).message) + JSON.stringify(error);
     for (const secret of [BASE.clientSecret, BASE.refreshToken, BASE.clientId]) {
@@ -177,7 +179,9 @@ describe("createZohoTokenProvider", () => {
   it("ağ hatası oauth_network olur", async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockRejectedValue(new TypeError("fetch failed"));
     const provider = createZohoTokenProvider({ ...BASE, fetchImpl });
-    await expect(provider.getAccessToken()).rejects.toMatchObject({ code: "oauth_network" });
+    const error = await provider.getAccessToken().catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ZohoAuthError);
+    expect(error).toMatchObject({ code: "oauth_network" });
   });
 
   it("başarısız yenilemeden sonra bekleme süresinde yeniden istek atmaz (sınır korunur)", async () => {
@@ -197,7 +201,9 @@ describe("createZohoTokenProvider", () => {
 
     await expect(provider.getAccessToken()).rejects.toMatchObject({ code: "oauth_invalid_code" });
     c.advance(10_000);
-    await expect(provider.getAccessToken()).rejects.toMatchObject({ code: "oauth_invalid_code" });
+    const cooled = await provider.getAccessToken().catch((e: unknown) => e);
+    expect(cooled).toBeInstanceOf(ZohoAuthError);
+    expect(cooled).toMatchObject({ code: "oauth_invalid_code" });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
 
     c.advance(30_000);
@@ -232,5 +238,40 @@ describe("createZohoTokenProvider", () => {
     await provider.getAccessToken().catch(() => undefined);
     const second = new URLSearchParams(String(fetchImpl.mock.calls[1]![1]?.body));
     expect(second.get("refresh_token")).toBe(BASE.refreshToken);
+  });
+
+  describe("lease signal (T-19/B12)", () => {
+    it("iptal edilmiş signal ile token istenmez; kimlik hatası sayılmayan geçici hata döner", async () => {
+      const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(ok("tok-1"));
+      const provider = createZohoTokenProvider({ ...BASE, fetchImpl });
+      const controller = new AbortController();
+      controller.abort();
+
+      const error = await provider.getAccessToken(controller.signal).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ZohoTransientError);
+      expect(error).not.toBeInstanceOf(ZohoAuthError);
+      expect(error).toMatchObject({ code: "aborted" });
+      expect(fetchImpl).not.toHaveBeenCalled();
+    });
+
+    it("bekleyen yenilemede iptal yalnız o çağıranı bırakır; ortak istek ve diğerleri sürer", async () => {
+      let resolveFetch: (r: Response) => void = () => undefined;
+      const fetchImpl = vi
+        .fn<typeof fetch>()
+        .mockReturnValue(new Promise<Response>((resolve) => (resolveFetch = resolve)));
+      const provider = createZohoTokenProvider({ ...BASE, fetchImpl });
+      const controller = new AbortController();
+
+      const leased = provider.getAccessToken(controller.signal).catch((e: unknown) => e);
+      const other = provider.getAccessToken();
+      controller.abort();
+
+      expect(await leased).toMatchObject({ code: "aborted" });
+      resolveFetch(ok("tok-1"));
+      await expect(other).resolves.toBe("tok-1");
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+      // İptal bekleme süresi (cooldown) başlatmaz: sonraki çağrı önbellekten alır.
+      await expect(provider.getAccessToken()).resolves.toBe("tok-1");
+    });
   });
 });

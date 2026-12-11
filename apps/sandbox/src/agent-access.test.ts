@@ -10,7 +10,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { ActivityStore } from "./activity.js";
 import type { ReportsStore } from "./reports.js";
-import { buildApp } from "./app.js";
+import { buildApp, registeredRoutes, SSE_PER_USER } from "./app.js";
 import type { Auth } from "./auth.js";
 import { createChanges } from "./changes.js";
 import type { NoteRow, NotesStore } from "./notes-store.js";
@@ -252,9 +252,10 @@ describe("danışman kendi sohbetinde (açılan uçlar)", () => {
     }
     const info = await c.call("ana", "GET", `/api/chats/${CHAT_A}/info`);
     expect(info.json()).toEqual({ phone: "+900000000000" });
-    const state = (await c.call("ana", "GET", `/api/state?chat=${CHAT_A}&read=1`)).json();
+    const state = (await c.call("ana", "GET", `/api/state?chat=${CHAT_A}`)).json();
     expect(state.chats.map((x: { id: string }) => x.id)).toEqual([CHAT_A]);
     expect(state.messages).toHaveLength(1);
+    expect((await c.call("ana", "POST", `/api/chats/${CHAT_A}/read`)).statusCode).toBe(200);
     expect(c.markRead).toHaveBeenCalledWith(CHAT_A);
     expect(c.listChats).toHaveBeenCalledWith(AGENT_A);
   });
@@ -335,11 +336,14 @@ describe("başka hattın sohbeti: sızıntı yok", () => {
 
   it("state?chat= başkasının mesajını ve satırını vermez; okundu sayacı değişmez", async () => {
     const c = setup();
-    const res = await c.call("ana", "GET", `/api/state?chat=${CHAT_B}&read=1`);
+    const res = await c.call("ana", "GET", `/api/state?chat=${CHAT_B}`);
     const state = res.json();
     expect(state.messages).toEqual([]);
     expect(state.chats.map((x: { id: string }) => x.id)).not.toContain(CHAT_B);
     expect(c.listMessages).not.toHaveBeenCalled();
+    const read = await c.call("ana", "POST", `/api/chats/${CHAT_B}/read`);
+    expect(read.statusCode).toBe(404);
+    expect(read.body).toBe("");
     expect(c.markRead).not.toHaveBeenCalled();
     expect(res.body).not.toContain(CHAT_B);
   });
@@ -532,7 +536,7 @@ describe("devir: sahip değişince erişim anında yeniden hesaplanır", () => {
 });
 
 describe("audit", () => {
-  it("chat.open danışman için 10 dakikada bir yazılır; yönetici için yazılmaz", async () => {
+  it("chat.open danışman için 10 dakikada bir yazılır", async () => {
     const c = setup();
     const opens = () => c.audit.mock.calls.filter((a) => (a as unknown[])[1] === "chat.open");
     await c.call("ana", "GET", `/api/state?chat=${CHAT_A}`);
@@ -545,8 +549,46 @@ describe("audit", () => {
     c.clock.t += 2 * 60_000;
     await c.call("ana", "GET", `/api/state?chat=${CHAT_A}`);
     expect(opens()).toHaveLength(2);
+  });
+
+  it("B4 (K44): yönetici içerik açınca chat.open yazılır, sohbet+kullanıcı başına dakikada bir", async () => {
+    const c = setup();
+    const opens = () =>
+      c.audit.mock.calls.filter(
+        (a) =>
+          (a as unknown[])[1] === "chat.open" && (a as unknown as [{ id: string }])[0].id === ADMIN,
+      );
+    await c.call("yonetici", "GET", `/api/state?chat=${CHAT_B}`);
+    await c.call("yonetici", "GET", `/api/state?chat=${CHAT_B}`);
+    expect(opens()).toEqual([[expect.objectContaining({ id: ADMIN }), "chat.open", CHAT_B]]);
+    // Başka sohbet ayrı sayılır; sohbet seçilmeyen durum okuması yazılmaz.
     await c.call("yonetici", "GET", `/api/state?chat=${CHAT_A}`);
+    await c.call("yonetici", "GET", "/api/state");
     expect(opens()).toHaveLength(2);
+    c.clock.t += 61_000;
+    await c.call("yonetici", "GET", `/api/state?chat=${CHAT_B}`);
+    expect(opens()).toHaveLength(3);
+    // Audit yalnız kimlik ve sohbet kimliği taşır; mesaj metni yok.
+    expect(JSON.stringify(c.audit.mock.calls)).not.toContain("sahte mesaj");
+  });
+
+  it("B4: telefon döndüren info ucu chat.info yazar (dakikada bir); telefon audit'e girmez", async () => {
+    const c = setup();
+    const infos = () => c.audit.mock.calls.filter((a) => (a as unknown[])[1] === "chat.info");
+    await c.call("yonetici", "GET", `/api/chats/${CHAT_B}/info`);
+    await c.call("yonetici", "GET", `/api/chats/${CHAT_B}/info`);
+    await c.call("ana", "GET", `/api/chats/${CHAT_A}/info`);
+    expect(infos()).toEqual([
+      [expect.objectContaining({ id: ADMIN }), "chat.info", CHAT_B],
+      [expect.objectContaining({ id: AGENT_A }), "chat.info", CHAT_A],
+    ]);
+    c.clock.t += 61_000;
+    await c.call("yonetici", "GET", `/api/chats/${CHAT_B}/info`);
+    expect(infos()).toHaveLength(3);
+    // Erişimsiz sohbette chat.info yazılmaz (yalnız access.denied).
+    await c.call("ana", "GET", `/api/chats/${CHAT_B}/info`);
+    expect(infos()).toHaveLength(3);
+    expect(JSON.stringify(c.audit.mock.calls)).not.toContain("+900000000000");
   });
 
   it("access.denied kullanıcı başına dakikada bir yazılır; metin ve telefon taşımaz", async () => {
@@ -629,5 +671,120 @@ describe("açık SSE oturumu", () => {
     });
     expect(await ended).toBe(true);
     await c.app.close();
+  });
+});
+
+describe("okundu işareti POST ile (B13)", () => {
+  it("GET /api/state durum değiştirmez: read=1 yok sayılır", async () => {
+    const c = setup();
+    await c.call("ana", "GET", `/api/state?chat=${CHAT_A}&read=1`);
+    await c.call("yonetici", "GET", `/api/state?chat=${CHAT_FREE}&read=1`);
+    expect(c.markRead).not.toHaveBeenCalled();
+  });
+
+  it("POST okundu yalnız sahibin sayacını sıfırlar; yönetici izlemesi sıfırlamaz", async () => {
+    const c = setup();
+    expect((await c.call("yonetici", "POST", `/api/chats/${CHAT_A}/read`)).statusCode).toBe(200);
+    expect(c.markRead).not.toHaveBeenCalled();
+    // Hattı olmayan sohbetin sayacı yöneticinindir.
+    expect((await c.call("yonetici", "POST", `/api/chats/${CHAT_FREE}/read`)).statusCode).toBe(200);
+    expect(c.markRead).toHaveBeenCalledWith(CHAT_FREE);
+    expect((await c.call("ana", "POST", `/api/chats/${CHAT_A}/read`)).statusCode).toBe(200);
+    expect(c.markRead).toHaveBeenLastCalledWith(CHAT_A);
+    expect(c.markRead).toHaveBeenCalledTimes(2);
+  });
+
+  it("Origin'siz (siteler arası) POST okundu 403 alır", async () => {
+    const c = setup();
+    const res = await c.app.inject({
+      method: "POST",
+      url: `/api/chats/${CHAT_A}/read`,
+      headers: { host: HOST, cookie: "izgi=ana" },
+    });
+    expect(res.statusCode).toBe(403);
+    expect(c.markRead).not.toHaveBeenCalled();
+  });
+});
+
+describe("SSE kullanıcı başına üst sınır (B14)", () => {
+  it(`aynı kullanıcının ${SSE_PER_USER + 1}. bağlantısı en eskiyi kapatır; başka kullanıcı etkilenmez`, async () => {
+    const c = setup();
+    await c.app.listen({ host: "127.0.0.1", port: 0 });
+    const { port } = c.app.server.address() as AddressInfo;
+    const open = (cookie: string) =>
+      new Promise<{ ended: Promise<void>; destroy: () => void }>((resolve, reject) => {
+        const request = get(
+          { port, path: "/api/events", headers: { host: HOST, cookie } },
+          (res) => {
+            const ended = new Promise<void>((done) => {
+              res.on("end", done);
+              res.on("close", done);
+            });
+            res.once("data", () => resolve({ ended, destroy: () => request.destroy() }));
+          },
+        );
+        request.on("error", reject);
+      });
+    const other = await open("izgi=bana");
+    const streams = [];
+    for (let i = 0; i < SSE_PER_USER; i++) streams.push(await open("izgi=ana"));
+    const state = new Map<number, boolean>();
+    streams.forEach((s, i) => void s.ended.then(() => state.set(i, true)));
+    let otherEnded = false;
+    void other.ended.then(() => (otherEnded = true));
+    const extra = await open("izgi=ana");
+    await streams[0]!.ended;
+    await new Promise((r) => setTimeout(r, 50));
+    expect(state.get(0)).toBe(true);
+    for (let i = 1; i < SSE_PER_USER; i++) expect(state.get(i), `bağlantı ${i}`).toBeUndefined();
+    expect(otherEnded).toBe(false);
+    for (const s of [...streams, extra, other]) s.destroy();
+    await c.app.close();
+  });
+});
+
+describe("rota sınıfları (B7): sınıfsız rota yok, varsayılan ret", () => {
+  it("kayıtlı her rota açıkça sınıflandırılmıştır", async () => {
+    const c = setup();
+    await c.app.ready();
+    const routes = registeredRoutes(c.app);
+    // Bilinen uçların hepsi listede (liste boş dönüp testi geçirmesin).
+    const urls = new Set(routes.map((r) => r.url));
+    for (const url of [
+      "/api/state",
+      "/api/events",
+      "/api/chats/:id/read",
+      "/api/users",
+      "/api/login",
+      "/api/chats/:id/notes",
+      "/api/reports/volume",
+      "/ingest/waha",
+    ]) {
+      expect(urls.has(url), url).toBe(true);
+    }
+    expect(routes.filter((r) => r.class === null)).toEqual([]);
+  });
+
+  it("sınıflandırılmamış rota çalışma zamanında 403 alır, işleyici çalışmaz", async () => {
+    const c = setup();
+    const handler = vi.fn(async () => ({ gizli: true }));
+    c.app.get("/api/sinifsiz-sahte", handler);
+    c.app.post("/api/sinifsiz-sahte", handler);
+    for (const who of ["yonetici", "ana", "oturumsuz"]) {
+      for (const method of ["GET", "POST"] as const) {
+        const res = await c.call(who, method, "/api/sinifsiz-sahte", {});
+        expect(res.statusCode, `${who} ${method}`).toBe(403);
+      }
+    }
+    expect(handler).not.toHaveBeenCalled();
+    const routes = registeredRoutes(c.app).filter((r) => r.url === "/api/sinifsiz-sahte");
+    expect(routes.length).toBeGreaterThan(0);
+    expect(routes.every((r) => r.class === null)).toBe(true);
+  });
+
+  it("bilinmeyen yol önceki gibi oturum ister, sonra 404", async () => {
+    const c = setup();
+    expect((await c.call("oturumsuz", "GET", "/api/yok-sahte")).statusCode).toBe(401);
+    expect((await c.call("ana", "GET", "/api/yok-sahte")).statusCode).toBe(404);
   });
 });

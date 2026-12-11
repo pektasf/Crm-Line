@@ -41,4 +41,13 @@ describe("hatalı deneme sınırı", () => {
     limiter.fail("z");
     expect(limiter.blocked("eski")).toBe(false);
   });
+
+  it("clearWhere yalnız koşula uyan anahtarları siler (B9: hesap kilidi tüm IP'lerde açılır)", () => {
+    const { limiter } = setup();
+    for (const key of ["ip1|a", "ip2|a", "ip1|b"]) for (let i = 0; i < 3; i++) limiter.fail(key);
+    limiter.clearWhere((key) => key.endsWith("|a"));
+    expect(limiter.blocked("ip1|a")).toBe(false);
+    expect(limiter.blocked("ip2|a")).toBe(false);
+    expect(limiter.blocked("ip1|b")).toBe(true);
+  });
 });

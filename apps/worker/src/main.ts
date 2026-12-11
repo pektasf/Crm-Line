@@ -111,7 +111,7 @@ const zohoTokens =
 const zoho = createZohoRecordsApi({
   apiBase: zohoConfig.apiBase,
   getAccessToken: zohoTokens
-    ? () => zohoTokens.getAccessToken()
+    ? (signal?: AbortSignal) => zohoTokens.getAccessToken(signal)
     : async () => (zohoAuth.kind === "static" ? zohoAuth.accessToken : ""),
   ...(zohoTokens ? { onUnauthorized: (token: string) => zohoTokens.invalidate(token) } : {}),
   timeoutMs: zohoConfig.requestTimeoutMs,

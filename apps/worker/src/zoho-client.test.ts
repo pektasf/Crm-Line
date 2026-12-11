@@ -239,6 +239,16 @@ describe("ZohoRecordsApi: 401'de token yenileme", () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
+  it("T-19/B12: lease signal'ı token isteğine de iletilir", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(response(200, SUCCESS));
+    const { client, getAccessToken } = withRefresh(fetchImpl);
+    const controller = new AbortController();
+
+    await client.updateFields({ ...UPDATE, signal: controller.signal });
+
+    expect(getAccessToken).toHaveBeenCalledWith(controller.signal);
+  });
+
   it("onUnauthorized verilmemişse (statik token) yeniden denemez", async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(response(401, {}));
     await expect(api(fetchImpl).updateFields(UPDATE)).rejects.toBeInstanceOf(ZohoTransientError);

@@ -25,8 +25,23 @@ import { ZohoTransientError } from "./zoho-client.js";
  * Hata kodları yalnızca "oauth_*" kodudur; sırlar ve token hata/log'a girmez.
  */
 
+/**
+ * OAuth/kimlik bilgisi hatası (T-17, T-19/B12): iptal edilmiş refresh token, yanlış secret,
+ * hesaplar sunucusuna ulaşılamaması. Bu sağlayıcıdan çıkan her hata budur; çağıran (field-sync)
+ * kodun önekine değil sınıfa bakar. Geçici hatanın alt sınıfıdır: diğer çağıranlar için davranış
+ * değişmez.
+ */
+export class ZohoAuthError extends ZohoTransientError {
+  override name = "ZohoAuthError";
+}
+
 export interface ZohoTokenProvider {
-  getAccessToken(): Promise<string>;
+  /**
+   * `signal` (ör. iş lease'i) iptal olursa yalnız bu çağıranın beklemesi biter
+   * (`ZohoTransientError("aborted")`, kimlik hatası sayılmaz). Ortak (tek uçuş) yenileme isteği
+   * iptal edilmez: başka çağıranlar da bekliyor olabilir; kendi zaman aşımıyla sınırlıdır.
+   */
+  getAccessToken(signal?: AbortSignal): Promise<string>;
   /**
    * Zoho'nun 401 ile reddettiği token'ı bildirir. Önbellekteki token buysa
    * silinir; başka bir çağrı zaten yenilemişse dokunulmaz (gereksiz yenileme yok).
@@ -68,6 +83,24 @@ function oauthErrorCode(body: unknown): string | null {
   return /^[a-z][a-z0-9_]{0,40}$/.test(error) ? `oauth_${error}` : "oauth_rejected";
 }
 
+/** Ortak sözü bekler; signal iptal olunca yalnız bu bekleyiş biter. */
+function abortable(shared: Promise<string>, signal: AbortSignal): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
+    const onAbort = () => reject(new ZohoTransientError("aborted"));
+    signal.addEventListener("abort", onAbort, { once: true });
+    shared.then(
+      (token) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(token);
+      },
+      (error: unknown) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      },
+    );
+  });
+}
+
 export function createZohoTokenProvider(options: ZohoTokenProviderOptions): ZohoTokenProvider {
   const fetchImpl = options.fetchImpl ?? fetch;
   const now = options.now ?? (() => new Date());
@@ -98,17 +131,17 @@ export function createZohoTokenProvider(options: ZohoTokenProviderOptions): Zoho
         signal: AbortSignal.timeout(timeoutMs),
       });
     } catch {
-      throw new ZohoTransientError("oauth_network");
+      throw new ZohoAuthError("oauth_network");
     }
     if (res.status >= 300 && res.status < 400) {
       await res.body?.cancel();
-      throw new ZohoTransientError("oauth_redirect_blocked");
+      throw new ZohoAuthError("oauth_redirect_blocked");
     }
 
     const body: unknown = await res.json().catch(() => null);
     const errorCode = oauthErrorCode(body);
-    if (errorCode) throw new ZohoTransientError(errorCode);
-    if (!res.ok) throw new ZohoTransientError(`oauth_http_${res.status}`);
+    if (errorCode) throw new ZohoAuthError(errorCode);
+    if (!res.ok) throw new ZohoAuthError(`oauth_http_${res.status}`);
 
     const { access_token: token, expires_in: expiresIn } = (body ?? {}) as {
       access_token?: unknown;
@@ -121,7 +154,7 @@ export function createZohoTokenProvider(options: ZohoTokenProviderOptions): Zoho
       !Number.isFinite(expiresIn) ||
       expiresIn <= 0
     ) {
-      throw new ZohoTransientError("oauth_invalid_response");
+      throw new ZohoAuthError("oauth_invalid_response");
     }
     const ttl = expiresIn * 1000;
     const issuedAt = now().getTime();
@@ -130,10 +163,11 @@ export function createZohoTokenProvider(options: ZohoTokenProviderOptions): Zoho
   }
 
   return {
-    async getAccessToken() {
+    async getAccessToken(signal) {
+      if (signal?.aborted) throw new ZohoTransientError("aborted");
       const t = now().getTime();
       if (cached && t < cached.usableUntil) return cached.token;
-      if (failure && t < failure.until) throw new ZohoTransientError(failure.code);
+      if (failure && t < failure.until) throw new ZohoAuthError(failure.code);
       inFlight ??= refresh()
         .then(
           (token) => {
@@ -143,13 +177,13 @@ export function createZohoTokenProvider(options: ZohoTokenProviderOptions): Zoho
           (error: unknown) => {
             const code = error instanceof ZohoTransientError ? error.code : "oauth_unknown";
             failure = { code, until: now().getTime() + cooldownMs };
-            throw error;
+            throw error instanceof ZohoAuthError ? error : new ZohoAuthError(code);
           },
         )
         .finally(() => {
           inFlight = null;
         });
-      return inFlight;
+      return signal ? abortable(inFlight, signal) : inFlight;
     },
     invalidate(rejectedToken) {
       if (

@@ -322,7 +322,7 @@ describe("panel", () => {
     expect(waha.connect).toHaveBeenCalled();
   });
 
-  it("durumu ve mesajı JSON olarak verir; okundu yalnız istenince işaretlenir", async () => {
+  it("durumu ve mesajı JSON olarak verir; okundu yalnız POST ile işaretlenir", async () => {
     const markRead = vi.fn(async () => {});
     const { app } = setup({
       markRead,
@@ -346,7 +346,14 @@ describe("panel", () => {
     expect(res.headers["content-security-policy"]).not.toContain("unsafe");
     expect(res.headers["cache-control"]).toBe("no-store");
     expect(markRead).not.toHaveBeenCalled();
+    // B13: GET durum değiştirmez; okundu POST ile işaretlenir.
     await app.inject({ url: `${url}&read=1`, headers: { host: HOST, cookie: ADMIN_COOKIE } });
+    expect(markRead).not.toHaveBeenCalled();
+    await app.inject({
+      method: "POST",
+      url: "/api/chats/00000000-0000-4000-8000-000000000009/read",
+      headers: { host: HOST, origin: `http://${HOST}`, cookie: ADMIN_COOKIE },
+    });
     expect(markRead).toHaveBeenCalledOnce();
   });
 });
@@ -486,6 +493,23 @@ describe("hat ayrımı", () => {
     const res = await ingest(app, { ...event(), session: "baska" });
     expect(res.json()).toEqual({ result: "ignored" });
     expect(saved).toHaveLength(0);
+  });
+});
+
+describe("giriş hız sınırı (B9)", () => {
+  it("giriş ucu istemci IP'sini hız sınırına iletir", async () => {
+    const { app, auth } = setup();
+    const login = vi.fn(async () => null);
+    auth.login = login;
+    const res = await app.inject({
+      method: "POST",
+      url: "/api/login",
+      remoteAddress: "198.51.100.7",
+      headers: { host: HOST, origin: `http://${HOST}`, "content-type": "application/json" },
+      payload: JSON.stringify({ email: "a@example.invalid", password: "yanlis" }),
+    });
+    expect(res.statusCode).toBe(401);
+    expect(login).toHaveBeenCalledWith("a@example.invalid", "yanlis", "198.51.100.7");
   });
 });
 

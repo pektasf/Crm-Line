@@ -18,8 +18,10 @@ export function useLiveState(chatId: string | null) {
   const reload = useCallback(async () => {
     const request = ++latest.current;
     try {
-      // Arka plandaki sekme sohbeti okunmuş saymaz.
-      const next = await api.state(chatId, !document.hidden);
+      // Arka plandaki sekme sohbeti okunmuş saymaz. Okundu önce işaretlenir ki dönen durumda
+      // sayaç sıfırlanmış görünsün; hata yüklemeyi engellemez (B13: GET durum değiştirmez).
+      if (chatId && !document.hidden) await api.markRead(chatId).catch(() => undefined);
+      const next = await api.state(chatId);
       // Eski bir yanıt, seçili sohbetin mesajlarının üzerine yazmasın.
       if (request !== latest.current) return;
       setState(next);

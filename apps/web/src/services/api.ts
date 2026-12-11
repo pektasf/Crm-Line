@@ -71,10 +71,11 @@ export const api = {
   setup: (input: object) => post("/api/setup", input),
   login: (input: object) => post("/api/login", input),
   logout: () => post("/api/logout"),
-  state: (chat: string | null, read: boolean) =>
-    get<StateView>(
-      chat ? `/api/state?${new URLSearchParams({ chat, read: read ? "1" : "0" })}` : "/api/state",
-    ),
+  /** Salt okunur; okundu işareti ayrı POST'tadır (B13). */
+  state: (chat: string | null) =>
+    get<StateView>(chat ? `/api/state?${new URLSearchParams({ chat })}` : "/api/state"),
+  /** Sohbeti okundu işaretler; yalnız sohbetin sahibinin sayacı sıfırlanır (sunucu kuralı). */
+  markRead: (chat: string) => post(`/api/chats/${chat}/read`),
   users: () => get<User[]>("/api/users"),
   createUser: (input: object) => post("/api/users", input),
   activity: () => get<UserActivityView[]>("/api/users/activity"),

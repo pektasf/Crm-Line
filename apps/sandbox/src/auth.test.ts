@@ -71,6 +71,65 @@ describe("giriş", () => {
   });
 });
 
+// Her deneme scrypt hesaplar; çok denemeli testler paralel koşuda 5 sn varsayılanını aşabilir.
+describe("giriş hız sınırı: IP + hesap (B9)", { timeout: 60_000 }, () => {
+  const ATTACKER = "198.51.100.7"; // belgeleme aralığı (RFC 5737), sahte
+  const VICTIM = "203.0.113.9";
+
+  it("başka IP'den gelen hatalar hesabı kilitlemez (hesap kilitleme DoS'u)", async () => {
+    const { auth } = setup();
+    await auth.setup(first);
+    for (let i = 0; i < 5; i++) await auth.login(user.email, "yanlis-parola", ATTACKER);
+    // Saldırgan IP'si bu hesap için kilitli; doğru parola bile oradan geçmez.
+    expect(await auth.login(user.email, first.password, ATTACKER)).toBeNull();
+    // Gerçek kullanıcı kendi IP'sinden girer.
+    expect(await auth.login(user.email, first.password, VICTIM)).toBeTruthy();
+  });
+
+  it("tek IP'den çok hesaba yayılan deneme (parola püskürtme) IP'yi kilitler", async () => {
+    const { auth, advance } = setup();
+    await auth.setup(first);
+    for (let i = 0; i < 20; i++) {
+      await auth.login(`sahte${i}@example.invalid`, "yanlis-parola", ATTACKER);
+    }
+    expect(await auth.login(user.email, first.password, ATTACKER)).toBeNull();
+    expect(await auth.login(user.email, first.password, VICTIM)).toBeTruthy();
+    advance(15 * 60_000 + 1);
+    expect(await auth.login(user.email, first.password, ATTACKER)).toBeTruthy();
+  });
+
+  it("çok IP'den dağıtık deneme hesap üst sınırında (50) kilitlenir", async () => {
+    const { auth } = setup();
+    await auth.setup(first);
+    for (let ip = 0; ip < 10; ip++) {
+      for (let i = 0; i < 5; i++) await auth.login(user.email, "yanlis-parola", `192.0.2.${ip}`);
+    }
+    expect(await auth.login(user.email, first.password, VICTIM)).toBeNull();
+  });
+
+  it("başarılı giriş IP sayacını sıfırlamaz (geçerli hesapla sayaç aklanmaz)", async () => {
+    const { auth } = setup();
+    await auth.setup(first);
+    for (let i = 0; i < 19; i++) {
+      await auth.login(`sahte${i}@example.invalid`, "yanlis-parola", ATTACKER);
+    }
+    expect(await auth.login(user.email, first.password, ATTACKER)).toBeTruthy();
+    await auth.login("sahte-son@example.invalid", "yanlis-parola", ATTACKER);
+    expect(await auth.login(user.email, first.password, ATTACKER)).toBeNull();
+  });
+
+  it("parola sıfırlama hesabın tüm IP'lerdeki kilidini açar", async () => {
+    const admin: User = { ...user, id: "yonetici", role: "admin" };
+    const { auth } = setup();
+    await auth.setup(first);
+    for (const ip of [ATTACKER, VICTIM]) {
+      for (let i = 0; i < 5; i++) await auth.login(user.email, "yanlis-parola", ip);
+    }
+    const { password } = await auth.resetPassword(admin, "u");
+    expect(await auth.login(user.email, password!, VICTIM)).toBeTruthy();
+  });
+});
+
 describe("yönetici işlemleri (K38)", () => {
   const admin: User = { ...user, id: "yonetici", role: "admin" };
 
