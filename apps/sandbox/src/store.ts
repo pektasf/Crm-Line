@@ -82,6 +82,8 @@ export interface OwnerPeriod {
 }
 
 export interface SandboxStore extends FieldJobStore, TransferSource {
+  /** Veritabanı saati: `created_at` ile karşılaştırılacak sınırlar buradan alınır (saat kayması). */
+  dbNow(): Promise<Date>;
   /** Sahiplik dönemleri (yeniden eskiye) ve her dönemde sohbetteki mesajlar. */
   ownerHistory(chatId: string): Promise<OwnerPeriod[]>;
   /** Açılışta: yarım kalan işleri geri alır, işi olmayan bağlı sohbetlere iş açar. */
@@ -536,6 +538,11 @@ export function createStore(db: Kysely<unknown>, contentKey: Buffer): SandboxSto
         HAVING p.owner IS NOT NULL OR count(m.id) > 0
         ORDER BY p.f DESC NULLS LAST`.execute(db);
       return rows;
+    },
+
+    async dbNow() {
+      const { rows } = await sql<{ t: Date }>`SELECT clock_timestamp() AS t`.execute(db);
+      return rows[0]!.t;
     },
 
     async firstInbound(chatId, until, limit) {
