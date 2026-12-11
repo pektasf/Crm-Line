@@ -92,9 +92,11 @@ export function ChatList({
   updatedAt,
   onRetry,
   isAdmin,
+  userName,
 }: {
   /** Danışmanda hat süzgeci ve "Hat" etiketi yoktur (tek hat, sahibi kendisi; ADR-021). */
   isAdmin: boolean;
+  userName?: (userId: string | null) => string;
   state: StateView;
   /** Panel kullanıcısının adı ("Bana atanan"). */
   me: string;
@@ -247,7 +249,15 @@ export function ChatList({
               aria-label="Sohbet ara"
             />
           </label>
-          {isAdmin && <LinePicker lines={lines} chats={chats} value={lineId} onChange={onLine} />}
+          {isAdmin && (
+            <LinePicker
+              lines={lines}
+              chats={chats}
+              value={lineId}
+              onChange={onLine}
+              {...(userName ? { userName } : {})}
+            />
+          )}
           <FilterMenu
             assign={assign}
             status={status}

@@ -45,6 +45,7 @@ export function Inbox({
   chatId,
   reload,
   isAdmin,
+  userName,
   lineId,
   onLine,
 }: {
@@ -56,6 +57,8 @@ export function Inbox({
   onLine: (id: string) => void;
   /** Danışmanda hat süzgeci ve "Müdahale et" yoktur (ADR-021). */
   isAdmin: boolean;
+  /** Hat sahibinin adı (hat seçicide gösterilir/aranır); yalnız yönetici. */
+  userName?: (userId: string | null) => string;
   state: StateView;
   /** Panel kullanıcısının adı ("Bana atanan" süzgeci). */
   me: string;
@@ -116,6 +119,7 @@ export function Inbox({
         }}
         onQuery={setQuery}
         onLine={onLine}
+        {...(userName ? { userName } : {})}
         onPill={setPill}
         onAssign={setAssign}
         onStatus={setStatus}
