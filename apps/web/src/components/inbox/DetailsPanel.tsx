@@ -63,6 +63,14 @@ export function DetailsPanel({
       .catch(() => setHistory([]));
   }, [chat.id, chat.owner, chat.count]);
 
+  // Esc çekmeceyi kapatır; odak "Ayrıntılar" düğmesine döner (Inbox). İç öğe Esc'i kullandıysa
+  // (defaultPrevented) dokunulmaz.
+  const onKey = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.key !== "Escape" || e.defaultPrevented) return;
+    e.preventDefault();
+    onClose();
+  };
+
   // Sekme deseni (APG): ←/→ sekmeler arasında gezer ve seçer, Home/End uçlara.
   const onTabKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const index = TABS.findIndex(([key]) => key === tab);
@@ -84,7 +92,12 @@ export function DetailsPanel({
   };
 
   return (
-    <aside className="details" id="chat-details" aria-label="Zoho ve kişi bilgisi">
+    <aside
+      className="details"
+      id="chat-details"
+      aria-label="Zoho ve kişi bilgisi"
+      onKeyDown={onKey}
+    >
       <header className="details__head">
         <div className="segmented" role="tablist" aria-label="Ayrıntılar" onKeyDown={onTabKey}>
           {TABS.map(([key, label]) => (
@@ -118,9 +131,11 @@ export function DetailsPanel({
           id="details-panel-summary"
           aria-labelledby="details-tab-summary"
         >
-          <section className="card">
-            <header className="card__head">
-              <h3>Zoho Lead</h3>
+          <section className="details__section" aria-labelledby="details-h-lead">
+            <header className="details__sectionhead">
+              <h3 id="details-h-lead" className="details__label">
+                Zoho Lead
+              </h3>
               {chat.zohoError ? (
                 <Badge tone="warn" icon="alert">
                   Hata
@@ -143,7 +158,7 @@ export function DetailsPanel({
                 <Icon name="alert" /> {chat.zohoError}
               </p>
             )}
-            <dl>
+            <dl className="details__facts">
               <dt>Sahip</dt>
               <dd>{chat.owner ?? "yok"}</dd>
               <dt>Son mesaj</dt>
@@ -151,7 +166,7 @@ export function DetailsPanel({
                 {dayAndClock(chat.lastAt)} · {chat.lastDirection === "in" ? "gelen" : "giden"}
               </dd>
               <dt>Mesaj sayısı</dt>
-              <dd>{chat.count}</dd>
+              <dd className="details__num">{chat.count}</dd>
             </dl>
             {chat.leadUrl && (
               <a className="btn btn--sm" href={chat.leadUrl} target="_blank" rel="noreferrer">
@@ -170,11 +185,14 @@ export function DetailsPanel({
           id="details-panel-person"
           aria-labelledby="details-tab-person"
         >
-          <section className="card">
-            <h3>{chatTitle(chat)}</h3>
-            <dl>
+          <section className="details__section" aria-labelledby="details-h-person">
+            <h3 id="details-h-person" className="details__label">
+              Kişi
+            </h3>
+            <p className="details__name">{chatTitle(chat)}</p>
+            <dl className="details__facts">
               <dt>Telefon</dt>
-              <dd className="details__phone">
+              <dd className="details__phone mono">
                 {phone === undefined ? (
                   <>
                     <span className="skel skel--w-sm" aria-hidden="true" />
@@ -187,15 +205,17 @@ export function DetailsPanel({
             </dl>
           </section>
 
-          <section className="card">
-            <h3>Sahiplik geçmişi</h3>
+          <section className="details__section" aria-labelledby="details-h-history">
+            <h3 id="details-h-history" className="details__label">
+              Sahiplik geçmişi
+            </h3>
             {history.length === 0 && <p className="muted">Kayıt yok.</p>}
             <ol className="history">
               {history.map((p, i) => (
                 <li key={i}>
                   <b>{p.owner ?? "Sahip kaydından önce"}</b>
                   {p.from && (
-                    <small>
+                    <small className="mono">
                       {dayAndClock(p.from)} – {p.to ? dayAndClock(p.to) : "şimdi"}
                     </small>
                   )}

@@ -34,8 +34,8 @@ export function TagsSection({
   };
 
   return (
-    <section className="card" aria-label="Etiketler">
-      <h3>Etiketler</h3>
+    <section className="details__section" aria-label="Etiketler">
+      <h3 className="details__label">Etiketler</h3>
       {own.length === 0 && <p className="muted">Etiket yok.</p>}
       <ul className="tagrow">
         {own.map((t) => (
