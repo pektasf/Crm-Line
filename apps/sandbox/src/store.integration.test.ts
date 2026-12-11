@@ -491,7 +491,10 @@ describe.skipIf(!url)("sandbox store (gerçek PostgreSQL)", () => {
     // Sınır DB saatinden alınır: kayıtlar DB saatiyle yazılır, Docker VM saati ana makineden
     // saniyenin altında kayabilir (aralıklı kırılmanın nedeni).
     const after = await sql<{ t: Date }>`SELECT clock_timestamp() AS t`.execute(db);
-    expect((await store.firstInbound(chat.id, after.rows[0]!.t, 1)).messages).toHaveLength(1);
+    // Sonradan kaydedilen "3" de yeni sınırda içeri alınır (sınır dışında kalmaz).
+    expect(
+      (await store.firstInbound(chat.id, after.rows[0]!.t, 10)).messages.map((m) => m.text),
+    ).toEqual(["sahte 1", "sahte 2", "sahte 3"]);
   });
 
   it("dbNow: DB saatiyle alınan sınır az önce kaydedilen mesajı dışarıda bırakmaz", async () => {

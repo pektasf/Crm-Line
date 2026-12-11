@@ -248,7 +248,7 @@ export function createFirstTransfer(deps: {
         ...state,
         [chatId]: {
           leadId,
-          at: (at ?? new Date(now())).toISOString(),
+          at: (at && !Number.isNaN(at.getTime()) ? at : new Date(now())).toISOString(),
           done: [],
           failed: {},
           tries: {},
