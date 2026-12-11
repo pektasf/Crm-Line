@@ -26,12 +26,14 @@ export function MyLine({
     <div className={offline ? "page page--stale" : "page"}>
       <h1 className="sr-only">Hattım</h1>
       {state.lines.length === 0 && (
-        <EmptyState
-          compact
-          icon="phone"
-          title="Henüz hat yok"
-          description="Size henüz hat açılmadı; yöneticinize başvurun."
-        />
+        <section className="card">
+          <EmptyState
+            compact
+            icon="phone"
+            title="Henüz hat yok"
+            description="Size henüz hat açılmadı; yöneticinize başvurun."
+          />
+        </section>
       )}
       <div className="stats">
         {state.lines.map((l) => (
@@ -50,15 +52,28 @@ export function MyLine({
           tone={waiting > 0 ? "caution" : "neutral"}
         />
       </div>
-      <p className="myline__actions">
-        <a className="btn" href={inboxHash(null)}>
-          <Icon name="inbox" /> Gelen kutusuna git
-        </a>
-        <button type="button" className="btn" onClick={onLogout}>
-          <Icon name="logout" /> Çıkış
-        </button>
-      </p>
-      <ChangePassword />
+      <section className="card tablecard" aria-labelledby="myline-account">
+        <header className="cardhead">
+          <div className="cardhead__title">
+            <span className="cardhead__icon" aria-hidden="true">
+              <Icon name="lock" />
+            </span>
+            <div>
+              <h2 id="myline-account">Hesap</h2>
+              <p>Sohbetler yalnız Gelen kutusunda görünür</p>
+            </div>
+          </div>
+          <div className="cardhead__actions myline__actions">
+            <a className="btn btn--primary" href={inboxHash(null)}>
+              <Icon name="inbox" /> Gelen kutusuna git
+            </a>
+            <button type="button" className="btn btn--ghost" onClick={onLogout}>
+              <Icon name="logout" /> Çıkış
+            </button>
+          </div>
+        </header>
+        <ChangePassword bare />
+      </section>
     </div>
   );
 }

@@ -17,6 +17,7 @@ import { formValues } from "../auth/Login";
 import { Avatar } from "../ui/Avatar";
 import { Badge } from "../ui/Badge";
 import { EmptyState } from "../ui/EmptyState";
+import { Field } from "../ui/Field";
 import { Icon } from "../ui/Icon";
 import { Kpi } from "../ui/Kpi";
 import { LineStatus } from "../ui/LineStatus";
@@ -303,18 +304,23 @@ export function UsersPage({
             });
           }}
         >
+          <div className="inlineform__head">
+            <h2>{form.kind === "add" ? "Kullanıcı ekle" : "Kullanıcıyı düzenle"}</h2>
+            <p>
+              {form.kind === "add"
+                ? "Parolayı siz belirlersiniz; kullanıcıya güvenli yoldan iletin."
+                : (editing?.email ?? "")}
+            </p>
+          </div>
           {form.kind === "add" ? (
-            <>
-              <label>
-                Ad soyad
+            <div className="formgrid">
+              <Field label="Ad soyad" error="Ad soyad gerekli.">
                 <input name="name" required />
-              </label>
-              <label>
-                E-posta
+              </Field>
+              <Field label="E-posta" error="Geçerli bir e-posta yazın.">
                 <input name="email" type="email" required />
-              </label>
-              <label>
-                Parola
+              </Field>
+              <Field label="Parola" hint="En az 8 karakter." error="En az 8 karakter olmalı.">
                 <input
                   name="password"
                   type="password"
@@ -322,37 +328,38 @@ export function UsersPage({
                   autoComplete="new-password"
                   required
                 />
-              </label>
-              <label>
-                Rol
+              </Field>
+              <Field label="Rol">
                 <select name="role">
                   <option value="agent">Danışman</option>
                   <option value="admin">Yönetici</option>
                 </select>
-              </label>
-              <button className="btn btn--primary">Ekle</button>
-            </>
+              </Field>
+            </div>
           ) : (
             editing && (
-              <>
-                <label>
-                  Ad soyad
+              <div className="formgrid">
+                <Field label="Ad soyad" error="Ad soyad gerekli.">
                   <input name="name" defaultValue={editing.name} maxLength={80} required />
-                </label>
-                <label>
-                  Rol
+                </Field>
+                <Field
+                  label="Rol"
+                  hint={editing.id === me.id ? "Kendi rolünüzü değiştiremezsiniz." : undefined}
+                >
                   <select name="role" defaultValue={editing.role} disabled={editing.id === me.id}>
                     <option value="agent">Danışman</option>
                     <option value="admin">Yönetici</option>
                   </select>
-                </label>
-                <button className="btn btn--primary">Kaydet</button>
-              </>
+                </Field>
+              </div>
             )
           )}
-          <button type="button" className="btn" onClick={closeForm}>
-            Vazgeç
-          </button>
+          <div className="formactions">
+            <button type="button" className="btn btn--ghost" onClick={closeForm}>
+              Vazgeç
+            </button>
+            <button className="btn btn--primary">{form.kind === "add" ? "Ekle" : "Kaydet"}</button>
+          </div>
         </form>
       )}
       <p role="status" className={note ? undefined : "sr-only"}>

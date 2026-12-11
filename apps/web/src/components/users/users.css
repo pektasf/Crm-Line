@@ -1,6 +1,7 @@
 /* Kullanıcı yönetimi ve takibi (K38). Genel belirteçler styles/tokens.css'ten gelir. */
-.row--off {
-  opacity: 0.6;
+/* Askıdaki kullanıcı: saydamlık yerine soluk metin (ADR-017: kontrast korunur). */
+.row--off td {
+  color: var(--muted);
 }
 
 .secret {
@@ -21,30 +22,36 @@
   user-select: all;
 }
 
-.pwchange {
-  padding: var(--space-3) var(--space-4);
+/* Parola değiştirme: açılır satır (.disclosure, ui.css); özet altında kısa açıklama. */
+.pwchange__summary {
+  display: grid;
+  gap: 2px;
+  padding-block: var(--space-3);
 }
 
-.pwchange summary {
-  cursor: pointer;
-  font-weight: 600;
+.pwchange__summary small {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-weight: 400;
 }
 
 .ops {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
   gap: var(--space-4);
-  padding: var(--space-4);
+  padding: var(--space-4) var(--space-5);
 }
 
+/* Gömük yüzey (dilim 9): kart içinde ikinci kenar çizgisi yerine zemin tonu. */
 .ops__block {
   display: grid;
+  grid-template-rows: auto 1fr auto;
   align-content: start;
   justify-items: start;
   gap: var(--space-2);
   padding: var(--space-4);
-  border: 1px solid var(--border);
   border-radius: var(--radius-md);
+  background: var(--surface-sunken);
 }
 
 .ops__title {
@@ -59,7 +66,7 @@
 }
 
 .ops__note {
-  padding: 0 var(--space-4) var(--space-4);
+  padding: 0 var(--space-5) var(--space-4);
   font-size: var(--fs-sm);
 }
 
@@ -137,9 +144,4 @@
 .rowmenu__item:disabled {
   cursor: not-allowed;
   opacity: 0.5;
-}
-
-/* Ayarlar > Hesap: kart başlığı zaten var, açılır form çerçevesiz. */
-.pwchange--bare {
-  padding: var(--space-3) var(--space-4);
 }

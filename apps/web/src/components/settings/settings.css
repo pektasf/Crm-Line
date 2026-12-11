@@ -1,7 +1,10 @@
-/* Ayarlar sayfası (sözleşme §6): solda 200px bölüm listesi, sağda en çok 880px kartlar. */
+/*
+ * Ayarlar sayfası (sözleşme §6; tasarım dili v2): solda 220px yapışkan bölüm kartı (ikonlu,
+ * son gidilen bölüm vurgulu), sağda en çok 880px kartlar.
+ */
 .settings {
   display: grid;
-  grid-template-columns: 200px minmax(0, 880px);
+  grid-template-columns: 220px minmax(0, 880px);
   align-items: start;
   gap: var(--space-6);
 }
@@ -9,28 +12,79 @@
 .settings__nav {
   position: sticky;
   top: 0;
+  padding: var(--space-2);
+}
+
+.settings__navtitle {
+  padding: var(--space-2) var(--space-3) var(--space-1);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .settings__nav ul {
   display: grid;
-  gap: var(--space-1);
+  gap: 2px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .settings__nav a {
-  display: block;
-  padding: var(--space-2) var(--space-3);
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 36px;
+  padding: 0 var(--space-3);
   border-radius: var(--radius-md);
   color: var(--text-2);
   font-size: var(--fs-ui);
+  font-weight: 500;
   text-decoration: none;
 }
 
-.settings__nav a:hover {
+.settings__nav a .icon {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+
+/* Üzerine gelme: opaklıkla beliren zemin katmanı (ortak düğme deseni). */
+.settings__nav a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
   background: var(--hover);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.settings__nav a:hover {
   color: var(--text);
+}
+
+.settings__nav a:hover::after {
+  opacity: 1;
+}
+
+.settings__nav a[aria-current="location"] {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.settings__nav a[aria-current="location"]::after {
+  background: var(--accent-weak);
+  opacity: 1;
+}
+
+.settings__nav a[aria-current="location"] .icon {
+  color: var(--accent);
 }
 
 .settings__main {
@@ -43,31 +97,8 @@
   scroll-margin-top: var(--space-2);
 }
 
-.settings__section .zohocard {
-  margin-bottom: 0;
-}
-
 .settings__section h2:focus-visible {
   outline-offset: 2px;
-}
-
-.settings__pad {
-  display: grid;
-  justify-items: start;
-  gap: var(--space-3);
-  padding: var(--space-4);
-}
-
-.settings__hint {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--fs-sm);
-}
-
-.settings__check {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
 }
 
 .settings__list {
@@ -80,46 +111,45 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  min-height: 48px;
-  padding: var(--space-2) var(--space-4);
+  min-height: 52px;
+  padding: var(--space-2) var(--space-5);
   border-bottom: 1px solid var(--border);
+}
+
+.settings__list li:last-child {
+  border-bottom: 0;
+}
+
+.settings__list li:hover {
+  background: var(--row-hover);
 }
 
 .settings__item {
   display: grid;
   flex: 1;
+  gap: 2px;
   min-width: 0;
 }
 
 .settings__itemtitle {
+  color: var(--text);
+  font-size: var(--fs-ui);
   font-weight: 600;
 }
 
-.settings__form {
-  border-top: 1px solid var(--border);
-}
-
-.settings__wide {
-  flex-basis: 100%;
-}
-
-.settings__form textarea {
-  width: 100%;
-}
-
 .settings__alert {
-  margin: var(--space-3) var(--space-4) 0;
+  margin: var(--space-3) var(--space-5) 0;
 }
 
 .settings__note {
   margin: 0;
-  padding: 0 var(--space-4) var(--space-3);
+  padding: 0 var(--space-5) var(--space-4);
   color: var(--text-2);
   font-size: var(--fs-sm);
 }
 
 .settings__skel .pageskel__row {
-  padding-inline: var(--space-4);
+  padding-inline: var(--space-5);
 }
 
 .settings__info {
@@ -129,8 +159,9 @@
 .settings__info > div {
   display: flex;
   gap: var(--space-4);
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-3) var(--space-5);
   border-bottom: 1px solid var(--border);
+  font-size: var(--fs-ui);
 }
 
 .settings__info > div:last-child {
@@ -144,6 +175,20 @@
 
 .settings__info dd {
   margin: 0;
+  color: var(--text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Zoho kartı (components/zoho/ZohoCard.tsx). */
+.zohocard__loading {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.zohocard__error {
+  color: var(--warn);
+  font-weight: 500;
 }
 
 @media (max-width: 1199px) {
@@ -153,5 +198,16 @@
 
   .settings__nav {
     display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .settings__info > div {
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+
+  .settings__info dt {
+    flex-basis: auto;
   }
 }

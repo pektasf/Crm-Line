@@ -1,13 +1,38 @@
-/* Satır içi form (Hatlar, Kullanıcılar). */
+/*
+ * Satır içi form kartı (Kullanıcılar ekle/düzenle, parola). Dilim 9: iç yapı başlık +
+ * alan ızgarası (.formgrid) + eylem satırı (.formactions); bkz. ui.css form bölümü.
+ */
 
 .inlineform {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--space-3);
-  padding: var(--space-4);
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5);
 }
 
-.inlineform label {
-  flex: 1 1 180px;
+.inlineform__head {
+  display: grid;
+  gap: 2px;
+}
+
+.inlineform__head h2 {
+  font-size: var(--fs-card-title);
+  font-weight: 600;
+}
+
+.inlineform__head p {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+/* Ayrı kart olarak açılan form: dikkat çekmek için yükseltilmiş yüzey. */
+.card.inlineform {
+  box-shadow: var(--shadow-raised);
+  animation: form-enter var(--dur) var(--ease-out);
+}
+
+@keyframes form-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
 }
