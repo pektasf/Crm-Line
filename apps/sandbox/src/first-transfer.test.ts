@@ -114,6 +114,22 @@ describe("ilk aktarım (K40)", () => {
     expect(transfer.status()).toEqual({ pending: 0, failed: 0 });
   });
 
+  it("sınır anı verilirse (DB saati) uygulama saati yerine o kullanılır", async () => {
+    const { transfer, until } = setup([text("m1", 1)]);
+    const dbTime = new Date("2026-12-01T12:00:05.000Z");
+    transfer.enqueue("c1", "L1", dbTime);
+    await transfer.run();
+    expect(until).toHaveBeenCalledWith(dbTime);
+  });
+
+  it("sınır anı verilmezse uygulama saati kullanılır", async () => {
+    const { transfer, until } = setup([text("m1", 1)]);
+    transfer.enqueue("c1", "L1");
+    await transfer.run();
+    expect(until.mock.calls[0]![0]).toBeInstanceOf(Date);
+    expect(until).toHaveBeenCalledTimes(1);
+  });
+
   it("çift aktarım yok: ikinci tur ve ikinci enqueue hiçbir şey göndermez", async () => {
     const { transfer, zoho } = setup([text("m1", 1), image("m2", 2)]);
     transfer.enqueue("c1", "L1");

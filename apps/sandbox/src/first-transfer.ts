@@ -134,8 +134,12 @@ const halting = (code: string) =>
   code === "kill_switch" || code === "not_connected" || code.startsWith("oauth_");
 
 export interface FirstTransfer {
-  /** Yeni açılan Lead için aktarımı kaydeder; varsa dokunmaz (idempotent). */
-  enqueue(chatId: string, leadId: string): void;
+  /**
+   * Yeni açılan Lead için aktarımı kaydeder; varsa dokunmaz (idempotent). `at` sınır anıdır:
+   * mesaj kayıt zamanı (`created_at`) DB saatinden geldiği için üretimde DB saati verilmelidir
+   * (uygulama saati kayarsa ilk mesajlar aktarımdan düşebilir). Verilmezse uygulama saati.
+   */
+  enqueue(chatId: string, leadId: string, at?: Date): void;
   run(): Promise<void>;
   /** Panel için: tamamlanmamış sohbet ve vazgeçilen öğe sayısı. */
   status(): { pending: number; failed: number };
@@ -238,13 +242,13 @@ export function createFirstTransfer(deps: {
   }
 
   return {
-    enqueue(chatId, leadId) {
+    enqueue(chatId, leadId, at) {
       if (state[chatId]) return;
       state = {
         ...state,
         [chatId]: {
           leadId,
-          at: new Date(now()).toISOString(),
+          at: (at ?? new Date(now())).toISOString(),
           done: [],
           failed: {},
           tries: {},
