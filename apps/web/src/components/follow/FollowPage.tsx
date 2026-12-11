@@ -12,7 +12,6 @@ import { Icon } from "../ui/Icon";
 import { Kpi, type KpiTone } from "../ui/Kpi";
 import { LineStatus } from "../ui/LineStatus";
 import { Wait } from "../ui/Wait";
-import { OpsPanel } from "./OpsPanel";
 
 const LEVEL_TONE: Record<string, KpiTone> = {
   fresh: "neutral",
@@ -262,8 +261,6 @@ export function FollowPage({ state, offline = false }: { state: StateView; offli
           </div>
         )}
       </section>
-
-      <OpsPanel state={state} offline={offline} />
     </div>
   );
 }

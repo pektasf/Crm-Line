@@ -185,10 +185,6 @@
   flex: 1;
 }
 
-.lines-integration .zohocard {
-  margin-bottom: 0;
-}
-
 @media (max-width: 760px) {
   .toolbar__view {
     display: none;

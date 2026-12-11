@@ -21,7 +21,6 @@ import { Icon } from "../ui/Icon";
 import { Kpi } from "../ui/Kpi";
 import { LineStatus } from "../ui/LineStatus";
 import { Wait } from "../ui/Wait";
-import { ChangePassword } from "./ChangePassword";
 import { RowMenu, type RowMenuItem } from "./RowMenu";
 import "./users.css";
 
@@ -536,8 +535,6 @@ export function UsersPage({
           </div>
         )}
       </section>
-
-      <ChangePassword />
     </div>
   );
 }
