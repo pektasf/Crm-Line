@@ -4,6 +4,7 @@ import { cannedScopeLabel, firstLine } from "../../domain/settings";
 import { api, type CannedView } from "../../services/api";
 import { Badge } from "../ui/Badge";
 import { EmptyState } from "../ui/EmptyState";
+import { Check, Field } from "../ui/Field";
 import { Icon } from "../ui/Icon";
 import { Skeleton } from "../ui/Skeleton";
 
@@ -89,7 +90,9 @@ export function CannedSettings({ offline }: { offline: boolean }) {
                   {firstLine(c.body)}
                 </span>
               </div>
-              <Badge tone="neutral">{cannedScopeLabel(c.shared)}</Badge>
+              <Badge tone="neutral" icon={c.shared ? "users" : "lock"}>
+                {cannedScopeLabel(c.shared)}
+              </Badge>
               <button
                 type="button"
                 className="btn btn--sm btn--danger"
@@ -111,37 +114,64 @@ export function CannedSettings({ offline }: { offline: boolean }) {
         </p>
       )}
       <form
-        className="inlineform settings__form"
+        className="cardsection"
+        aria-labelledby="canned-new-title"
         onSubmit={(e) => {
           e.preventDefault();
           void add();
         }}
       >
-        <label>
-          Başlık
-          <input value={title} maxLength={60} required onChange={(e) => setTitle(e.target.value)} />
-        </label>
-        <label className="settings__wide">
-          Metin
-          <textarea
-            rows={3}
-            value={body}
-            maxLength={1000}
-            required
-            onChange={(e) => setBody(e.target.value)}
-          />
-        </label>
-        <label className="settings__check">
-          <input type="checkbox" checked={shared} onChange={(e) => setShared(e.target.checked)} />
-          Ekibe açık
-        </label>
-        <button
-          className="btn btn--primary"
-          disabled={offline || !title.trim() || !body.trim()}
-          title={blocked}
-        >
-          Ekle
-        </button>
+        <h3 className="cardsection__title" id="canned-new-title">
+          Yeni hazır yanıt
+        </h3>
+        <div className="formgrid">
+          <Field
+            label="Başlık"
+            full
+            count={`${title.length} / 60`}
+            hint="Listede ve / seçicide görünen kısa ad."
+            error="Başlık gerekli."
+          >
+            <input
+              value={title}
+              maxLength={60}
+              required
+              onChange={(e) => setTitle(e.target.value)}
+            />
+          </Field>
+          <Field
+            label="Metin"
+            full
+            count={`${body.length} / 1000`}
+            hint="Yanıt kutusunda / yazınca seçilir."
+            error="Metin gerekli."
+          >
+            <textarea
+              rows={3}
+              value={body}
+              maxLength={1000}
+              required
+              onChange={(e) => setBody(e.target.value)}
+            />
+          </Field>
+        </div>
+        <div className="formactions">
+          <span className="formactions__start">
+            <Check
+              label="Ekibe açık"
+              hint="Açıksa tüm danışmanlar görür; kapalıysa yalnız siz."
+              checked={shared}
+              onChange={(e) => setShared(e.target.checked)}
+            />
+          </span>
+          <button
+            className="btn btn--primary"
+            disabled={offline || !title.trim() || !body.trim()}
+            title={blocked}
+          >
+            <Icon name="plus" /> Ekle
+          </button>
+        </div>
       </form>
       <p role="status" className={note ? "settings__note" : "sr-only"}>
         {note}

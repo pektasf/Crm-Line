@@ -142,3 +142,67 @@ görsel kararlar değişti.
   QR süresi dolunca WAHA durumu doğrulanacak, `sentToday` telefondan gönderilenleri de sayar
   (gönderim sınırı için kullanılamaz), dilim 4a ve 7a uçları ADR + onay bekler.
 - **`--caution-strong` grafik dolgusu** olarak sınırda (3.09); grafiklerde `--caution` kullanılır.
+
+## Dilim 9 revizyonu: tasarım dili v2 (2026-12-11, `feat/tasarim-9-tasarim-dili`)
+
+Dayanak: ürün sahibi geri bildirimi (2026-12-11): (A) rail, ikon ve animasyonlar referansa göre çok
+sert; (B) sayfa içleri düz/ham, tutarlı bir tasarım dili yok (Ayarlar örneği: hizasız form, tam
+genişlik koyu "Yeniden bağlan", zayıf başlık hiyerarşisi, düz metin bölüm listesi, büyük soluk boş
+durum; Zoho kartında "Bağlı" rozeti ile "Zoho kapalı: deneme hesabı doğrulanamadı" bandı çelişkili).
+Plan ve katalog: `docs/design/tasarim-dili-v2.md`; ölçümler: `docs/devir/tasarim-dilim9-notlar.md`.
+Belirteç mimarisi (üç katman, kaskad) değişmedi.
+
+### Karar
+
+1. **Hareket belirteçleri:** `--ease` artık `--ease-out` `cubic-bezier(0.22,0.61,0.36,1)`'e bağlı;
+   açılma/daralma için `--ease-in-out` `cubic-bezier(0.4,0,0.2,1)`; süreler 140/200/280 ms.
+2. **Durum katmanı:** düğme, ikon düğmesi, rail öğesi ve Ayarlar bölüm bağlantısında üzerine gelme
+   ve etkin zemin bir `::before/::after` katmanında; yalnız `opacity` canlanır. Basınca
+   `scale(.98)`.
+3. **İkon:** çizgi kalınlığı CSS belirtecinden (`--icon-stroke` 1.6, küçükte 1.85); köşeli ikonlar
+   yuvarlatıldı (gelen kutusu, not, dişli, ızgara, QR). Yeni ikon yok; işaret değişmedi.
+4. **Rail:** öğe ölçüleri belirteçte (`--rail-item-*`, `--rail-icon`), etkin hap yumuşak gölgeli,
+   rozet hap biçimli; renkler ve kontrast değişmedi.
+5. **Bileşen kataloğu:** kart (`--shadow-card`), SectionHeader (`cardhead__icon/__title/__actions`),
+   `cardbody`/`cardsection`, `Field`/`Check`/`formgrid`/`formactions` (`components/ui/Field.tsx`),
+   düğme ölçeği (`--ghost`, `--lg`, `--block`), `statuslist`, `disclosure`, yatay kart içi boş
+   durum, çok satırlı bant. Satır içi doğrulama yalnız CSS (`:user-invalid`).
+6. **Zoho ayrımı (yalnız görünüm):** kartta iki satır: "Bağlantı (OAuth)" (`zohoStatus`) ve
+   "Zoho'ya yazma" (`state.zohoNote` + kapatma anahtarı, saf `zohoWriteGate`). Bant notu saf
+   `zohoNotice` ile başlık alır ("Zoho'ya yazma kapalı: …" + "Zoho bağlantısı (OAuth) bundan
+   ayrıdır."). Sunucu metni ve davranışı değişmedi; not yoksa "Engel bildirilmedi" yazılır (açık
+   olduğu iddia edilmez).
+
+### Neden
+
+- Eski eğri (expo-out) sürenin ilk çeyreğinde yolun ~%90'ını alıyordu; rail ve açılır öğeler
+  "zıplıyordu". Renk değişimleri geçişsizdi (anında). Durum katmanı, kuralı (yalnız
+  transform/opacity) bozmadan yumuşak üzerine gelme verir ve bileşenlerin kendi renklerini korur.
+- Ayarlar'daki dağınıklığın kök nedenleri CSS'ti: genel `input { width: 100% }` kuralı onay
+  kutusunu da tam genişliğe çekiyordu ("Ekibe açık" uzakta); `.inlineform` flex-wrap etiketleri
+  farklı yüksekliğe düşürüyordu; `.linecard__actions .btn:first-child { flex: 1 }` Zoho kartında
+  "Yeniden bağlan"ı tam genişlik yapıyordu. Izgara + eylem satırı bunları kalıcı çözer.
+- Zoho'da iki ayrı durum (izin alındı / deneme hesabı doğrulandı) tek rozet + genel bantla
+  gösteriliyordu; ürün sahibi çelişki gördü.
+
+### Alternatifler
+
+- **Renk/zemin geçişi (`transition: background-color`):** daha az CSS, ama sözleşmenin "yalnız
+  transform/opacity" kuralına aykırı ve her bileşende ayrı yazılırdı. Reddedildi.
+- **Yeni ikon seti (ör. hazır kütüphane):** bağımlılık ve ürün sahibi onayı ister; mevcut set
+  yumuşatıldı.
+- **Zoho bandını gizlemek / sunucu metnini değiştirmek:** davranış değişikliği; koordinatör ayrıca
+  inceliyor. Yalnız etiketleme yapıldı.
+- **Modal form:** sözleşme satır içi formu seçti; korundu.
+
+### Riskler
+
+- **Görsel doğrulama yapılmadı** (bu ortamda tarayıcı yok): değerler hesap ve kodla seçildi; ürün
+  sahibi canlı panelde bakmalı. Özellikle rail etkin gölgesi, kart gölgesi ve yatay boş durum.
+- **`:user-invalid` ve `:has()`** eski tarayıcılarda yoksa hata metni görünmez, onay kutulu etiket
+  satır düzenine geçmez; işlev (doğrulama tarayıcıda, gönderim engeli) etkilenmez.
+- **Paket boyutu:** app.css gzip ~+1.5 kB, app.js gzip ~+1.8 kB (notlarda tablo).
+- **Durum katmanı** `position: relative; isolation: isolate` ekler; mutlak konumlu `.btn`/`.iconbtn`
+  kullanan yeni bir kural yazılırsa çakışabilir (bugün yok).
+- **"Engel bildirilmedi"** sunucu notuna dayanır; sunucu yazma kapısını not üretmeden kapatırsa
+  (ör. koruma nesnesi yoksa) kart bunu bilemez: koordinatörün backend incelemesine bırakıldı.

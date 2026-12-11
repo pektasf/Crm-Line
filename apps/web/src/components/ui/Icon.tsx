@@ -40,8 +40,8 @@ export type IconName =
 const PATHS: Record<IconName, ReactNode> = {
   inbox: (
     <>
-      <path d="M4 5h16v14H4z" />
-      <path d="M4 13h4l2 3h4l2-3h4" />
+      <path d="M4 13.5V7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v6.5" />
+      <path d="M4 13.5h4.2l1.6 2.5h4.4l1.6-2.5H20V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" />
     </>
   ),
   phone: (
@@ -52,10 +52,10 @@ const PATHS: Record<IconName, ReactNode> = {
   ),
   grid: (
     <>
-      <rect x="3.5" y="3.5" width="7" height="7" rx="1.5" />
-      <rect x="13.5" y="3.5" width="7" height="7" rx="1.5" />
-      <rect x="3.5" y="13.5" width="7" height="7" rx="1.5" />
-      <rect x="13.5" y="13.5" width="7" height="7" rx="1.5" />
+      <rect x="3.5" y="3.5" width="7" height="7" rx="2" />
+      <rect x="13.5" y="3.5" width="7" height="7" rx="2" />
+      <rect x="3.5" y="13.5" width="7" height="7" rx="2" />
+      <rect x="13.5" y="13.5" width="7" height="7" rx="2" />
     </>
   ),
   list: (
@@ -109,8 +109,9 @@ const PATHS: Record<IconName, ReactNode> = {
   ),
   settings: (
     <>
-      <path d="M9.94 4.89 10.5 2.52h3l.56 2.37 1.5.63 2.08-1.29 2.13 2.13-1.29 2.08.63 1.5 2.37.56v3l-2.37.56-.63 1.5 1.29 2.08-2.13 2.13-2.08-1.29-1.5.63-.56 2.37h-3l-.56-2.37-1.5-.63-2.08 1.29-2.13-2.13 1.29-2.08-.63-1.5-2.37-.56v-3l2.37-.56.63-1.5-1.29-2.08 2.13-2.13 2.08 1.29z" />
-      <circle cx="12" cy="12" r="3.2" />
+      {/* Dilim 9: diş üstleri ve araları yay; köşeli çokgen yerine yumuşak dişli. */}
+      <path d="M10.33 5.3L10.56 2.91A9.2 9.2 0 0 1 13.44 2.91L13.67 5.3A6.9 6.9 0 0 1 15.55 6.09L17.41 4.56A9.2 9.2 0 0 1 19.44 6.59L17.91 8.45A6.9 6.9 0 0 1 18.7 10.33L21.09 10.56A9.2 9.2 0 0 1 21.09 13.44L18.7 13.67A6.9 6.9 0 0 1 17.91 15.55L19.44 17.41A9.2 9.2 0 0 1 17.41 19.44L15.55 17.91A6.9 6.9 0 0 1 13.67 18.7L13.44 21.09A9.2 9.2 0 0 1 10.56 21.09L10.33 18.7A6.9 6.9 0 0 1 8.45 17.91L6.59 19.44A9.2 9.2 0 0 1 4.56 17.41L6.09 15.55A6.9 6.9 0 0 1 5.3 13.67L2.91 13.44A9.2 9.2 0 0 1 2.91 10.56L5.3 10.33A6.9 6.9 0 0 1 6.09 8.45L4.56 6.59A9.2 9.2 0 0 1 6.59 4.56L8.45 6.09A6.9 6.9 0 0 1 10.33 5.3Z" />
+      <circle cx="12" cy="12" r="3" />
     </>
   ),
   check: <path d="m5 12.5 4.5 4.5L19 6.5" />,
@@ -193,9 +194,9 @@ const PATHS: Record<IconName, ReactNode> = {
   ),
   qr: (
     <>
-      <rect x="3.5" y="3.5" width="6" height="6" rx="1" />
-      <rect x="14.5" y="3.5" width="6" height="6" rx="1" />
-      <rect x="3.5" y="14.5" width="6" height="6" rx="1" />
+      <rect x="3.5" y="3.5" width="6" height="6" rx="1.5" />
+      <rect x="14.5" y="3.5" width="6" height="6" rx="1.5" />
+      <rect x="3.5" y="14.5" width="6" height="6" rx="1.5" />
       <path d="M14.5 14.5h2.5v2.5h-2.5z" />
       <path d="M20.5 14.5v2" />
       <path d="M14.5 20.5h2" />
@@ -215,7 +216,7 @@ const PATHS: Record<IconName, ReactNode> = {
   ),
   note: (
     <>
-      <path d="M5 4.5h14v11H9l-4 4z" />
+      <path d="M5 6.5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H9.5L5 19.5z" />
       <path d="M8.5 9h7" />
       <path d="M8.5 12h4.5" />
     </>
@@ -249,7 +250,7 @@ export function Icon({ name, className }: { name: IconName; className?: string }
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.7"
+      strokeWidth="1.6"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"

@@ -79,6 +79,18 @@
   height: 16px;
 }
 
+/* Olumlu sonuç (ör. "Zoho'ya bağlandı."): aynı biçim, vurgu tonu (9.52:1). */
+.inlinealert--ok {
+  border-color: var(--accent-line);
+  background: var(--accent-weak);
+  color: var(--accent);
+}
+
+/* Kapat düğmesi olmayan uyarıda sağ dolgu metinle dengeli. */
+.inlinealert:not(:has(.iconbtn)) {
+  padding: var(--space-2) var(--space-3);
+}
+
 .numwait {
   display: inline-flex;
   align-items: center;
@@ -181,10 +193,6 @@
   margin-top: auto;
 }
 
-.linecard__actions .btn:first-child {
-  flex: 1;
-}
-
 /* Gönderim çubuğu hücresi / kart satırı. */
 .usagecell {
   min-width: 200px;
@@ -263,5 +271,4 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-  margin-bottom: var(--space-4);
 }

@@ -170,6 +170,16 @@ const CONTRAST_PAIRS: readonly [string, string, number][] = [
   ["--focus", "--surface", 3],
   ["--focus", "--bg", 3],
   ["--focus-on-dark", "--p-green-950", 3],
+  // Dilim 9: rail çiftleri ve form etiketi ilk kez teste girdi (değerler değişmedi).
+  ["--rail-fg", "--rail-bg", 4.5],
+  ["--rail-fg-muted", "--rail-bg", 4.5],
+  ["--rail-fg-strong", "--rail-active-bg", 4.5],
+  ["--rail-active-bg", "--rail-bg", 3],
+  ["--rail-badge-wait-fg", "--rail-badge-wait-bg", 4.5],
+  ["--rail-badge-warn-fg", "--rail-badge-warn-bg", 4.5],
+  ["--text-2", "--surface", 4.5],
+  ["--text-2", "--surface-sunken", 4.5],
+  ["--danger", "--surface-sunken", 4.5],
 ];
 
 describe("kontrast belirteçleri (WCAG 2.x)", () => {
@@ -195,5 +205,90 @@ describe("kabuk: kaydırma ve yan menü geçişi", () => {
 
   it(".rail genişliği geçişle değişir (zıplamaz)", () => {
     expect(rule(".rail")).toMatch(/transition:[^;]*width/);
+  });
+});
+
+describe("tasarım dili v2 (dilim 9)", () => {
+  const map = tokens();
+  const allCss = cssFiles.map((f) => ({ f, css: stripComments(read(f)) }));
+
+  it("hareket, ikon, yüzey ve rail değerleri belirteçte toplanır", () => {
+    for (const name of [
+      "--ease-out",
+      "--ease-in-out",
+      "--icon-stroke",
+      "--icon-stroke-sm",
+      "--shadow-card",
+      "--rail-item-h",
+      "--rail-item-radius",
+      "--rail-icon",
+      "--rail-active-shadow",
+      "--radius-control",
+      "--radius-card",
+    ]) {
+      expect(map.has(name), name).toBe(true);
+    }
+    // Eski "zıplayan" eğri kalktı.
+    expect(resolve("--ease", map)).not.toMatch(/0\.16,\s*1,\s*0\.3,\s*1/);
+  });
+
+  it("geçişler yalnız transform/opacity canlandırır (rail genişliği #61 istisnası)", () => {
+    const bad: string[] = [];
+    for (const { f, css } of allCss) {
+      for (const m of css.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+        const selector = m[1]!.trim();
+        for (const t of m[2]!.matchAll(/(?:^|;)\s*transition:\s*([^;]+)/g)) {
+          for (const part of t[1]!.split(",")) {
+            const prop = part.trim().split(/\s+/)[0]!;
+            if (prop === "none" || prop === "transform" || prop === "opacity") continue;
+            if (prop === "width" && selector === ".rail") continue;
+            bad.push(`${rel(f)} ${selector}: ${prop}`);
+          }
+        }
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it("rail genişliği ve ok dönüşü simetrik eğriyle", () => {
+    const shell = stripComments(read(join(SRC, "styles/shell.css")));
+    expect(shell).toMatch(
+      /\.rail\s*\{[^}]*transition:\s*width var\(--dur-slow\) var\(--ease-in-out\)/,
+    );
+  });
+
+  it("ikon çizgisi CSS belirtecinden gelir", () => {
+    const base = stripComments(read(join(SRC, "styles/base.css")));
+    expect(base).toMatch(/\.icon\s*\{[^}]*stroke-width:\s*var\(--icon-stroke\)/);
+  });
+
+  it("düğmede tam genişlik yalnız .btn--block ile", () => {
+    const bad: string[] = [];
+    for (const { f, css } of allCss) {
+      for (const m of css.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+        const selectors = m[1]!.split(",").map((s) => s.trim());
+        const stretches = /(?:^|;)\s*(width:\s*100%|flex:\s*1(?:\s|;|$))/.test(m[2]!);
+        if (!stretches) continue;
+        for (const s of selectors) {
+          if (/\.btn(?![\w-])[^\s]*$/.test(s) && !s.endsWith(".btn--block"))
+            bad.push(`${rel(f)} ${s}`);
+        }
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it("satır içi doğrulama yalnız CSS ile: hata metni geçersiz alanda görünür", () => {
+    const ui = stripComments(read(join(SRC, "styles/ui.css")));
+    expect(ui).toMatch(/\.field__error\s*\{[^}]*display:\s*none/);
+    expect(ui).toMatch(/\.field:has\(:user-invalid\) \.field__error\s*\{[^}]*display:\s*block/);
+  });
+
+  it("Zoho kartı OAuth bağlantısını ve Zoho'ya yazmayı ayrı satırda gösterir", () => {
+    const card = read(join(SRC, "components/zoho/ZohoCard.tsx"));
+    expect(card).toMatch(/className="statuslist"/);
+    expect(card).toMatch(/Bağlantı \(OAuth\)/);
+    expect(card).toMatch(/Zoho'ya yazma/);
+    expect(card).not.toMatch(/linecard__actions/);
   });
 });

@@ -48,6 +48,37 @@
   text-underline-offset: 2px;
 }
 
+/* Birden çok bildirim: her biri ayrı satır, kalın başlık + açıklama (+ bağlantı). */
+.banner--list {
+  align-items: flex-start;
+}
+
+.banner--list > .icon {
+  margin-top: 2px;
+}
+
+.banner__list {
+  display: grid;
+  flex: 1;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.banner__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+}
+
+.banner__title {
+  font-weight: 600;
+}
+
+.banner__item a {
+  margin-left: 0;
+}
+
 /* ---- üst çubuk (52px): konum | ortada arama | durum ---- */
 
 .topbar {
@@ -175,7 +206,8 @@ a.pill:hover {
   width: var(--rail-w);
   padding: var(--space-4) var(--space-3);
   overflow: hidden auto;
-  transition: width var(--dur-slow) var(--ease);
+  /* #61 istisnası: genişlik geçişi; simetrik eğriyle açılma/daralma yumuşak. */
+  transition: width var(--dur-slow) var(--ease-in-out);
   background: var(--rail-bg);
   color: var(--rail-fg);
 }
@@ -244,7 +276,7 @@ a.pill:hover {
   width: 16px;
   height: 16px;
   transform: rotate(-90deg);
-  transition: transform var(--dur) var(--ease);
+  transition: transform var(--dur-slow) var(--ease-in-out);
 }
 
 .rail__items {
@@ -253,16 +285,22 @@ a.pill:hover {
   margin-top: var(--space-5);
 }
 
+/*
+ * Rail öğesi (dilim 9): değerler belirteçte (--rail-item-h/-radius/-icon). Üzerine gelme ve etkin
+ * zemin iki katmandır (::before üzerine gelme, ::after etkin hap); yalnız opaklık canlanır, renk
+ * anında sıçramaz. İkon ve etiket katmanların üstünde kalır (isolation).
+ */
 .rail__btn {
   position: relative;
+  isolation: isolate;
   display: flex;
   align-items: center;
   gap: var(--space-3);
   width: 100%;
-  min-height: 40px;
-  padding: 0 13px;
+  min-height: var(--rail-item-h);
+  padding: 0 calc((var(--rail-w) - 2 * var(--space-3) - var(--rail-icon)) / 2);
   border: 0;
-  border-radius: var(--radius-lg);
+  border-radius: var(--rail-item-radius);
   background: transparent;
   color: var(--rail-fg);
   font-size: var(--fs-ui);
@@ -272,17 +310,48 @@ a.pill:hover {
   white-space: nowrap;
 }
 
-.rail__btn:hover {
+.rail__btn .icon {
+  width: var(--rail-icon);
+  height: var(--rail-icon);
+}
+
+.rail__btn::before,
+.rail__btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.rail__btn::before {
   background: var(--rail-hover-bg);
+}
+
+/* Etkin bölüm: dolu yeşil hap (rail'e karşı 3.53:1, beyaz metin 5.25:1), yumuşak gölge. */
+.rail__btn::after {
+  background: var(--rail-active-bg);
+  box-shadow: var(--rail-active-shadow);
+}
+
+.rail__btn:hover {
   color: var(--rail-fg-strong);
 }
 
-/* Etkin bölüm: dolu yeşil hap (rail'e karşı 3.53:1, beyaz metin 5.25:1) + kalın yazı. */
-.rail__btn[aria-current="page"],
-.rail__btn[aria-current="page"]:hover {
-  background: var(--rail-active-bg);
+.rail__btn:hover::before {
+  opacity: 1;
+}
+
+.rail__btn[aria-current="page"] {
   color: var(--rail-fg-strong);
   font-weight: 600;
+}
+
+.rail__btn[aria-current="page"]::after {
+  opacity: 1;
 }
 
 /* Daralmışken ad görünmez ama bağlantının erişilebilir adı olarak kalır. */
@@ -304,7 +373,7 @@ a.pill:hover {
   min-width: 20px;
   height: 18px;
   padding: 0 6px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-pill);
   background: var(--rail-badge-bg);
   box-shadow: 0 0 0 2px var(--rail-bg);
   color: var(--rail-badge-fg);
@@ -404,7 +473,7 @@ a.pill:hover {
 .rail--open .rail__word,
 .rail--open .rail__user {
   display: block;
-  animation: rail-fade var(--dur) var(--ease);
+  animation: rail-fade var(--dur-slow) var(--ease-out);
 }
 
 .rail--open .rail__foot {
@@ -421,7 +490,7 @@ a.pill:hover {
   overflow: hidden;
   clip-path: none;
   text-overflow: ellipsis;
-  animation: rail-fade var(--dur) var(--ease);
+  animation: rail-fade var(--dur-slow) var(--ease-out);
 }
 
 .rail--open .rail__badge {
@@ -433,9 +502,11 @@ a.pill:hover {
   transform: rotate(90deg);
 }
 
+/* Açılırken ad ve kullanıcı bloğu hafifçe kayarak belirir (genişlik geçişiyle aynı anda). */
 @keyframes rail-fade {
   from {
     opacity: 0;
+    transform: translateX(-4px);
   }
 }
 

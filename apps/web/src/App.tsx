@@ -22,7 +22,7 @@ import { navFor } from "./components/shell/nav";
 import { guardView } from "./domain/access";
 import { Rail } from "./components/shell/Rail";
 import { ShortcutHelp } from "./components/shell/ShortcutHelp";
-import { firstTransferNote, parseZohoReturn } from "./domain/zoho";
+import { firstTransferNote, parseZohoReturn, zohoNotice } from "./domain/zoho";
 import { requestComposer, useAppKeys } from "./components/shell/use-app-keys";
 import { TopBar } from "./components/shell/TopBar";
 import { EmptyState } from "./components/ui/EmptyState";
@@ -116,10 +116,10 @@ function Panel({ user, onLogout }: { user: User; onLogout: () => void }) {
     else if (id === "logout") onLogout();
   };
   const counts = useMemo(() => railBadges(chats ?? [], lines ?? []), [chats, lines]);
+  const zoho = zohoNotice(state?.zohoNote);
   const notices = [
     // Gelen kutusunda kopukluk listede (role=alert, yeniden dene) gösterilir; çift duyuru olmasın.
     offline && !inbox && "Panele ulaşılamıyor; ekrandaki bilgi eski olabilir.",
-    state?.zohoNote,
     state?.backfillNote,
     firstTransferNote(state?.firstTransfer),
   ].filter((n): n is string => !!n);
@@ -150,10 +150,28 @@ function Panel({ user, onLogout }: { user: User; onLogout: () => void }) {
             {isAdmin && view !== "settings" && <a href={settingsHash("ops")}>İşletme'ye git</a>}
           </div>
         )}
-        {notices.length > 0 && (
-          <div className="banner" role="status">
+        {(notices.length > 0 || zoho) && (
+          <div className="banner banner--list" role="status">
             <Icon name="alert" />
-            {notices.join(" · ")}
+            <ul className="banner__list">
+              {zoho && (
+                <li className="banner__item">
+                  <span className="banner__title">{zoho.title}:</span>
+                  <span>
+                    {zoho.detail}
+                    {zoho.kind === "gate" && " Zoho bağlantısı (OAuth) bundan ayrıdır."}
+                  </span>
+                  {isAdmin && view !== "settings" && (
+                    <a href={settingsHash("zoho")}>Zoho ayarları</a>
+                  )}
+                </li>
+              )}
+              {notices.map((n) => (
+                <li key={n} className="banner__item">
+                  {n}
+                </li>
+              ))}
+            </ul>
           </div>
         )}
         <main id="main" className="app__content" tabIndex={-1}>

@@ -47,6 +47,7 @@
   --p-amber-600: #b7791f;
   --p-amber-800: #7a4b00;
   --p-red-700: #b91c1c;
+  --p-red-200: #f3c4c4;
   --p-red-50: #fef2f2;
   --p-blue-800: #1d4e89;
   --p-blue-600: #1d6fd1;
@@ -80,6 +81,8 @@
   --on-warn: var(--p-white);
   --danger: var(--p-red-700);
   --danger-bg: var(--p-red-50);
+  /* Tehlikeli ikincil düğme kenarı (bileşen süsü; anlam metinde). */
+  --danger-line: var(--p-red-200);
   --on-danger: var(--p-white);
   --info: var(--p-blue-800);
   --info-bg: var(--p-blue-50);
@@ -103,6 +106,13 @@
   --shadow-md: 0 8px 24px rgb(17 24 39 / 12%);
   --shadow-lg: 0 24px 48px rgb(17 24 39 / 18%);
   --shadow: var(--shadow-md);
+  /* Dilim 9 yüzey katmanları: kart zeminden yumuşakça ayrılır; yükseltilmiş öğe biraz daha. */
+  --shadow-card: 0 1px 2px rgb(17 24 39 / 4%);
+  --shadow-raised: 0 2px 6px rgb(17 24 39 / 6%);
+  --surface-sunken: var(--bg);
+  --row-hover: var(--bg);
+  /* Dolu düğme üzerine gelme katmanı (koyulaştırır). */
+  --state-darken: rgb(0 0 0 / 12%);
 
   /* Giden mesaj balonu: dolu vurgu, beyaz metin. */
   --bubble-out-bg: var(--accent);
@@ -130,6 +140,8 @@
   --radius-xl: 16px;
   --radius-pill: 999px;
   --radius: var(--radius-md);
+  --radius-control: var(--radius-md);
+  --radius-card: var(--radius-lg);
 
   --z-raised: 1;
   --z-drawer: 10;
@@ -138,10 +150,22 @@
   --z-modal: 40;
   --z-toast: 50;
 
-  --dur-fast: 120ms;
+  /*
+   * Hareket (dilim 9): eski eğri cubic-bezier(0.16,1,0.3,1) sürenin ilk çeyreğinde yolun ~%90'ını
+   * alıyordu ve "zıplama" hissi veriyordu. Yerine yumuşak yavaşlayan ease-out; açılma/daralma
+   * gibi iki yönlü geçişlerde simetrik ease-in-out. Yalnız transform/opacity canlandırılır
+   * (tek istisna: rail genişliği, #61).
+   */
+  --dur-fast: 140ms;
   --dur: 200ms;
-  --dur-slow: 240ms;
-  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-slow: 280ms;
+  --ease-out: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease: var(--ease-out);
+
+  /* İkon çizgisi: tek ağırlık; küçük (≤14px) ikonlar aynı görünür kalınlıkta kalsın diye biraz kalın. */
+  --icon-stroke: 1.6;
+  --icon-stroke-sm: 1.85;
 
   --font-sans: system-ui, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
@@ -152,6 +176,7 @@
   --fs-lg: 16px;
   --fs-xl: 20px;
   --fs-2xl: 24px;
+  --fs-card-title: 15px;
 
   /* ---- 3) bileşen ---- */
   --rail-bg: var(--p-green-950);
@@ -160,8 +185,13 @@
   --rail-fg-muted: var(--p-mist-500);
   --rail-line: rgb(255 255 255 / 8%);
   --rail-avatar-line: rgb(255 255 255 / 12%);
-  --rail-hover-bg: rgb(255 255 255 / 6%);
+  --rail-hover-bg: rgb(255 255 255 / 7%);
   --rail-active-bg: var(--p-green-650);
+  /* Etkin hap: düz blok yerine yumuşak gölge + üstte ince iç ışık (dilim 9). */
+  --rail-active-shadow: 0 2px 8px rgb(0 0 0 / 28%), inset 0 1px 0 rgb(255 255 255 / 10%);
+  --rail-item-h: 40px;
+  --rail-item-radius: 10px;
+  --rail-icon: 18px;
   --rail-brand-bg: var(--p-green-200);
   --rail-brand-fg: var(--p-green-950);
   --rail-badge-bg: rgb(255 255 255 / 10%);

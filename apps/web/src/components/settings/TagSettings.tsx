@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { TAG_COLORS } from "../../domain/tags";
 import { api, type TagColor, type TagView } from "../../services/api";
 import { EmptyState } from "../ui/EmptyState";
+import { Field } from "../ui/Field";
 import { Icon } from "../ui/Icon";
 import { Skeleton } from "../ui/Skeleton";
 
@@ -102,29 +103,36 @@ export function TagSettings({ offline }: { offline: boolean }) {
         </p>
       )}
       <form
-        className="inlineform settings__form"
+        className="cardsection"
+        aria-labelledby="tag-new-title"
         onSubmit={(e) => {
           e.preventDefault();
           void add();
         }}
       >
-        <label>
-          Etiket adı
-          <input value={name} maxLength={32} required onChange={(e) => setName(e.target.value)} />
-        </label>
-        <label>
-          Renk
-          <select value={color} onChange={(e) => setColor(e.target.value as TagColor)}>
-            {TAG_COLORS.map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button className="btn btn--primary" disabled={offline || !name.trim()} title={blocked}>
-          Ekle
-        </button>
+        <h3 className="cardsection__title" id="tag-new-title">
+          Yeni etiket
+        </h3>
+        <div className="formgrid formgrid--inline">
+          <Field label="Etiket adı" count={`${name.length} / 32`}>
+            <input value={name} maxLength={32} required onChange={(e) => setName(e.target.value)} />
+          </Field>
+          <Field label="Renk">
+            <select value={color} onChange={(e) => setColor(e.target.value as TagColor)}>
+              {TAG_COLORS.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <button className="btn btn--primary" disabled={offline || !name.trim()} title={blocked}>
+            <Icon name="plus" /> Ekle
+          </button>
+        </div>
+        <p className="field__hint">
+          Önizleme: <span className={`tagchip tag--${color}`}>{name.trim() || "Etiket"}</span>
+        </p>
       </form>
       <p role="status" className={note ? "settings__note" : "sr-only"}>
         {note}

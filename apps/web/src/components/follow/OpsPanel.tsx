@@ -4,6 +4,7 @@ import { shortDuration } from "../../domain/activity";
 import { ago } from "../../domain/activity";
 import { api, type OpsView, type StateView } from "../../services/api";
 import { Badge } from "../ui/Badge";
+import { Icon } from "../ui/Icon";
 import "../users/users.css";
 
 /** Kapatma anahtarı ve Zoho sahip eşitleme (K38, Faz B/D). */
@@ -28,9 +29,14 @@ export function OpsPanel({ state, offline = false }: { state: StateView; offline
       aria-labelledby="ops-title"
     >
       <header className="cardhead">
-        <div>
-          <h2 id="ops-title">İşletme</h2>
-          <p>Gönderimi durdurma ve Zoho sahip eşitleme</p>
+        <div className="cardhead__title">
+          <span className="cardhead__icon" aria-hidden="true">
+            <Icon name="shield" />
+          </span>
+          <div>
+            <h2 id="ops-title">İşletme</h2>
+            <p>Gönderimi durdurma ve Zoho sahip eşitleme</p>
+          </div>
         </div>
       </header>
       <div className="ops">
@@ -56,6 +62,7 @@ export function OpsPanel({ state, offline = false }: { state: StateView; offline
             type="button"
             className={killed ? "btn" : "btn btn--danger"}
             disabled={busy || offline}
+            title={offline ? "Bağlantı yok" : undefined}
             onClick={() => {
               if (!killed && !window.confirm("Gönderim ve Zoho yazımı durdurulsun mu?")) return;
               setBusy(true);
@@ -85,6 +92,7 @@ export function OpsPanel({ state, offline = false }: { state: StateView; offline
               type="button"
               className="btn"
               disabled={busy || sync.running || offline}
+              title={offline ? "Bağlantı yok" : undefined}
               onClick={() => {
                 setBusy(true);
                 void api

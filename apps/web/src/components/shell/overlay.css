@@ -261,3 +261,27 @@ kbd {
     display: none;
   }
 }
+
+/* Dilim 9: palet ve yardım penceresi yumuşak belirir (yalnız opaklık ve küçük ölçek/kayma). */
+.palette[open],
+.help[open] {
+  animation: dialog-enter var(--dur) var(--ease-out);
+}
+
+.palette[open]::backdrop,
+.help[open]::backdrop {
+  animation: backdrop-enter var(--dur) var(--ease-out);
+}
+
+@keyframes dialog-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+}
+
+@keyframes backdrop-enter {
+  from {
+    opacity: 0;
+  }
+}
