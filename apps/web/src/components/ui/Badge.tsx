@@ -5,9 +5,11 @@ import { Icon, type IconName } from "./Icon";
 /**
  * Rozet: anlam renk + ikon + metinle birlikte verilir (renk tek başına anlam taşımaz).
  * neutral: bilgi · accent: sayaç (okunmamış) · caution: dikkat (≥15 dk) · danger: kritik (≥60 dk)
- * · ok/bad: eski durum rozetleri (hat, Zoho) ile aynı görünüm.
+ * · ok/bad: eski durum rozetleri (hat, Zoho) ile aynı görünüm · info: bilgi (hat başlıyor)
+ * · warn: bağlantı/hat sorunu (pas). Hat durumu → ton eşlemesi `domain/shell.ts` lineStatusTone.
  */
-export type BadgeTone = "neutral" | "accent" | "caution" | "danger" | "ok" | "bad";
+export type BadgeTone =
+  "neutral" | "accent" | "caution" | "danger" | "ok" | "bad" | "info" | "warn";
 
 export function Badge({
   tone = "neutral",

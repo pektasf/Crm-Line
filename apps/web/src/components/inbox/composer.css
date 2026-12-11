@@ -1,15 +1,21 @@
 /* Yazma kutusu: kalıcı mod çubuğu (İç Not / WhatsApp Yanıtı), tasarım dilimi 3. */
 
+/*
+ * Mod, kutunun tonu + etkin hap + düğme rengiyle ayrışır (aşama 2: renkli üst çizgi kalktı).
+ * İçerik, mesaj sütunuyla aynı genişlikte ortalanır.
+ */
 .composer {
   display: grid;
   gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
-  border-top: 3px solid var(--caution-strong);
+  padding: var(--space-3) var(--space-6) var(--space-4);
+  border-top: 1px solid var(--border);
   background: var(--surface);
 }
 
-.composer--reply {
-  border-top-color: var(--accent-mid);
+.composer > * {
+  width: 100%;
+  max-width: var(--thread-max);
+  margin-inline: auto;
 }
 
 .modebar {
@@ -19,48 +25,80 @@
   gap: var(--space-2) var(--space-3);
 }
 
+/* Genel segment (Tablo/Kart, çekmece sekmeleri, yoğunluk): etkin öğe beyaz + vurgu metni. */
 .segmented {
   display: inline-flex;
+  gap: 2px;
   padding: 2px;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--hover);
 }
 
 .segmented__btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  padding: 5px 10px;
+  min-height: 28px;
+  padding: 0 10px;
   border: 1px solid transparent;
-  border-radius: 4px;
+  border-radius: var(--radius-sm);
   background: none;
   color: var(--text-2);
   font-size: var(--fs-sm);
-  font-weight: 600;
+  font-weight: 500;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .segmented__btn:hover {
+  color: var(--text);
+}
+
+.segmented__btn[aria-pressed="true"],
+.segmented__btn[aria-selected="true"] {
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* Composer modu: kap yok, iki hap. */
+.modebar .segmented {
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.modebar .segmented__btn {
+  font-weight: 600;
+}
+
+.modebar .segmented__btn:hover {
   background: var(--hover);
 }
 
-.segmented__btn--note[aria-pressed="true"] {
+.modebar .segmented__btn--note[aria-pressed="true"] {
   border-color: var(--caution-strong);
   background: var(--caution-bg);
+  box-shadow: none;
   color: var(--caution);
 }
 
-.segmented__btn--reply[aria-pressed="true"] {
-  border-color: var(--accent-mid);
-  background: var(--accent-weak);
-  color: var(--accent);
+.modebar .segmented__btn--reply[aria-pressed="true"] {
+  background: var(--accent);
+  box-shadow: none;
+  color: var(--on-accent);
 }
 
 .segmented__key {
   padding: 0 4px;
   border: 1px solid currentColor;
   border-radius: 4px;
+  background: transparent;
+  color: inherit;
   font: 600 var(--fs-xs) / 1.4 var(--font-mono);
   opacity: 0.8;
 }
@@ -101,7 +139,7 @@
 
 .composer__bar {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--fs-ui);
   color: var(--text-2);
 }
 
@@ -113,11 +151,16 @@
 
 .composer textarea {
   flex: 1;
+  min-height: 64px;
+  padding: 10px 14px;
+  border-radius: var(--radius-lg);
   resize: none;
 }
 
+/* Not kutusu: amber zemin + kenar (3.32:1). Yanıt kutusu: beyaz + yeşil kenar (6.39:1). */
 .composer__input--note {
   border: 1px solid var(--caution-strong);
+  background: var(--caution-bg);
 }
 
 .composer__input--reply {
@@ -134,14 +177,20 @@
   font-variant-numeric: tabular-nums;
 }
 
+.composer__send .btn {
+  min-height: 40px;
+}
+
+/* Dolu "Notu kaydet": beyaz metin koyu amber üstünde 7.41:1. */
 .btn--note {
-  border-color: var(--caution-strong);
-  background: var(--caution-bg);
-  color: var(--caution);
+  border-color: var(--caution-solid);
+  background: var(--caution-solid);
+  color: var(--on-caution);
 }
 
 .btn--note:hover:not(:disabled) {
-  border-color: var(--caution);
+  background: var(--caution);
+  filter: brightness(0.9);
 }
 
 @media (max-width: 760px) {

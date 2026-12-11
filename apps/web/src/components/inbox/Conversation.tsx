@@ -2,11 +2,20 @@ import { useEffect, useRef, useState } from "react";
 
 import { clock, day, dayAndClock } from "../../domain/format";
 import { placeGaps } from "../../../../sandbox/src/gap-marks";
-import { chatTitle, lineTone } from "../../domain/inbox";
+import { chatTitle, lineTone, statusLabel } from "../../domain/inbox";
+import { lineStatusTone } from "../../domain/shell";
+import { noteSlots } from "../../domain/thread";
 import { DEFAULT_HASH } from "../../lib/route";
 import { navigate } from "../../lib/use-route";
-import { api, type ChatView, type GapView, type StateView } from "../../services/api";
+import {
+  api,
+  type ChatView,
+  type GapView,
+  type NoteView,
+  type StateView,
+} from "../../services/api";
 import { Avatar } from "../ui/Avatar";
+import { Badge } from "../ui/Badge";
 import { Icon } from "../ui/Icon";
 import { Wait } from "../ui/Wait";
 import "./gaps.css";
@@ -19,6 +28,7 @@ export function Conversation({
   state,
   offline,
   reload,
+  notes,
   detailsOpen,
   onDetails,
 }: {
@@ -26,6 +36,8 @@ export function Conversation({
   state: StateView;
   offline: boolean;
   reload: () => Promise<void>;
+  /** İç notlar: tuvalde mesajların arasında amber kart olarak (plan §Ekranlar). */
+  notes: NoteView[];
   detailsOpen: boolean;
   onDetails: () => void;
 }) {
@@ -57,11 +69,17 @@ export function Conversation({
 
   useEffect(() => {
     if (thread.current) thread.current.scrollTop = thread.current.scrollHeight;
-  }, [messages.length]);
+  }, [messages.length, notes.length]);
+  const slots = noteSlots(
+    messages.map((m) => m.sentAt),
+    notes,
+  );
+  const noteCards = (slot: number) => slots[slot]!.map((n) => <NoteCard key={n.id} note={n} />);
+  const status = line && line.status !== "WORKING" ? lineStatusTone(line.status) : null;
 
   return (
     <section className="thread" aria-label={`${chatTitle(chat)} sohbeti`}>
-      <header className={`thread__head line-tone-${lineTone(state.lines, chat.lineId)}`}>
+      <header className="thread__head">
         <button
           type="button"
           className="iconbtn thread__back"
@@ -72,33 +90,75 @@ export function Conversation({
         </button>
         <Avatar name={chatTitle(chat)} chatId={chat.id} />
         <div className="grow">
-          <h2>{chatTitle(chat)}</h2>
+          <div className="thread__title">
+            <h2>{chatTitle(chat)}</h2>
+            <span className={`linepill line-tone-${lineTone(state.lines, chat.lineId)}`}>
+              <span className="linepill__name">{line?.name ?? "Hat"}</span>
+            </span>
+            {status && line && (
+              <Badge tone={status.tone} icon={status.icon}>
+                {statusLabel(line.status)}
+              </Badge>
+            )}
+          </div>
           <p>
-            <span className="linetag">{line?.name ?? "Hat"}</span>
-            <span className="muted">{chat.owner ? `Sahip: ${chat.owner}` : "Sahip yok"}</span>
+            <span className="muted">
+              {chat.owner ? `Sahip: ${chat.owner}` : "Sahip yok"} ·{" "}
+              {chat.lead ? `Lead: ${chat.lead}` : "Lead bağlı değil"}
+            </span>
           </p>
         </div>
         {chat.waitingSince && <Wait since={chat.waitingSince} />}
-        <button type="button" className="btn" aria-pressed={detailsOpen} onClick={onDetails}>
-          <Icon name="panel" /> Zoho
+        <button
+          type="button"
+          className="btn"
+          aria-label="Ayrıntılar"
+          aria-pressed={detailsOpen}
+          aria-controls="chat-details"
+          onClick={onDetails}
+        >
+          <Icon name="panel" /> <span className="thread__details-label">Ayrıntılar</span>
         </button>
       </header>
 
       <div className="thread__messages" ref={thread}>
-        {gapMarks(-1)}
-        {messages.map((m, i) => (
-          <div key={m.id} className="thread__item">
-            {day(m.sentAt) !== (messages[i - 1] ? day(messages[i - 1]!.sentAt) : "") && (
-              <div className="daychip">{day(m.sentAt)}</div>
-            )}
-            <MessageItem message={m} onImage={setImage} />
-            {gapMarks(i)}
-          </div>
-        ))}
+        <div className="thread__column">
+          {gapMarks(-1)}
+          {messages.length === 0 && notes.length === 0 && chat.count === 0 && (
+            <p className="thread__none">Bu sohbette henüz mesaj yok.</p>
+          )}
+          {messages.map((m, i) => (
+            <div key={m.id} className="thread__item">
+              {noteCards(i)}
+              {day(m.sentAt) !== (messages[i - 1] ? day(messages[i - 1]!.sentAt) : "") && (
+                <div className="daychip">{day(m.sentAt)}</div>
+              )}
+              <MessageItem message={m} onImage={setImage} />
+              {gapMarks(i)}
+            </div>
+          ))}
+          {noteCards(messages.length)}
+        </div>
       </div>
 
       <Composer chat={chat} sending={state.sending} offline={offline} reload={reload} />
       {image && <MediaViewer src={image} onClose={() => setImage(null)} />}
     </section>
+  );
+}
+
+/** Tuvalde iç not: tam genişlik amber kart; WhatsApp'a gitmez. Metin düz metindir. */
+function NoteCard({ note }: { note: NoteView }) {
+  return (
+    <article className="notecard" aria-label={`İç not, ${note.author}`}>
+      <header className="notecard__head">
+        <Icon name="lock" />
+        <span>
+          İç not · {note.visibility === "admin" ? "Yalnız yönetici" : "Yalnız ekip"} · {note.author}
+        </span>
+        <time dateTime={note.createdAt}>{clock(note.createdAt)}</time>
+      </header>
+      <p className="notecard__text">{note.text}</p>
+    </article>
   );
 }

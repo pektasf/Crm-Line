@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import type { Status, Tab } from "../../domain/inbox";
 import type { StateView } from "../../services/api";
+import { useNotes } from "../../state/use-notes";
 import { EmptyState } from "../ui/EmptyState";
 import { ChatList, ChatListPlaceholder } from "./ChatList";
 import { Conversation } from "./Conversation";
@@ -32,6 +33,7 @@ export function Inbox({
   const [owner, setOwner] = useState(() => sessionStorage.getItem("izgi-sahip") ?? "");
   const [details, setDetails] = useState(() => window.innerWidth >= 1360);
   const chat = state.chats.find((c) => c.id === chatId) ?? null;
+  const { notes, canWrite } = useNotes(chat?.id ?? null);
   const selectLine = (id: string) => {
     sessionStorage.setItem("izgi-hat", id);
     setLineId(id);
@@ -81,6 +83,7 @@ export function Inbox({
           state={state}
           offline={offline}
           reload={reload}
+          notes={notes ?? []}
           detailsOpen={details}
           onDetails={() => setDetails(!details)}
         />
@@ -97,6 +100,8 @@ export function Inbox({
           key={`zoho-${chat.id}`}
           chat={chat}
           tags={state.tags}
+          notes={notes}
+          canWriteNotes={canWrite}
           // Gelen kutusu yalnız yöneticiye açıktır.
           isAdmin
           reload={reload}

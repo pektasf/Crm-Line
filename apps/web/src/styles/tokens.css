@@ -70,6 +70,9 @@
   --accent-weak: var(--p-green-100);
   --accent-line: var(--p-green-300);
   --on-accent: var(--p-white);
+  /* Dolu vurgu üstünde ikincil metin (sekme sayısı): karışık #d1d9d6, 7.71:1. */
+  --on-accent-soft: rgb(255 255 255 / 80%);
+  --on-ink: var(--p-white);
 
   --warn: var(--p-rust-800);
   --warn-bg: var(--p-rust-50);
@@ -156,6 +159,7 @@
   --rail-fg-strong: var(--p-white);
   --rail-fg-muted: var(--p-mist-500);
   --rail-line: rgb(255 255 255 / 8%);
+  --rail-avatar-line: rgb(255 255 255 / 12%);
   --rail-hover-bg: rgb(255 255 255 / 6%);
   --rail-active-bg: var(--p-green-650);
   --rail-brand-bg: var(--p-green-200);

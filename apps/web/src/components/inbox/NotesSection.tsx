@@ -1,44 +1,24 @@
-import { useCallback, useEffect, useState } from "react";
-
 import { NOTE_BLOCKED } from "../../domain/composer-mode";
-import { api, type NoteView } from "../../services/api";
+import type { NoteView } from "../../services/api";
 import { NoteItem } from "./NoteItem";
 
 /**
  * İç notlar (liste). WhatsApp'a ve Zoho'ya gitmez. Metin her zaman düz metin olarak çizilir
  * (React kaçışlar; HTML yorumlanmaz). Not, yazma kutusunun "İç Not" modunda yazılır (dilim 3);
- * çekmece yalnız listeler. Yeni not SSE ile anında görünür.
+ * çekmece yalnız listeler. Veri gelen kutusundaki tek abonelikten gelir (`useNotes`).
  */
-export function NotesSection({ chatId }: { chatId: string }) {
-  const [notes, setNotes] = useState<NoteView[] | null>(null);
-  const [canWrite, setCanWrite] = useState(true);
-
-  const load = useCallback(async () => {
-    try {
-      const view = await api.notes(chatId);
-      setNotes(view.notes);
-      setCanWrite(view.canWrite);
-    } catch {
-      setNotes([]);
-    }
-  }, [chatId]);
-
-  useEffect(() => {
-    setNotes(null);
-    void load();
-    // Başka bir kullanıcının notu da anında görünür.
-    const events = new EventSource("/api/events");
-    events.onmessage = () => void load();
-    return () => events.close();
-  }, [load]);
-
+export function NotesSection({ notes, canWrite }: { notes: NoteView[] | null; canWrite: boolean }) {
   return (
     <section className="card" aria-label="İç notlar">
-      <h3>Notlar</h3>
+      <header className="card__head">
+        <h3>Notlar</h3>
+        {notes && notes.length > 0 && <span className="card__meta">{notes.length}</span>}
+      </header>
       <p className="muted small">
         İç not: WhatsApp'a ve Zoho'ya gitmez. Notlar silinmez; sohbet sahibi değişince yeni sahip
         eski notları da görür.
       </p>
+      {notes === null && <span className="skel skel--w-lg" aria-hidden="true" />}
       {notes?.length === 0 && <p className="muted">Not yok.</p>}
       <ul className="notes">
         {notes?.map((n) => (
