@@ -1,9 +1,12 @@
+import { TRIAL_NOTES, type TrialNoteKey } from "../../../sandbox/src/trial-notes.js";
 import { describe, expect, it } from "vitest";
 
 import {
   firstTransferNote,
   lastErrorLabel,
   parseZohoReturn,
+  TRIAL_ACTIONS,
+  trialCheckText,
   zohoNotice,
   zohoWriteGate,
 } from "./zoho";
@@ -106,6 +109,7 @@ describe("Zoho'ya yazma satırı (kart)", () => {
       icon: "alert",
       label: "Kapalı",
       detail: "Deneme hesabı doğrulanamadı (deneme Lead'i okunamadı).",
+      retry: false,
     });
   });
 
@@ -118,5 +122,54 @@ describe("Zoho'ya yazma satırı (kart)", () => {
 
   it("not yoksa engel bildirilmedi (açık olduğu iddia edilmez)", () => {
     expect(zohoWriteGate(null, false)).toMatchObject({ tone: "ok", label: "Engel bildirilmedi" });
+  });
+});
+
+describe("deneme hesabı kapısı durumları (K45)", () => {
+  const keys = Object.keys(TRIAL_NOTES) as TrialNoteKey[];
+
+  it("her sunucu notu tanınır, eyleme dönük açıklama alır; sır/değer yok", () => {
+    for (const key of keys) {
+      const n = zohoNotice(TRIAL_NOTES[key])!;
+      expect(n).toMatchObject({ kind: "gate", trial: key, retry: TRIAL_ACTIONS[key].retry });
+      expect(n.detail).toContain(TRIAL_ACTIONS[key].action);
+      expect(n.detail).not.toMatch(/^Zoho kapalı/);
+    }
+    expect(Object.keys(TRIAL_ACTIONS).sort()).toEqual([...keys].sort());
+  });
+
+  it("üç ana durum ayrı: henüz denenmedi, kimlik yok, okunamadı", () => {
+    expect(zohoNotice(TRIAL_NOTES.untried)!.detail).toMatch(/ilk Zoho yazmasında/);
+    expect(zohoNotice(TRIAL_NOTES.missing_id)!.detail).toMatch(/yeniden başlatın/);
+    expect(zohoNotice(TRIAL_NOTES.missing_id)!.retry).toBe(false);
+    expect(zohoNotice(TRIAL_NOTES.not_found)!.detail).toMatch(/bu hesaba ait değil/);
+    expect(zohoNotice(TRIAL_NOTES.token)!.detail).toMatch(/Yeniden bağlan/);
+    expect(zohoNotice(TRIAL_NOTES.scope)!.detail).toMatch(/ZohoCRM\.modules\.leads\.READ/);
+    expect(zohoNotice(TRIAL_NOTES.token)!.oauthRelated).toBe(true);
+    expect(zohoNotice(TRIAL_NOTES.not_found)!.oauthRelated).toBe(false);
+  });
+
+  it("kart satırı: henüz denenmedi ayrı etiket, yeniden dene düğmesi", () => {
+    expect(zohoWriteGate(TRIAL_NOTES.untried, false)).toMatchObject({
+      label: "Henüz denenmedi",
+      retry: true,
+    });
+    expect(zohoWriteGate(TRIAL_NOTES.missing_id, false)).toMatchObject({
+      label: "Kapalı",
+      retry: false,
+    });
+  });
+
+  it("yeniden dene sonucu metne döner", () => {
+    expect(trialCheckText({ ok: true, state: "ok", reason: null }).note).toMatch(/doğrulandı/);
+    expect(trialCheckText({ ok: true, state: "ok", reason: "owner_incomplete" }).note).toMatch(
+      /Owner/,
+    );
+    expect(trialCheckText({ ok: true, state: "unreadable", reason: "scope" }).error).toMatch(
+      /Hâlâ/,
+    );
+    expect(trialCheckText({ ok: false, code: "too_soon" }).error).toMatch(/30 saniye/);
+    expect(trialCheckText({ ok: false, code: "killed" }).error).toMatch(/Kapatma/);
+    expect(trialCheckText({ ok: false }).error).toBeTruthy();
   });
 });

@@ -24,6 +24,7 @@ import type { OwnerPeriodView, SendingLimitsView, StateView } from "./api-types.
 import { LIMITS, SEND_RESULTS, type Sender, type SendResult } from "./sender.js";
 import type { ChatTarget, SandboxStore } from "./store.js";
 import { createThrottle } from "./throttle.js";
+import type { TrialReason, TrialState } from "./trial-guard.js";
 import type { WahaClient } from "./waha-client.js";
 import { registerUserRoutes } from "./users-routes.js";
 import { InvalidEventError, parseWahaEvent } from "./waha-event.js";
@@ -51,6 +52,8 @@ export interface SandboxDeps {
   leadUrl: (leadId: string) => string | null;
   /** Zoho bağlantısı (ADR-014); null: ZOHO_CLIENT_ID/SECRET yok, özellik kapalı. */
   zoho?: ZohoConnection | null;
+  /** Deneme hesabı kapısı (K31); "Şimdi yeniden dene" (K45). Zoho yoksa null. */
+  trial?: { retryNow(): Promise<{ state: TrialState; reason: TrialReason | null }> } | null;
   backfillNote?: () => string | null;
   /** K40 ilk aktarım durumu; verilmezse null. */
   firstTransfer?: () => StateView["firstTransfer"];
@@ -105,6 +108,7 @@ const ADMIN = new Set([
   ZOHO_PATHS.status,
   ZOHO_PATHS.connect,
   ZOHO_PATHS.disconnect,
+  ZOHO_PATHS.trialCheck,
   "/api/users/activity",
   "/api/reports/volume",
   "/api/reports/first-response",
@@ -560,6 +564,22 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
       return {};
     });
   }
+
+  // K45: deneme hesabı kapısını beklemeden yeniden dener. Sunucu genelinde 30 sn'de bir
+  // (Zoho'ya tek okuma isteği). Kapatma anahtarı açıkken Zoho okunmaz. Yanıtta ve audit'te
+  // yalnız durum kodu; kimlik değeri ve Zoho yanıtı yok.
+  const trialThrottle = createThrottle(30_000, now);
+  app.post(ZOHO_PATHS.trialCheck, async (request, reply) => {
+    if (!deps.trial || !deps.zoho?.isConnected()) {
+      return reply.code(409).send({ code: "not_connected" });
+    }
+    if (deps.kill?.active()) return reply.code(409).send({ code: "killed" });
+    if (!trialThrottle.allow("trial")) return reply.code(429).send({ code: "too_soon" });
+    const result = await deps.trial.retryNow();
+    await deps.auth.audit(userOf(request), "zoho.trial_check");
+    deps.changes?.notify();
+    return result;
+  });
 
   app.post("/api/sending", async (request) => {
     deps.sender.setEnabled(json(request.body).enabled === true);

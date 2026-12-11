@@ -115,6 +115,7 @@ guard =
         apiBase: zohoOptions.apiBase,
         leadId: process.env.ZOHO_TRIAL_LEAD_ID?.trim() ?? "",
         zoho,
+        logError,
       })
     : null;
 await connection?.refreshToken();
@@ -264,6 +265,7 @@ const app = buildApp({
   panelPassword: required("SANDBOX_PANEL_PASSWORD"),
   auth: createAuth(authStore),
   zoho: connection,
+  trial: guard,
   store,
   zohoNote: (chatId) =>
     chatId
