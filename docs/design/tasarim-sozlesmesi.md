@@ -4,6 +4,8 @@ Durum: aşama 3 çıktısı (2026-12-11). Uygulayıcı: dilim 4–8'i yazacak mo
 
 Dayanak: `docs/adr/ADR-017-tasarim-sistemi-ve-belirtecler.md` (mimari ve gerekçe), `docs/devir/tasarim-asama1.md` (tasarım dili ve taslaklar), `docs/devir/tasarim-asama2-notlar.md` (uygulanan değerler, kontrast, sınıf eşlemesi), `docs/devir/tasarim-hat-ve-kullanici.md` (Hatlar/Kullanıcılar ayrım kuralı). Kurallar için tek kaynak `AGENTS.md`'dir; burada tekrarlanan kural yoktur, yalnız tasarıma uygulanışı vardır.
 
+**v3 güncellemesi (2026-12-11, ADR-022, K46/K47):** renk, yüzey ve ölçü kararları `docs/design/tasarim-dili-v3.md` ve ADR-022'dedir; bu sözleşmenin davranış ve erişilebilirlik kuralları geçerlidir. Çelişen yerler: §1.1 yeşil `--accent` artık indigo (dolu yüzey `--primary`); §1.3 koyu ve 68/224 ray, liste/çekmece 360, tuval 768, satır 86/104 artık v3 ölçüleri (ray 232/64/56, liste 330, çekmece 300, tuval 672); §2 "görünür sayfa başlığı YOK" artık geçersiz (S9); §3.1 `.btn` 13/600 artık 12/500; §3.9 etkin hap `--accent` artık `--primary`; §5.1 Takip'teki 4 KPI satırı yerine radar şeridi + tablo (S8).
+
 **Dilim 9 (2026-12-11):** tasarım dili v2 `docs/design/tasarim-dili-v2.md`; aşağıdaki §0.6, §1.2, §3.1, §3.2, §3.10–§3.15 güncellendi. Çelişkide v2 belgesi ve bu güncel hâl geçerlidir.
 
 Belge sırası: §0 değişmez kurallar → §1 belirteçler → §2 sayfa iskeleti → §3 bileşen kuralları → §4–§8 dilim başına ekranlar → §9 açık noktalar → §10 PR kontrol listesi.

@@ -4,6 +4,8 @@ Durum: ÖNERİLDİ (2026-12-11); aşama 2 revizyonu aşağıda (2026-12-11, PR #
 kod yapısı), ADR-012. Kapsam: yalnız arayüz stili; sunucu, şema ve iş kuralı değişmez. Rapor uçları
 ve veri saklama bu ADR'de değildir (dilim 7a'da ayrı ADR).
 
+> **Not (2026-12-11, K46/K47):** Görsel kararlar kısmen ADR-022 ile yerine geçti: karar 6 (koyu ray, yeşil vurgu), aşama 2 karar 1 ve 4'ün renk kısmı (yeşil dolu hap, yeşil giden balon), dilim 9 karar 4'ün ray renkleri. Güncel değerler `docs/design/tasarim-dili-v3.md`. Belirteç mimarisi ve diğer kurallar yürürlükte.
+
 ## Karar
 
 1. **Belirteçler üç katmandır** (`apps/web/src/styles/tokens.css`):

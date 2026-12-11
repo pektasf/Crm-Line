@@ -1,6 +1,6 @@
 # ADR-022: Tasarım dili v3 (nötr yüzey, zinc-900 birincil, indigo vurgu, beyaz ray)
 
-Durum: ÖNERİLDİ (2026-12-11). Dayanak: K46 (ürün sahibi talimatı, 2026-12-11; görev talimatıyla iletildi, PR incelemesinde teyit edilir), `docs/devir/tasarim-v3-plan.md` (§A eşleme, §B belirteçler, §C dilimler, §D hat süzgeci, §E riskler, §F ADR önerisi), ADR-017 (tüm revizyonlar), ADR-012, ADR-021, K37, K38, K39, K44, K45. Kapsam: yalnız `apps/web` görünümü. Sunucu (`apps/sandbox`), `services/api.ts`, SSE (`/api/events`), veritabanı/migration ve `domain/` iş kuralları değişmez; `domain/` altına yalnız saf, testli görünüm hesabı eklenebilir (sözleşme §0.2). Sahte veri yok; referans dosyadaki kişi, numara, tutar ve metinler kullanılmaz.
+Durum: KABUL (uygulandı, 2026-12-11; ürün sahibi talimatı K46). Dayanak: K46 (ürün sahibi talimatı, 2026-12-11; görev talimatıyla iletildi, PR incelemesinde teyit edilir), `docs/devir/tasarim-v3-plan.md` (§A eşleme, §B belirteçler, §C dilimler, §D hat süzgeci, §E riskler, §F ADR önerisi), ADR-017 (tüm revizyonlar), ADR-012, ADR-021, K37, K38, K39, K44, K45. Kapsam: yalnız `apps/web` görünümü. Sunucu (`apps/sandbox`), `services/api.ts`, SSE (`/api/events`), veritabanı/migration ve `domain/` iş kuralları değişmez; `domain/` altına yalnız saf, testli görünüm hesabı eklenebilir (sözleşme §0.2). Sahte veri yok; referans dosyadaki kişi, numara, tutar ve metinler kullanılmaz.
 
 ## Bağlam
 
@@ -65,9 +65,28 @@ Fırsat Panosu (pipeline), Kişiler/CRM dizini, Otomasyonlar, Departman (hap, s�
 - **Paralel dal çakışması:** `tokens.css` ve `shell.css`'e dokunan açık dallar çakışır; dilim 1 diğer tasarım dallarından sonra açılır.
 - **1024px genişlik:** ray açık + liste 330 ile tuval ~462px'e iner.
 
-## Açık sorular (ürün sahibine, ilgili dilimden önce)
+## Alınan kararlar (2026-12-11, K47; ürün sahibi önerilerin uygulanmasını istedi, PR incelemesinde teyit edilir)
 
-Plan §E.2'deki S2–S15 bu ADR ile kapanmaz; her biri ilgili dilimden önce sorulur (K46). Bu ADR'ye giren tek seçim karar 5'teki amber-700'dür (S12'nin renk kısmı; plan önerisi, AA zorunluluğu). Özellikle: S2 ray etkin öğesi zinc-900 dolu hap mı indigo mu (dilim 1+2a için ürün sahibinin "aktif göstergeler indigo-600" talimatı gereği indigo kullanıldı: indigo-50 zemin, indigo metin/ikon; ürün sahibi isterse değişir), S3 liste hapları ve "Bana atanan/Atanmamış" sekmelerinin yeri, S6 çekmece tek sütun mu (ADR-017 aşama 2 karar 5'i değiştirir), S7 başlıkta telefon, S11 paletteki hat seçiminin hedefi, S15 gövde 12/13px.
+- S2: ray etkin öğesi indigo-50 zemin + indigo metin/ikon + 3px indigo sol şerit.
+- S3: üç hap [Tümü | Okunmamış | Bekleme uyarısı] (15 dk, K38); "Bana atanan"/"Atanmamış" süzgeç penceresinde.
+- S4: composer sekmeleri "İç not" (yönetici: "Temsilciye fısıltı (iç not)") ve "Müşteriye yaz"; kitle metni "Müşteriye gider".
+- S5: varsayılan sekme Not; "Müdahale et" akışı aynen (ADR-012).
+- S6: çekmece iki sekme kalır (Özet / Kişi ve geçmiş).
+- S7: telefon numarası yalnız çekmecede.
+- S8: radar Takip sayfasında; menü adı "Takip", görünür başlık "Ekip ve hat radarı".
+- S9: görünür başlık Hatlar, Kullanıcılar, Raporlar, Takip'te; Hattım, Ayarlar, Kılavuz'da gizli h1 kalır.
+- S10: üst çubuk "Yeni hat bağla (QR)" Hatlar'daki "Hat aç" alanına götürür.
+- S11: palette hat seçimi gelen kutusunu o hatta süzer (yönetici) + "Tüm hatlar" eylemi.
+- S12: not düğmesi dolu amber-700.
+- S13: marka karosu zinc-900, gölgesiz.
+- S14: hat tonları nokta olarak korunur.
+- S15: gövde 12px, Kılavuz 14px.
+- Ayrıca: `.btn` yazısı 12/500, yükseklik 36px (form hizası); `--primary` (dolu yüzey) ile `--accent` (gösterge) ayrı; koyu zeminlerde odak halkası `--focus-on-dark`.
+- Radarda "QR yenile" bilerek yok (sözleşme §5.1-1). Sonraya: kopuk hatta Hatlar'a yönlendiren "QR göster" bağlantısı.
+
+## Doğrulama borcu
+
+Gerçek tarayıcıda elle kontrol (iki rol; 390/760/1024/1440), klavye akışı, reduced-motion, %200, axe ve Lighthouse yapılmadı; yalnız statik testler (`styles.test.ts`). Takip: T-35.
 
 ## Uyum kontrolü
 
@@ -92,4 +111,4 @@ Her dilim ayrı dal ve PR; ortak kurallar ve dilim içerikleri plan §C'dedir.
 
 ## Yapılacak
 
-- ADR-017 ve ADR-012 başına "Görsel kararlar kısmen ADR-022 ile yerine geçti" notu eklenir (ayrı docs değişikliği; bu ADR o dosyalara dokunmaz).
+- (Yapıldı, dilim 8) ADR-017 ve ADR-012 başına "Görsel kararlar kısmen ADR-022 ile yerine geçti" notu eklendi.
