@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createAuthStore } from "./auth-store.js";
 import { decryptContent, encryptContent } from "./crypto.js";
 import { ORG_ID } from "./store.js";
-import { createZohoConnectionStore } from "./zoho-connection-store.js";
+import { createZohoConnectionStore, MAX_OPEN_STATES } from "./zoho-connection-store.js";
 
 /*
  * Atılabilir yerel DB: 0001-0006 uygulanmış olmalı (0006 insan onayıyla uygulanır).
@@ -57,6 +57,20 @@ describe.skipIf(!url)("Zoho bağlantı deposu (gerçek PostgreSQL)", () => {
     await store.createState(`h2-${tag}`, adminId, -1);
     expect(await store.consumeState(`h2-${tag}`)).toBeNull();
     expect(await store.consumeState(`yok-${tag}`)).toBeNull();
+  });
+
+  it("kişi başına açık durum kaydı üst sınırı aşılmaz; en eski silinir, en yeni geçerli kalır", async () => {
+    const store = createZohoConnectionStore(db);
+    const total = MAX_OPEN_STATES + 3;
+    for (let i = 0; i < total; i++) {
+      await store.createState(`s${String(i).padStart(2, "0")}-${tag}`, agentId, 600);
+    }
+    const { rows } = await sql<{ n: number }>`
+      SELECT count(*)::int AS n FROM zoho_oauth_states
+      WHERE user_id = ${agentId} AND used_at IS NULL`.execute(db);
+    expect(rows[0]?.n).toBe(MAX_OPEN_STATES);
+    expect(await store.consumeState(`s00-${tag}`)).toBeNull();
+    expect(await store.consumeState(`s${String(total - 1).padStart(2, "0")}-${tag}`)).toBe(agentId);
   });
 
   it("eşzamanlı iki tüketimden yalnız biri kazanır", async () => {
