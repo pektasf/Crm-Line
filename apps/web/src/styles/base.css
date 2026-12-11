@@ -2,6 +2,17 @@
 
 * {
   box-sizing: border-box;
+  scrollbar-width: thin;
+}
+
+/* İnce kaydırma çubuğu (v3): renk kalıtılır; .page çubuk yerini ayırır (scrollbar-gutter). */
+:root {
+  scrollbar-color: var(--scrollbar) transparent;
+}
+
+::selection {
+  background: var(--selection-bg);
+  color: var(--selection-fg);
 }
 
 html,
@@ -175,6 +186,13 @@ label {
 
 .muted {
   color: var(--muted);
+}
+
+/* Telefon, saat, hat adı gibi sayısal/kod değerler: mono 11px, sabit genişlikli rakam. */
+.mono {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
 }
 
 .pad {

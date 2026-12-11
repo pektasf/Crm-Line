@@ -28,7 +28,16 @@ const BADGE: Partial<Record<View, { key: keyof RailCounts; tone: string; sr: str
 
 const ROLE_LABEL: Record<Role, string> = { admin: "Yönetici", agent: "Danışman" };
 
-/** Koyu yan menü: daralmış 68px, genişlemiş 224px; tercih tarayıcıda saklanır. */
+/** Genişlemiş rayda öğelerin üstündeki bölüm etiketi (görsel; gezinmenin adı "Bölümler"). */
+const SECTION_LABEL: Record<Role, string> = {
+  admin: "Operasyon ve yönetim",
+  agent: "Çalışma alanı",
+};
+
+/**
+ * Beyaz ray (ADR-022): daralmış 64px, genişlemiş 232px, ≤760px 56px; tercih tarayıcıda saklanır.
+ * Marka satırı 52px; daralmışken aç/kapa düğmesi marka satırının altında tek satırdır.
+ */
 export function Rail({
   view,
   counts,
@@ -71,9 +80,12 @@ export function Rail({
           title={open ? "Menüyü daralt" : "Menüyü genişlet"}
           onClick={toggle}
         >
-          <Icon name="chevron" />
+          <Icon name="sidebar" />
         </button>
       </div>
+      <p className="rail__section" aria-hidden="true">
+        {SECTION_LABEL[role]}
+      </p>
       <ul className="rail__items" id="rail-items">
         {navFor(role).map(({ view: key, icon, label }) => {
           const badge = BADGE[key];

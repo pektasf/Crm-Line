@@ -11,6 +11,13 @@ export const DEFAULT_HASH = "#/inbox";
 export const GUIDE_SECTION = "kilavuz";
 export const GUIDE_HASH = `#/settings/${GUIDE_SECTION}`;
 
+/**
+ * `#/lines/yeni`: Hatlar görünümünün alt yolu; üst çubuktaki "Yeni hat bağla (QR)" buraya götürür
+ * ve sayfa "Hat aç" alanına bir kez odaklanır (ADR-022, dilim 2a). Görünüm yine `lines`'tır.
+ */
+export const NEW_LINE_SECTION = "yeni";
+export const NEW_LINE_HASH = `#/lines/${NEW_LINE_SECTION}`;
+
 /** Hash tabanlı, bağımlılıksız yönlendirme. */
 export function parseHash(hash: string): AppRoute {
   const [view = "", id = ""] = hash.replace(/^#\/?/, "").replace(/\/+$/, "").split("/");
@@ -36,6 +43,12 @@ export const viewHash = (view: View) => (view === "guide" ? GUIDE_HASH : `#/${vi
 export function settingsSection(hash: string): string | null {
   const [view = "", section = ""] = hash.replace(/^#\/?/, "").replace(/\/+$/, "").split("/");
   return view === "settings" && section ? decodeURIComponent(section) : null;
+}
+
+/** `#/lines/<bölüm>`: Hatlar alt yolu (ör. `yeni`); başka görünümde veya bölümsüz null. */
+export function linesSection(hash: string): string | null {
+  const [view = "", section = ""] = hash.replace(/^#\/?/, "").replace(/\/+$/, "").split("/");
+  return view === "lines" && section ? decodeURIComponent(section) : null;
 }
 
 export const settingsHash = (section?: string) =>

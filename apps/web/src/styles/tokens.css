@@ -1,10 +1,12 @@
 /*
- * İZGİ tasarım belirteçleri (ADR-017). Görsel dil: sıcak krem zemin, koyu yeşil vurgu,
- * obsidiyen yan menü. CSP gereği dış yazı tipi ve data: görsel yok.
+ * İZGİ tasarım belirteçleri (ADR-017 mimarisi, ADR-022 görsel dili v3). Görsel dil: nötr yüzey
+ * (gray-50 çerçeve, zinc-50 ikincil panel, beyaz tuval), zinc-900 birincil (dolu düğme, dolu hap,
+ * giden balon), indigo-600 vurgu (bağlantı, odak, seçim, okunmamış, etkin gösterge), beyaz ray.
+ * CSP gereği dış yazı tipi ve data: görsel yok.
  *
  * Üç katman:
  *   1) Ham (--p-*): renk paletinin kendisi. YALNIZ bu dosyada kullanılır.
- *   2) Anlamsal (--bg, --text, --accent, --warn, --on-accent …): anlam taşır; bileşenler
+ *   2) Anlamsal (--bg, --text, --primary, --accent, --warn …): anlam taşır; bileşenler
  *      bunları kullanır. İleride tema (ör. koyu) yalnız bu katmanı yeniden tanımlar.
  *   3) Bileşen (--rail-*, --topbar-*): tek bileşene özgü; anlamsal katmana bağlanır.
  * Ölçekler (boşluk, yarıçap, z-index, hareket, yazı) temadan bağımsızdır.
@@ -55,27 +57,83 @@
   --p-blue-600: #1d6fd1;
   --p-blue-50: #e8f0f9;
 
+  /*
+   * v3 (ADR-022, plan §B.1): nötr zinc ölçeği, indigo vurgu, amber/emerald/rose durum. Kum, yeşil
+   * ve pas ham renkleri bu dilimde silinmez (kullanılmayanlar dilim 8'de temizlenir).
+   * Ara tonlar (Tailwind'de yok): zinc-450 girdi kenarı (≥3:1), zinc-550 soluk metin (≥4.5:1).
+   * Mevcut --p-amber-* adlarıyla çakışmasın diye Tailwind amber tonları "t" önekli.
+   */
+  --p-gray-50: #f9fafb;
+  --p-zinc-50: #fafafa;
+  --p-zinc-100: #f4f4f5;
+  --p-zinc-200: #e4e4e7;
+  --p-zinc-300: #d4d4d8;
+  --p-zinc-400: #a1a1aa; /* yalnız koyu zeminde metin */
+  --p-zinc-450: #8b8b94;
+  --p-zinc-500: #71717a;
+  --p-zinc-550: #6b6b73;
+  --p-zinc-600: #52525b;
+  --p-zinc-700: #3f3f46;
+  --p-zinc-800: #27272a;
+  --p-zinc-900: #18181b;
+  --p-zinc-950: #09090b;
+  --p-indigo-50: #eef2ff;
+  --p-indigo-100: #e0e7ff;
+  --p-indigo-200: #c7d2fe;
+  --p-indigo-300: #a5b4fc;
+  --p-indigo-600: var(--p-brand-indigo); /* #4f46e5 */
+  --p-indigo-700: #4338ca;
+  --p-amber-t50: #fffbeb;
+  --p-amber-t200: #fde68a;
+  --p-amber-t600: #d97706;
+  --p-amber-t700: #b45309;
+  --p-amber-t800: #92400e;
+  --p-amber-t950: #451a03;
+  --p-emerald-500: #10b981;
+  --p-emerald-600: #059669;
+  --p-rose-50: #fff1f2;
+  --p-rose-500: #f43f5e;
+  --p-rose-700: #be123c;
+
   /* ---- 2) anlamsal ---- */
-  --bg: var(--p-sand-50);
+  /* Yüzey: çerçeve/sayfa gray-50, ikincil panel (liste, çekmece, tablo başlığı) zinc-50; ray,
+     üst çubuk, tuval ve tablolar beyaz. */
+  --bg: var(--p-gray-50);
   --surface: var(--p-white);
-  --hover: var(--p-sand-150);
-  --border: var(--p-sand-200);
-  --border-strong: var(--p-sand-300);
-  --border-input: var(--p-sand-500);
+  --surface-2: var(--p-zinc-50);
+  --hover: var(--p-zinc-100);
+  /* Süs ayırıcı (anlam taşımaz): zinc-200 %80. Ray içi ayırıcı zinc-100. */
+  --border: rgb(228 228 231 / 80%);
+  --border-soft: var(--p-zinc-100);
+  --border-strong: var(--p-zinc-300);
+  /* Girdi kenarı: beyazda 3.38, gray-50'de 3.23 (≥3). Referanstaki zinc-200 kenar alınmaz. */
+  --border-input: var(--p-zinc-450);
 
-  --text: var(--p-ink-900);
-  --text-2: var(--p-ink-700);
-  --muted: var(--p-ink-500);
+  --text: var(--p-zinc-900);
+  --text-2: var(--p-zinc-600);
+  /* Soluk metin: beyaz 5.4, zinc-50 5.1, zinc-100 4.8; zinc-400/500 soluk metin olmaz. */
+  --muted: var(--p-zinc-550);
 
-  --accent: var(--p-green-800);
-  --accent-hover: var(--p-green-900);
-  --accent-mid: var(--p-green-500);
-  --accent-weak: var(--p-green-100);
-  --accent-line: var(--p-green-300);
+  /*
+   * Birincil (dolu yüzey): birincil düğme, dolu haplar, giden balon. Üzerine gelme durum
+   * katmanıyla (renk geçişi yok).
+   */
+  --primary: var(--p-zinc-900);
+  --primary-hover: var(--p-zinc-800);
+  --on-primary: var(--p-white);
+  --on-primary-soft: rgb(255 255 255 / 70%);
+
+  /* Vurgu (gösterge): bağlantı, odak, seçim şeridi, okunmamış, etkin gösterge. */
+  --accent: var(--p-indigo-600);
+  --accent-hover: var(--p-indigo-700);
+  --accent-mid: var(--p-indigo-600);
+  --accent-weak: var(--p-indigo-50);
+  --accent-line: var(--p-indigo-200);
   --on-accent: var(--p-white);
-  /* Dolu vurgu üstünde ikincil metin (sekme sayısı): karışık #d1d9d6, 7.71:1. */
   --on-accent-soft: rgb(255 255 255 / 80%);
   --on-ink: var(--p-white);
+  --selection-bg: var(--p-indigo-600);
+  --selection-fg: var(--p-white);
 
   --warn: var(--p-rust-800);
   --warn-bg: var(--p-rust-50);
@@ -89,41 +147,48 @@
   --info: var(--p-blue-800);
   --info-bg: var(--p-blue-50);
   /* Dikkat (bekleme ≥15 dk): amber; uyarı (--warn, pas) ve kritikten (--danger) ayrıdır. */
-  --caution: var(--p-amber-800);
-  --caution-bg: var(--p-amber-50);
-  --caution-line: var(--p-amber-200);
-  /* Not modu çerçevesi: bileşen kontrastı (≥3:1) için koyu amber. */
-  --caution-strong: var(--p-amber-600);
-  /* Dolu "Notu kaydet" düğmesi: beyaz metin 7.41:1. */
-  --caution-solid: var(--p-amber-800);
+  --caution: var(--p-amber-t800);
+  --caution-bg: var(--p-amber-t50);
+  --caution-line: var(--p-amber-t200);
+  /* Not modu çerçevesi: bileşen kontrastı (≥3:1, beyazda 3.18) için amber-600. */
+  --caution-strong: var(--p-amber-t600);
+  /* Dolu "Notu kaydet" düğmesi: amber-700, beyaz metin 5.0 (amber-600 beyazla 3.18, AA altı). */
+  --caution-solid: var(--p-amber-t700);
   --on-caution: var(--p-white);
+  --note-text: var(--p-amber-t950);
 
-  --status-ok: var(--p-green-600);
-  --status-off: var(--p-rust-500);
+  /* Durum noktaları her zaman metinle (veya title + sr-only) birlikte; renk tek başına değil. */
+  --status-ok: var(--p-emerald-500);
+  --status-off: var(--p-rose-500);
   --tick-read: var(--p-blue-600);
   --media-bg: var(--p-black);
-  --skeleton: var(--p-sand-150);
+  --skeleton: var(--p-zinc-100);
   --scrim: rgb(17 24 39 / 75%);
+  --scrim-soft: rgb(9 9 11 / 30%);
+  --scrollbar: var(--p-zinc-200);
   --shadow-xs: 0 1px 2px rgb(17 24 39 / 6%);
   --shadow-md: 0 8px 24px rgb(17 24 39 / 12%);
   --shadow-lg: 0 24px 48px rgb(17 24 39 / 18%);
   --shadow: var(--shadow-md);
-  /* Dilim 9 yüzey katmanları: kart zeminden yumuşakça ayrılır; yükseltilmiş öğe biraz daha. */
-  --shadow-card: 0 1px 2px rgb(17 24 39 / 4%);
+  /* v3 kutusuz ilke: kart gölgesiz, yalnız ince kenarla ayrılır. */
+  --shadow-card: none;
   --shadow-raised: 0 2px 6px rgb(17 24 39 / 6%);
   --surface-sunken: var(--bg);
-  --row-hover: var(--bg);
+  --row-hover: var(--surface-2);
   /* Dolu düğme üzerine gelme katmanı (koyulaştırır). */
   --state-darken: rgb(0 0 0 / 12%);
 
-  /* Giden mesaj balonu: dolu vurgu, beyaz metin. */
-  --bubble-out-bg: var(--accent);
+  /* Giden mesaj balonu: zinc-900, beyaz metin; gelen balon zinc-100. */
+  --bubble-out-bg: var(--primary);
   --bubble-out-fg: var(--p-white);
-  --bubble-out-meta: var(--p-green-300);
-  --bubble-out-read: var(--p-green-200);
+  --bubble-out-meta: var(--p-zinc-400);
+  --bubble-out-read: var(--p-indigo-300);
+  --bubble-in-bg: var(--p-zinc-100);
+  --bubble-in-fg: var(--p-zinc-900);
 
   --focus: var(--accent);
-  --focus-on-dark: var(--p-green-200);
+  /* Koyu zeminde (zinc-900 balon, medya görüntüleyici) odak halkası. */
+  --focus-on-dark: var(--p-indigo-300);
 
   /* ---- ölçekler ---- */
   --space-1: 4px;
@@ -136,6 +201,7 @@
   --space-10: 40px;
   --space-12: 48px;
 
+  --radius-xs: 2px;
   --radius-sm: 6px;
   --radius-md: 8px;
   --radius-lg: 12px;
@@ -172,50 +238,67 @@
   --font-sans: system-ui, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
   --fs-xs: 11px;
-  --fs-sm: 12.5px;
+  /* v3 gövde (text-xs): 12px; kök yazı 14 kalır (uzun metin sayfaları). */
+  --fs-sm: 12px;
   --fs-ui: 13px;
   --fs-md: 14px;
   --fs-lg: 16px;
+  --fs-title: 18px;
   --fs-xl: 20px;
   --fs-2xl: 24px;
   --fs-card-title: 15px;
+  --lh-relaxed: 1.625;
+  --tracking-tight: -0.025em;
+  /* Kompakt düğme (üst çubuk): 32px; varsayılan .btn 36 (alanlarla aynı hizada) kalır. */
+  --btn-h: 32px;
 
   /* ---- 3) bileşen ---- */
-  --rail-bg: var(--p-green-950);
-  --rail-fg: var(--p-mist-300);
-  --rail-fg-strong: var(--p-white);
-  --rail-fg-muted: var(--p-mist-500);
-  --rail-line: rgb(255 255 255 / 8%);
-  --rail-avatar-line: rgb(255 255 255 / 12%);
-  --rail-hover-bg: rgb(255 255 255 / 7%);
-  --rail-active-bg: var(--p-green-650);
-  /* Etkin hap: düz blok yerine yumuşak gölge + üstte ince iç ışık (dilim 9). */
-  --rail-active-shadow: 0 2px 8px rgb(0 0 0 / 28%), inset 0 1px 0 rgb(255 255 255 / 10%);
-  --rail-item-h: 40px;
-  --rail-item-radius: 10px;
-  --rail-icon: 18px;
-  /* Marka kutusu (logo): mavi→indigo geçiş, beyaz işaret. Beyaz üstünde ≥5:1. */
+  /*
+   * Beyaz ray (ADR-022, plan §B.4). Etkin öğe indigo (ürün sahibi "aktif gösterge indigo-600",
+   * S2): indigo-50 zemin + indigo-700 metin/ikon (7.06:1) + 3px indigo-600 sol şerit (beyaza
+   * 6.3:1; zemin farkı tek başına 3:1 vermediği için durum şeritle de belirtilir).
+   */
+  --rail-bg: var(--surface);
+  --rail-fg: var(--text-2);
+  --rail-fg-strong: var(--text);
+  --rail-fg-muted: var(--muted);
+  --rail-line: var(--border-soft);
+  --rail-edge: var(--border);
+  --rail-avatar-line: var(--border-soft);
+  --rail-hover-bg: var(--hover);
+  --rail-active-bg: var(--accent-weak);
+  --rail-active-fg: var(--p-indigo-700);
+  --rail-active-bar: var(--accent);
+  --rail-active-shadow: inset 3px 0 0 var(--rail-active-bar);
+  --rail-item-h: 32px;
+  --rail-item-h-touch: 40px;
+  --rail-item-radius: 8px;
+  --rail-icon: 16px;
+  --rail-brand-h: 52px;
+  --rail-tile: 28px;
+  /* Marka kutusu (logo): mavi→indigo geçiş, beyaz işaret (S13 açık; mevcut işaret kalır). */
   --brand-gradient: linear-gradient(135deg, var(--p-brand-blue), var(--p-brand-indigo));
   --brand-shadow: 0 4px 12px rgb(37 99 235 / 30%);
   --brand-fg: var(--p-white);
   --rail-brand-bg: var(--brand-gradient);
   --rail-brand-fg: var(--brand-fg);
-  --rail-badge-bg: rgb(255 255 255 / 10%);
-  --rail-badge-fg: var(--p-mist-300);
-  --rail-badge-active-bg: rgb(0 0 0 / 20%);
-  --rail-badge-wait-bg: var(--p-amber-300);
-  --rail-badge-wait-fg: var(--p-green-950);
-  --rail-badge-warn-bg: var(--p-rust-200);
-  --rail-badge-warn-fg: var(--p-green-950);
-  --rail-w: 68px;
-  --rail-w-open: 224px;
+  --rail-badge-bg: var(--hover);
+  --rail-badge-fg: var(--text-2);
+  --rail-badge-active-bg: var(--p-indigo-100);
+  --rail-badge-active-fg: var(--p-indigo-700);
+  --rail-badge-wait-bg: var(--caution-bg);
+  --rail-badge-wait-fg: var(--caution);
+  --rail-badge-warn-bg: var(--p-rose-50);
+  --rail-badge-warn-fg: var(--p-rose-700);
+  --rail-w: 64px;
+  --rail-w-open: 232px;
   --rail-w-narrow: 56px;
 
   --topbar-h: 52px;
-  --pane-head-h: 64px;
-  --list-w: 360px;
-  --drawer-w: 360px;
-  --thread-max: 768px;
+  --pane-head-h: 56px;
+  --list-w: 330px;
+  --drawer-w: 300px;
+  --thread-max: 672px;
   --page-max: 1280px;
 
   /*

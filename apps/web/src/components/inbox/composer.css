@@ -88,9 +88,9 @@
 }
 
 .modebar .segmented__btn--reply[aria-pressed="true"] {
-  background: var(--accent);
+  background: var(--primary);
   box-shadow: none;
-  color: var(--on-accent);
+  color: var(--on-primary);
 }
 
 .segmented__key {
@@ -157,7 +157,7 @@
   resize: none;
 }
 
-/* Not kutusu: amber zemin + kenar (3.32:1). Yanıt kutusu: beyaz + yeşil kenar (6.39:1). */
+/* Not kutusu: amber zemin + kenar (≥3:1). Yanıt kutusu: beyaz + indigo kenar (6.3:1). */
 .composer__input--note {
   border: 1px solid var(--caution-strong);
   background: var(--caution-bg);
