@@ -156,11 +156,11 @@ function AdminPanel({ user, onLogout }: { user: User; onLogout: () => void }) {
           )
         ) : route.view === "follow" ? (
           <LazyPage id="follow">
-            <FollowPage state={state} />
+            <FollowPage state={state} offline={offline} />
           </LazyPage>
         ) : route.view === "lines" ? (
           <LazyPage id="lines">
-            <LinesPage state={state} reload={reload} />
+            <LinesPage state={state} reload={reload} offline={offline} />
           </LazyPage>
         ) : route.view === "users" ? (
           <LazyPage id="users">

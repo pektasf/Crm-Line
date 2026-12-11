@@ -181,6 +181,13 @@
   min-height: 40px;
 }
 
+.composer__send select {
+  width: auto;
+  min-height: 30px;
+  padding: 2px 6px;
+  font-size: var(--fs-sm);
+}
+
 /* Dolu "Notu kaydet": beyaz metin koyu amber üstünde 7.41:1. */
 .btn--note {
   border-color: var(--caution-solid);

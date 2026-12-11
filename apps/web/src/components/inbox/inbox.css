@@ -94,8 +94,14 @@
   font-size: var(--fs-sm);
 }
 
+/* Hat seçici yalnız ikon: seçili hat süzgeç çipinde görünür; ad ekran okuyucuya kalır. */
 .list__top .picker__label {
-  max-width: 84px;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .search {
@@ -181,7 +187,7 @@
  */
 .seg {
   display: flex;
-  gap: var(--space-1);
+  gap: 2px;
   overflow-x: auto;
   scrollbar-width: none;
   /* Kaydırma ipucu: taşarsa kenarda gölge belirir (yalnız CSS; kaydırınca kaybolur). */
@@ -200,12 +206,12 @@
   align-items: center;
   gap: 6px;
   min-height: 28px;
-  padding: 0 10px;
+  padding: 0 var(--space-2);
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-2);
-  font-size: var(--fs-sm);
+  font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -607,4 +613,14 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
+}
+
+/* Hat çipi düğme olarak (Takip: hattı gelen kutusunda süz). */
+.linepill--btn {
+  border: 0;
+  cursor: pointer;
+}
+
+.linepill--btn:hover .linepill__name {
+  text-decoration: underline;
 }

@@ -191,20 +191,6 @@
   --line-bg: #ebebf8;
 }
 
-.linetag {
-  display: inline-block;
-  max-width: 150px;
-  overflow: hidden;
-  padding: 1px 7px;
-  border-radius: 5px;
-  background: var(--line-bg, var(--hover));
-  color: var(--line, var(--text-2));
-  font-size: 11px;
-  font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .wait,
 .badge,
 .count,
