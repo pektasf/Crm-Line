@@ -16,4 +16,12 @@ export const NAV: readonly { view: View; icon: IconName; label: string }[] = [
 /** Rolün görebileceği bölümler (yan menü, komut paleti). */
 export const navFor = (role: Role) => NAV.filter((n) => viewAllowed(n.view, role));
 
-export const viewLabel = (view: View) => NAV.find((n) => n.view === view)?.label ?? "";
+/** Kılavuz yan menüde değildir (Ayarlar'ın alt sayfası; danışmanda Hattım'dan ve paletten açılır). */
+export const GUIDE_LABEL = "Kullanım kılavuzu";
+
+export const viewLabel = (view: View) =>
+  view === "guide" ? GUIDE_LABEL : (NAV.find((n) => n.view === view)?.label ?? "");
+
+/** Yan menüde vurgulanacak bölüm: kılavuz yöneticide Ayarlar'ın altındadır. */
+export const railCurrent = (view: View, role: Role): View =>
+  view === "guide" && role === "admin" ? "settings" : view;

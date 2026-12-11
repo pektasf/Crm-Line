@@ -8,7 +8,7 @@ import {
   type SettingsSectionId,
 } from "../../domain/settings";
 import { setShortcutsOn, shortcutsOn } from "../../lib/key-target";
-import { settingsHash, settingsSection } from "../../lib/route";
+import { GUIDE_HASH, settingsHash, settingsSection } from "../../lib/route";
 import { api, type OpsView, type StateView } from "../../services/api";
 import { OpsPanel } from "../follow/OpsPanel";
 import { ChangePassword } from "../users/ChangePassword";
@@ -180,9 +180,20 @@ export function SettingsPage({
                 </a>
               </li>
             ))}
+            {/* Ayrı sayfa (bölüm değil): hash değişir, kılavuz açılır. */}
+            <li className="settings__navsep">
+              <a href={GUIDE_HASH}>
+                <Icon name="note" />
+                Kullanım kılavuzu
+              </a>
+            </li>
           </ul>
         </nav>
         <div className="settings__main">
+          {/* Dar ekranda bölüm listesi gizli: kılavuz bağlantısı burada görünür. */}
+          <a className="btn settings__guidelink" href={GUIDE_HASH}>
+            <Icon name="note" /> Kullanım kılavuzu
+          </a>
           <Card id="account" title="Hesap" hint="Kendi parolanız">
             <ChangePassword bare />
           </Card>

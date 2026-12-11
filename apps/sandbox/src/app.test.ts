@@ -13,7 +13,7 @@ import { decryptContent, encryptContent } from "./crypto.js";
 import { createKillSwitch, killable } from "./kill-switch.js";
 import type { OwnerSyncControl } from "./owner-sync-control.js";
 import { createSender } from "./sender.js";
-import type { SandboxStore } from "./store.js";
+import { CHANNEL_ID, type SandboxStore } from "./store.js";
 import type { WahaClient } from "./waha-client.js";
 import type { ZohoConnection } from "./zoho-connection.js";
 import { parseWahaEvent, type ChatMessage } from "./waha-event.js";
@@ -67,6 +67,8 @@ function setup(
     chatLine: async () => ({ ref: "111@lid", session: "default", userId: null }),
     lines: async () => [{ id: "hat", session: "default", userId: null, name: "Ana hat" }],
     createLine: vi.fn(async () => true),
+    archiveLine: vi.fn(async () => ({ chats: 0 })),
+    archivedLines: async () => [],
     knownRef: async () => null,
     firstMessageAt: async () => null,
     storedId: async () => null,
@@ -298,11 +300,13 @@ describe("panel", () => {
     for (const url of [
       "/api/lines/connect",
       "/api/lines/disconnect",
+      "/api/lines/archive",
       "/api/sending",
       "/api/users",
     ]) {
       expect((await app.inject({ method: "POST", url, headers })).statusCode).toBe(403);
     }
+    expect((await app.inject({ url: "/api/lines/archived", headers })).statusCode).toBe(403);
     expect(waha.connect).not.toHaveBeenCalled();
     expect(auth.createUser).not.toHaveBeenCalled();
     expect((await app.inject({ url: "/api/state", headers })).statusCode).toBe(200);
@@ -813,5 +817,99 @@ describe("POST /api/zoho/trial-check (K45)", () => {
       code: "killed",
     });
     expect(retryNow).not.toHaveBeenCalled();
+  });
+});
+
+describe("hat kaldırma (K45)", () => {
+  const LINE = "00000000-0000-4000-8000-0000000000f1";
+  const userLine = { id: LINE, session: "h-sahte", userId: "u1", name: "Uydurma Kişi 1" };
+  const post = (app: ReturnType<typeof setup>["app"], cookie: string, id: unknown) =>
+    app.inject({
+      method: "POST",
+      url: "/api/lines/archive",
+      headers: { host: HOST, origin: `http://${HOST}`, cookie },
+      payload: JSON.stringify({ id }),
+    });
+
+  it("oturumu kapatır, arşivler, audit'e yalnız hat kimliğini yazar", async () => {
+    const archiveLine = vi.fn(async () => ({ chats: 3 }));
+    const { app, waha, auth, changes } = setup({
+      lines: async () => [userLine],
+      archiveLine,
+    });
+    const notified = vi.fn();
+    changes.subscribe(notified);
+    const res = await post(app, ADMIN_COOKIE, LINE);
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ chats: 3, sessionClosed: true });
+    expect(waha.logout).toHaveBeenCalledTimes(1);
+    expect(archiveLine).toHaveBeenCalledWith(LINE);
+    expect(auth.audit).toHaveBeenCalledWith(expect.anything(), "line.archive", undefined, LINE);
+    // Audit çağrısında ad veya oturum adı yok.
+    expect(JSON.stringify(vi.mocked(auth.audit).mock.calls)).not.toMatch(/Uydurma|h-sahte/);
+    await new Promise((r) => setTimeout(r, 5));
+    expect(notified).toHaveBeenCalled();
+  });
+
+  it("WhatsApp oturumu kapatılamasa da kaldırır ve bunu bildirir; log yalnız kod taşır", async () => {
+    const { app, waha, logError } = setup({ lines: async () => [userLine] });
+    vi.mocked(waha.logout).mockRejectedValueOnce(new Error("waha_http_500"));
+    const res = await post(app, ADMIN_COOKIE, LINE);
+    expect(res.json()).toEqual({ chats: 0, sessionClosed: false });
+    expect(logError).toHaveBeenCalledWith("hat_kaldir", "waha_http_500");
+  });
+
+  it("hiç kurulmamış oturumda çıkış denenmez", async () => {
+    const { app, waha } = setup({ lines: async () => [userLine] });
+    waha.status = async () => "NONE";
+    const res = await post(app, ADMIN_COOKIE, LINE);
+    expect(res.json()).toEqual({ chats: 0, sessionClosed: true });
+    expect(waha.logout).not.toHaveBeenCalled();
+  });
+
+  it("ana hat kaldırılamaz (409), bilinmeyen hat 404; ikisinde de işlem yapılmaz", async () => {
+    const archiveLine = vi.fn(async () => ({ chats: 0 }));
+    const { app, waha, auth } = setup({
+      lines: async () => [{ id: CHANNEL_ID, session: "default", userId: null, name: "Ana hat" }],
+      archiveLine,
+    });
+    const main = await post(app, ADMIN_COOKIE, CHANNEL_ID);
+    expect(main.statusCode).toBe(409);
+    expect(main.json()).toEqual({ code: "main_line" });
+    expect((await post(app, ADMIN_COOKIE, LINE)).statusCode).toBe(404);
+    expect(waha.logout).not.toHaveBeenCalled();
+    expect(archiveLine).not.toHaveBeenCalled();
+    expect(auth.audit).not.toHaveBeenCalled();
+  });
+
+  it("danışman ve oturumsuz kaldıramaz; siteler arası POST reddedilir", async () => {
+    const archiveLine = vi.fn(async () => ({ chats: 0 }));
+    const { app, waha } = setup({ lines: async () => [userLine], archiveLine });
+    expect((await post(app, AGENT_COOKIE, LINE)).statusCode).toBe(403);
+    expect((await post(app, "izgi=yok", LINE)).statusCode).toBe(401);
+    const foreign = await app.inject({
+      method: "POST",
+      url: "/api/lines/archive",
+      headers: { host: HOST, origin: "http://kotu.example", cookie: ADMIN_COOKIE },
+      payload: JSON.stringify({ id: LINE }),
+    });
+    expect(foreign.statusCode).toBe(403);
+    expect(waha.logout).not.toHaveBeenCalled();
+    expect(archiveLine).not.toHaveBeenCalled();
+  });
+
+  it("arşiv listesi tarihi ISO verir; yalnız kimlik, ad, tarih ve sayı taşır", async () => {
+    const { app } = setup({
+      archivedLines: async () => [
+        { id: LINE, name: "Uydurma Kişi 1", archivedAt: new Date(0), chats: 2 },
+      ],
+    });
+    const res = await app.inject({
+      url: "/api/lines/archived",
+      headers: { host: HOST, cookie: ADMIN_COOKIE },
+    });
+    expect(res.json()).toEqual([
+      { id: LINE, name: "Uydurma Kişi 1", archivedAt: "1970-01-01T00:00:00.000Z", chats: 2 },
+    ]);
   });
 });

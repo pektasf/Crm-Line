@@ -6,6 +6,23 @@ export interface LineView {
   status: string;
 }
 
+/** GET /api/lines/archived (K45, yalnız yönetici): kaldırılmış ve sohbeti olan hatlar. */
+export interface ArchivedLineView {
+  id: string;
+  name: string;
+  archivedAt: string;
+  chats: number;
+}
+
+/**
+ * POST /api/lines/archive yanıtı (K45). chats: hattaki sohbet sayısı (0 ise hat arşiv
+ * listesinde de görünmez); sessionClosed: WhatsApp oturumu kapatılabildi mi.
+ */
+export interface ArchiveLineView {
+  chats: number;
+  sessionClosed: boolean;
+}
+
 export interface ChatView {
   id: string;
   lineId: string;

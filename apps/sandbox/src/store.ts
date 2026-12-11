@@ -21,6 +21,19 @@ export interface Line {
   name: string;
 }
 
+/** Kaldırılmış (arşivlenmiş) hat (K45). Geçmiş sohbetler silinmez; yalnız yönetici görür. */
+export interface ArchivedLine {
+  id: string;
+  /** Kaldırıldığı andaki ad (sahibin adı); sahip bağı kaldırmada çözülür. */
+  name: string;
+  archivedAt: Date;
+  /** Hattaki sohbet sayısı. */
+  chats: number;
+}
+
+/** Kaldırılan hattın channels.status değeri (0001: değer listesi yok, serbest metin). */
+export const ARCHIVED_STATUS = "archived";
+
 export interface ChatTarget {
   ref: string;
   session: string;
@@ -78,6 +91,15 @@ export interface SandboxStore extends FieldJobStore, TransferSource {
   lines(): Promise<Line[]>;
   /** Danışmana hat açar; kullanıcı yoksa veya hattı varsa false. */
   createLine(userId: string): Promise<boolean>;
+  /**
+   * Hattı kaldırır (K45): satır silinmez, `status = 'archived'` olur, sahip bağı (owner_user_id)
+   * çözülür ve adı display_name'e yazılır; böylece kullanıcıya yeni hat açılabilir ve hattın
+   * sohbetlerini yalnız yönetici görür (ADR-021). Mesaj ve sohbet satırlarına dokunulmaz.
+   * Ana hat (CHANNEL_ID), bilinmeyen veya zaten kaldırılmış hat için null.
+   */
+  archiveLine(lineId: string): Promise<{ chats: number } | null>;
+  /** Kaldırılmış ve en az bir sohbeti olan hatlar (yeniden eskiye); sohbetsiz olan listelenmez. */
+  archivedLines(): Promise<ArchivedLine[]>;
   saveDelivery(messageId: string, status: Delivery): Promise<void>;
   /** Hattaki en eski kayıtlı mesajın zamanı; hiç yoksa null. */
   firstMessageAt(channelId?: string): Promise<Date | null>;
@@ -101,7 +123,7 @@ export interface SandboxStore extends FieldJobStore, TransferSource {
   /** Sahip değiştiyse öncekini kapatıp yenisini yazar. */
   setOwner(chatId: string, owner: { id: string; name: string; email: string }): Promise<void>;
   markRead(chatId: string): Promise<void>;
-  /** Yanıt verilebilecek hedef: yalnızca size yazmış sohbet, yoksa null. */
+  /** Yanıt verilebilecek hedef: yalnızca size yazmış ve hattı kaldırılmamış sohbet, yoksa null. */
   replyTarget(chatId: string): Promise<ChatTarget | null>;
   chatLine(chatId: string): Promise<ChatTarget | null>;
   /** Verilen kimliklerden o hatta sohbeti zaten olanı (öncelik sırasıyla); yoksa null. */
@@ -192,8 +214,37 @@ export function createStore(db: Kysely<unknown>, contentKey: Buffer): SandboxSto
                COALESCE(u.full_name, 'Ana hat') AS name
         FROM channels h LEFT JOIN users u ON u.id = h.owner_user_id
         WHERE h.organization_id = ${ORG_ID} AND h.type = 'qr_session'
-          AND h.session_name IS NOT NULL
+          AND h.session_name IS NOT NULL AND h.status <> ${ARCHIVED_STATUS}
         ORDER BY h.created_at, h.id`.execute(db);
+      return rows;
+    },
+
+    async archiveLine(lineId) {
+      // SET ifadeleri satırın eski değerini okur: ad, sahip bağı çözülmeden önce alınır.
+      const { rows } = await sql<{ chats: number }>`
+        UPDATE channels h SET status = ${ARCHIVED_STATUS},
+          display_name = COALESCE((SELECT u.full_name FROM users u WHERE u.id = h.owner_user_id),
+                                  h.display_name, 'Hat'),
+          owner_user_id = NULL, updated_at = now()
+        WHERE h.id::text = ${lineId} AND h.organization_id = ${ORG_ID}
+          AND h.type = 'qr_session' AND h.status <> ${ARCHIVED_STATUS}
+          AND h.id <> ${CHANNEL_ID}::uuid
+        RETURNING (SELECT count(*)::int FROM chats c WHERE c.channel_id = h.id) AS chats`.execute(
+        db,
+      );
+      return rows[0] ?? null;
+    },
+
+    async archivedLines() {
+      const { rows } = await sql<ArchivedLine>`
+        SELECT * FROM (
+          SELECT h.id, COALESCE(h.display_name, 'Hat') AS name, h.updated_at AS "archivedAt",
+                 (SELECT count(*)::int FROM chats c WHERE c.channel_id = h.id) AS chats
+          FROM channels h
+          WHERE h.organization_id = ${ORG_ID} AND h.type = 'qr_session'
+            AND h.status = ${ARCHIVED_STATUS}
+        ) a WHERE a.chats > 0
+        ORDER BY "archivedAt" DESC, id`.execute(db);
       return rows;
     },
 
@@ -377,6 +428,7 @@ export function createStore(db: Kysely<unknown>, contentKey: Buffer): SandboxSto
         FROM chats c JOIN contacts k ON k.id = c.contact_id
         JOIN channels h ON h.id = c.channel_id
         WHERE c.id = ${chatId} AND c.organization_id = ${ORG_ID}
+          AND h.status <> ${ARCHIVED_STATUS}
           AND EXISTS (SELECT 1 FROM messages m WHERE m.chat_id = c.id AND m.direction = 'in')`.execute(
         db,
       );

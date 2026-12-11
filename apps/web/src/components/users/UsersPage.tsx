@@ -24,6 +24,7 @@ import { Kpi } from "../ui/Kpi";
 import { LineStatus } from "../ui/LineStatus";
 import { Wait } from "../ui/Wait";
 import { RowMenu, type RowMenuItem } from "./RowMenu";
+import { columnHint, UsersHelp } from "./UsersHelp";
 import "./users.css";
 
 const ROLE = { admin: "Yönetici", agent: "Danışman" } as const;
@@ -129,7 +130,7 @@ export function UsersPage({
 
   const reset = async (u: UserActivityView) => {
     const given = window.prompt(
-      `${u.name} için yeni parola (en az 8 karakter). Boş bırakırsanız geçici parola üretilir.`,
+      `${u.name} için yeni parola (en az 8 karakter).\n\nBoş bırakırsanız geçici parola üretilir ve yalnız bir kez gösterilir. Kişinin tüm oturumları hemen kapanır; yeni parolayla girer.`,
     );
     if (given === null) return;
     setProblem("");
@@ -161,7 +162,11 @@ export function UsersPage({
             key: "toggle",
             label: "Etkinleştir",
             disabled: offline,
-            onSelect: () => void run(api.enableUser(u.id)),
+            onSelect: () => {
+              void run(api.enableUser(u.id)).then(
+                (ok) => ok && setNote(`${u.name} etkinleştirildi; yeniden giriş yapabilir.`),
+              );
+            },
           }
         : {
             key: "toggle",
@@ -169,8 +174,13 @@ export function UsersPage({
             danger: true,
             disabled: offline,
             onSelect: () => {
-              if (!window.confirm(`${u.name} askıya alınsın mı? Oturumları kapanır.`)) return;
-              void run(api.suspendUser(u.id));
+              const ok = window.confirm(
+                `${u.name} askıya alınsın mı?\n\nOturumları hemen kapanır ve giriş yapamaz. Sohbetleri ve hattı silinmez; hattın WhatsApp bağlantısı açık kalır (Hatlar'dan ayrıca kesin). Etkinleştir ile geri alınır.`,
+              );
+              if (!ok) return;
+              void run(api.suspendUser(u.id)).then(
+                (done) => done && setNote(`${u.name} askıya alındı; oturumları kapandı.`),
+              );
             },
           },
     );
@@ -197,6 +207,8 @@ export function UsersPage({
           extra={longest ? <Wait since={longest} compact /> : undefined}
         />
       </div>
+
+      <UsersHelp defaultOpen={people !== null && sorted.length <= 1} />
 
       <div className="card toolbar">
         <div className="toolbar__tabs" role="group" aria-label="Role ve duruma göre süz">
@@ -282,7 +294,7 @@ export function UsersPage({
             <h2>{form.kind === "add" ? "Kullanıcı ekle" : "Kullanıcıyı düzenle"}</h2>
             <p>
               {form.kind === "add"
-                ? "Parolayı siz belirlersiniz; kullanıcıya güvenli yoldan iletin."
+                ? "Parolayı siz belirlersiniz; kullanıcıya güvenli yoldan iletin. Hat, ekledikten sonra Hatlar sayfasından açılır."
                 : (editing?.email ?? "")}
             </p>
           </div>
@@ -383,8 +395,17 @@ export function UsersPage({
             compact
             icon="users"
             title="Henüz kullanıcı yok"
-            description="Kullanıcı ekleyerek danışmanlara hesap açın."
-          />
+            description="Kullanıcı ekleyip danışmanlara hesap açın; sonra Hatlar sayfasından her birine hat açın."
+          >
+            <button
+              type="button"
+              className="btn"
+              disabled={offline}
+              onClick={() => setForm({ kind: "add" })}
+            >
+              <Icon name="plus" /> Kullanıcı ekle
+            </button>
+          </EmptyState>
         ) : visible.length === 0 ? (
           <EmptyState
             compact
@@ -401,14 +422,18 @@ export function UsersPage({
             <table className="datatable">
               <thead>
                 <tr>
-                  <th>Kişi</th>
-                  <th>Rol</th>
-                  <th>Durum</th>
-                  <th>Hattı</th>
-                  <th>Son giriş / Son görülme</th>
-                  <th className="num">Açık / Bekleyen</th>
-                  <th>En uzun bekleme</th>
-                  <th className="num">İlk yanıt (7 g)</th>
+                  <th title={columnHint("Kişi")}>Kişi</th>
+                  <th title={columnHint("Rol")}>Rol</th>
+                  <th title={columnHint("Durum")}>Durum</th>
+                  <th title={columnHint("Hattı")}>Hattı</th>
+                  <th title={columnHint("Son giriş / Son görülme")}>Son giriş / Son görülme</th>
+                  <th className="num" title={columnHint("Açık / Bekleyen")}>
+                    Açık / Bekleyen
+                  </th>
+                  <th title={columnHint("En uzun bekleme")}>En uzun bekleme</th>
+                  <th className="num" title={columnHint("İlk yanıt (7 g)")}>
+                    İlk yanıt (7 g)
+                  </th>
                   <th className="act">
                     <span className="sr-only">Eylem</span>
                   </th>

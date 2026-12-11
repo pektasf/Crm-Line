@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { PaletteItem, PaletteSource } from "./domain/palette";
 import { railBadges } from "./domain/shell";
-import { settingsHash } from "./lib/route";
+import { GUIDE_HASH, settingsHash } from "./lib/route";
 import { usePoll } from "./state/use-poll";
 import { navigate } from "./lib/use-route";
 
@@ -11,6 +11,7 @@ import { Inbox, InboxPlaceholder } from "./components/inbox/Inbox";
 import { LazyPage, PageSkeleton } from "./components/shell/PageBoundary";
 import {
   FollowPage,
+  GuidePage,
   LinesPage,
   MyLine,
   ReportsPage,
@@ -102,6 +103,7 @@ function Panel({ user, onLogout }: { user: User; onLogout: () => void }) {
             ]
           : []),
         { id: "help", label: "Klavye kısayolları", hint: "?" },
+        { id: "guide", label: "Kullanım kılavuzu" },
         { id: "logout", label: "Çıkış yap" },
       ],
     }),
@@ -114,6 +116,7 @@ function Panel({ user, onLogout }: { user: User; onLogout: () => void }) {
     const id = item.target.id;
     if (id === "note" || id === "reply") requestComposer(id);
     else if (id === "help") setOverlay("help");
+    else if (id === "guide") navigate(GUIDE_HASH);
     else if (id === "logout") onLogout();
   };
   const counts = useMemo(() => railBadges(chats ?? [], lines ?? []), [chats, lines]);
@@ -224,6 +227,10 @@ function Panel({ user, onLogout }: { user: User; onLogout: () => void }) {
           ) : view === "reports" ? (
             <LazyPage id="reports">
               <ReportsPage state={state} offline={offline} />
+            </LazyPage>
+          ) : view === "guide" ? (
+            <LazyPage id="guide">
+              <GuidePage role={user.role} />
             </LazyPage>
           ) : view === "myline" ? (
             <LazyPage id="myline">

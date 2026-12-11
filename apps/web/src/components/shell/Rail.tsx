@@ -6,7 +6,7 @@ import { viewHash, type View } from "../../lib/route";
 import type { Role } from "../../services/api";
 import { Icon } from "../ui/Icon";
 import { Mark } from "../ui/Mark";
-import { navFor } from "./nav";
+import { navFor, railCurrent } from "./nav";
 
 function storedOpen() {
   try {
@@ -83,7 +83,7 @@ export function Rail({
               <a
                 href={viewHash(key)}
                 className="rail__btn"
-                aria-current={view === key ? "page" : undefined}
+                aria-current={railCurrent(view, role) === key ? "page" : undefined}
                 title={open ? undefined : label}
               >
                 <Icon name={icon} />

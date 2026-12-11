@@ -257,6 +257,50 @@ describe.skipIf(!url)("sandbox store (gerçek PostgreSQL)", () => {
     expect((await store.listChats(nextId)).some((c) => c.id === free.id)).toBe(false);
   });
 
+  it("hat kaldırma (K45): mesaj silinmez, sohbet yöneticide kalır, kullanıcıya yeni hat açılır", async () => {
+    const store = createStore(db, randomBytes(32));
+    const user = await sql<{ id: string }>`
+      INSERT INTO users (organization_id, email, full_name)
+      VALUES (${ORG_ID}, ${`k${Date.now()}@example.invalid`}, 'Uydurma Kişi 1') RETURNING id`.execute(
+      db,
+    );
+    const userId = user.rows[0]!.id;
+    expect(await store.createLine(userId)).toBe(true);
+    const line = (await store.lines()).find((l) => l.userId === userId)!;
+    const kref = `k${Date.now()}@lid`;
+    await store.save(
+      { ...message("kaldır", 60), chatRef: kref, messageId: `waha:k:${kref}` },
+      null,
+      line.id,
+    );
+    const chatId = (await store.listChats(userId))[0]!.id;
+    const before = await sql<{ n: number }>`
+      SELECT count(*)::int AS n FROM messages WHERE chat_id = ${chatId}`.execute(db);
+
+    expect(await store.archiveLine(line.id)).toEqual({ chats: 1 });
+    expect(await store.archiveLine(line.id)).toBeNull();
+    expect(await store.archiveLine(CHANNEL_ID)).toBeNull();
+    expect((await store.lines()).some((l) => l.id === line.id)).toBe(false);
+    expect((await store.archivedLines()).find((l) => l.id === line.id)).toMatchObject({
+      name: "Uydurma Kişi 1",
+      chats: 1,
+    });
+    // Geçmiş korunur; sohbet yalnız yöneticide, hattan yanıt gidemez.
+    const after = await sql<{ n: number }>`
+      SELECT count(*)::int AS n FROM messages WHERE chat_id = ${chatId}`.execute(db);
+    expect(after.rows[0]!.n).toBe(before.rows[0]!.n);
+    expect((await store.listChats()).some((c) => c.id === chatId)).toBe(true);
+    expect((await store.listChats(userId)).some((c) => c.id === chatId)).toBe(false);
+    expect(await store.chatLine(chatId)).toMatchObject({ userId: null });
+    expect(await store.replyTarget(chatId)).toBeNull();
+    // Sahip bağı çözüldüğü için aynı kullanıcıya yeni hat açılır.
+    expect(await store.createLine(userId)).toBe(true);
+    // Sohbetsiz kaldırılan hat arşiv listesinde görünmez.
+    const empty = (await store.lines()).find((l) => l.userId === userId)!;
+    expect(await store.archiveLine(empty.id)).toEqual({ chats: 0 });
+    expect((await store.archivedLines()).some((l) => l.id === empty.id)).toBe(false);
+  });
+
   it("bekleme, son yanıttan sonraki ilk gelen mesajdan başlar", async () => {
     const store = createStore(db, randomBytes(32));
     const who = `7${ref}`;

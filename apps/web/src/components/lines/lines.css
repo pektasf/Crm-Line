@@ -25,6 +25,12 @@
   color: var(--warn);
 }
 
+/* Yeni hat kartı: neden/ipucu satırı iki satırlık yer ayırır; metin değişince kart kaymaz. */
+.kpi--form .kpi__note {
+  min-height: calc(2 * 1.45em);
+  line-height: 1.45;
+}
+
 /* Araç çubuğu: durum süzgeci | arama | görünüm. */
 .toolbar {
   display: flex;
@@ -271,4 +277,18 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+}
+
+/* K45: tabloda Kaldır, Ayrıntı satırının sonunda (eylem sütunu taşmasın). */
+.lineremove {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: var(--fs-ui);
 }

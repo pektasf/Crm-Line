@@ -12,6 +12,7 @@
 @import "../components/inbox/viewer.css";
 @import "../components/inbox/details.css";
 @import "./page.css";
+@import "../components/ui/help.css";
 @import "../components/lines/lines.css";
 @import "../components/reports/reports.css";
 @import "./forms.css";

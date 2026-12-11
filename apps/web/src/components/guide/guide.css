@@ -1,0 +1,218 @@
+/* Kullanım kılavuzu (K45): içindekiler + tek sütun metin; yazdırılabilir. */
+
+.guide {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 880px);
+  align-items: start;
+  gap: var(--space-5);
+}
+
+.guide__toc {
+  position: sticky;
+  top: var(--space-4);
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+}
+
+.guide__toctitle {
+  padding: 0 var(--space-2);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.guide__toc ol {
+  display: grid;
+  gap: 2px;
+  list-style: none;
+}
+
+.guide__toc a {
+  display: block;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-sm);
+  color: var(--text-2);
+  font-size: var(--fs-ui);
+  text-decoration: none;
+}
+
+.guide__toc a:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.guide__toc .guide__back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  padding-top: var(--space-3);
+  color: var(--accent);
+}
+
+.guide__back .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.guide__body {
+  display: grid;
+  gap: var(--space-6);
+  padding: var(--space-6);
+  color: var(--text-2);
+  font-size: var(--fs-md);
+  line-height: 1.6;
+}
+
+.guide__kicker {
+  color: var(--accent);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.guide__section {
+  display: grid;
+  gap: var(--space-3);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--border);
+  scroll-margin-top: var(--space-4);
+}
+
+.guide__section h2 {
+  color: var(--text);
+  font-size: var(--fs-xl);
+  font-weight: 600;
+}
+
+.guide__section h3 {
+  margin-top: var(--space-2);
+  color: var(--text);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+}
+
+.guide__section ul,
+.guide__section ol {
+  display: grid;
+  gap: var(--space-1);
+  padding-left: var(--space-6);
+}
+
+.guide__section ul {
+  list-style: disc;
+}
+
+.guide__section ol {
+  list-style: decimal;
+}
+
+.guide__section b {
+  color: var(--text);
+}
+
+.guide__terms {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.guide__terms > div {
+  display: grid;
+  grid-template-columns: 170px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-3);
+}
+
+.guide__terms dd,
+.guide__keys dd {
+  margin: 0;
+}
+
+.guide__keys {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--space-4);
+}
+
+.guide__keys h3 {
+  margin: 0 0 var(--space-1);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.guide__keys dl > div {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-1) 0;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--fs-ui);
+}
+
+.guide__keys dt {
+  flex: 0 0 96px;
+}
+
+@media (max-width: 1199px) {
+  .guide {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .guide__toc {
+    position: static;
+  }
+}
+
+@media (max-width: 760px) {
+  .guide__body {
+    padding: var(--space-4);
+  }
+
+  .guide__terms > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+}
+
+/* Baskı: yalnız kılavuz metni; kabuk, içindekiler ve gölgeler çıkar. */
+@media print {
+  .rail,
+  .topbar,
+  .skiplink,
+  .guide__toc {
+    display: none !important;
+  }
+
+  .guide {
+    display: block;
+  }
+
+  .guide__body {
+    border: 0;
+    box-shadow: none;
+    padding: 0;
+    color: var(--text);
+  }
+
+  /* Kabuk kaydırma kutusu baskıda sayfayı kırpmasın. */
+  .app,
+  .app__main,
+  .app__content,
+  .page {
+    display: block;
+    height: auto;
+    overflow: visible;
+  }
+
+  .guide__section {
+    break-inside: avoid-page;
+  }
+}

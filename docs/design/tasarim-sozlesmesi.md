@@ -103,7 +103,7 @@ Kırılma noktaları (yalnız bunlar): **1199px** (çekmece örtüye döner, `sp
 | `.btn` | 36px, dolgu 0 16, `--radius-control`, 13px/600 | İkincil eylem (kenarlı) |
 | `.btn.btn--primary` | aynı, dolu `--accent` | Kart başına **en çok bir** birincil; yapılmış bir şeyi yinelemek ("Yeniden bağlan") birincil değildir |
 | `.btn.btn--ghost` | kenarsız, `--text-2` | Üçüncül: Vazgeç, Çıkış |
-| `.btn.btn--danger` | metin `--danger`, kenar `--danger-line`, üzerine gelme `--danger-bg` | Yıkıcı (Kes, Askıya al); `window.confirm` ile |
+| `.btn.btn--danger` | metin `--danger`, kenar `--danger-line`, üzerine gelme `--danger-bg` | Yıkıcı (Kes, Askıya al, Kaldır); onay `ConfirmDialog` (aşağıdaki not) ya da `window.confirm` |
 | `.btn.btn--sm` / `.btn--lg` | 28px (ikon 14) / 40px | Tablo eylemleri / tek başına ana eylem |
 | `.btn.btn--block` | tam genişlik | **Yalnız gerekçeyle** (dar ekranda tek eylem, giriş formu); başka yolla tam genişlik verilmez (statik test) |
 | `.iconbtn` | 36×36, zeminsiz | Kapat, menü; `aria-label` zorunlu |
@@ -264,6 +264,16 @@ Girdi/seçim: 36px (Field dışındakiler dahil, `base.css`), kenar `--border-in
 | Çevrimdışı | `page--stale`, Bağla/Kes/Hat aç `disabled` |
 | ≤760 | Kart görünümü zorunlu, segmented gizli |
 
+**K45 eki (2026-12-11, Hatlar berraklığı):**
+
+- Sayfa başında `HelpCard` (`components/ui/HelpCard.tsx`, `details.disclosure`, varsayılan kapalı): hat nedir, kaç hat açılır (canlı sayılar), QR adımları, gönderim sınırı (`sender.ts` `LIMITS`'ten), durumlar (`LINE_STATUS_HELP`), Kes ile Kaldır farkı.
+- **Yeni hat aç** kartı gizlenmez: sınıra ulaşıldıysa alanlar `disabled`, neden `#newline-note`'ta (`aria-describedby`, 2 satır sabit yükseklik). "Tüm kullanıcıların hattı var" satırı bu nota taşındı.
+- **Kaldır** (`btn--danger btn--sm`; tabloda eylem sütunu taşmasın diye Ayrıntı satırının sonunda, kart görünümünde eylemlerde): `ConfirmDialog` "Ne olacak / Ne olmayacak" listeleriyle. Ana hat (kullanıcısız) için düğme `disabled` ve gizli neden metni taşır. Sonuç `PageNotices` ile (başarı `status`, hata `alert`); oturum kapatılamadıysa uyarı tonunda "telefondan Bağlı cihazlar'dan kaldırın".
+- **Kaldırılan hatlar** kartı: yalnız sohbeti olan arşivlenmiş hatlar, ad + kaldırılma günü + sohbet sayısı. Kaldırılan hattın sohbetleri yalnız yöneticiye görünür (ADR-021).
+- Bağla, Kes, Kaldır ve hat açma sonuçları açık metinle bildirilir; geri bildirim `PageNotices`/`FormStatus` (CLS yok).
+
+**`ConfirmDialog` sapması (§3.1):** Kaldır onayı `window.confirm` yerine yerel `<dialog>` kullanır (`components/ui/ConfirmDialog.tsx`), çünkü "ne olacak / ne olmayacak" listesi ve sunucu hatası tarayıcı onayında gösterilemez. Odak tuzağı ve Esc tarayıcının `showModal()` davranışıdır; kapanınca odak açan düğmeye döner. Satır içi stil yok (CSP). Askıya alma ve Kes `window.confirm` ile kalır. Ayrıntı: ADR-017 notu.
+
 ---
 
 ## 5. Dilim 5: Takip + Kullanıcılar
@@ -304,6 +314,8 @@ Veri: `api.users()` + `useActivity(state)`; eylemler mevcut uçlar (`createUser`
 
 6. **Düzenle / Ekle formları:** tablo kartının üstünde `.card.inlineform`, aynı anda biri açık; Esc ve "Vazgeç" kapatır, odak açan düğmeye döner.
 7. "Parolam" (`ChangePassword`) dilim 6'da Ayarlar'a taşınır; dilim 5'te sayfa sonunda kalır.
+
+**K45 eki (2026-12-11, Kullanıcılar berraklığı):** sayfa başında `HelpCard` (roller, ekleme adımları, hat ataması, askıya alma / etkinleştirme / parola sıfırlama ne yapar); tablo başlıklarında `title` ipucu (`USER_COLUMNS`); boş durumda "Kullanıcı ekle" düğmesi; askıya alma, etkinleştirme ve sıfırlama onay ve başarı metinleri sonucu açıkça söyler.
 
 **Durum listesi:** kullanıcı listesi yükleniyor (5 iskelet satır) · alınamadı (alert boş durum + Yeniden dene) · etkinlik alınamadı (tablo çizilir, etkinlik sütunları "—", kart başlığında `warn` rozet "Etkinlik alınamadı") · süzgeç boş · işlem hatası (`inlinealert`) · çevrimdışı (`page--stale`, eylemler `disabled`).
 
@@ -375,6 +387,8 @@ Rota: `View`'a `"reports"`, `NAV`'a `{ view: "reports", icon: "chart", label: "R
 | 8 | **İşaret (Mark) son çizimi** | **KARAR (2026-12-11):** mevcut işaret kalır. | Yok. |
 | 9 | **Hatlar sınır verisi hatası** | **ONAYLANDI (2026-12-11):** uç alınamazsa hücrede "—" + sayfada tek uyarı "Gönderim sınırı bilgisi alınamadı." + Yeniden dene; hat uçta yoksa "—"; sınır verisi 30 sn'de bir yenilenir. | Dilim 4. |
 | 10 | **Kopukluk etiketleri** | **ONAYLANDI (2026-12-11):** tür etiketleri "hat" / "panel"; boş durum "Kayıtlı kopukluk yok."; "Sürüyor" uyarı rozeti. | Dilim 4. |
+
+| 11 | **Kullanım kılavuzu** (`#/settings/kilavuz`, `components/guide/`) | **K45 (2026-12-11).** Statik JSX/CSS, iki rol de okur (danışmanda Ayarlar kapalı kalır, yalnız kılavuz açık), yazdırılabilir (kabuk gizlenir). Sayılar koddan alınır (`domain/guide.ts` testleri sunucu sabitleriyle karşılaştırır); kısayollar `ShortcutHelp` ile aynı kaynaktan (`shortcutGroups`). Ayarlar yan menüsünde ayraçla, ≤1199 px'te sayfa başında bağlantı; komut paletinde "Kullanım kılavuzu". | Yok. |
 
 ---
 

@@ -12,6 +12,12 @@ describe("sayfa görünürlüğü", () => {
     }
   });
 
+  it("kullanım kılavuzu iki role de açık; Ayarlar yalnız yöneticide", () => {
+    expect(viewAllowed("guide", "agent")).toBe(true);
+    expect(viewAllowed("guide", "admin")).toBe(true);
+    expect(viewAllowed("settings", "agent")).toBe(false);
+  });
+
   it("yönetici yönetim sayfalarını görür, Hattım'ı görmez", () => {
     for (const view of ["inbox", "follow", "users", "lines"] as const) {
       expect(viewAllowed(view, "admin")).toBe(true);

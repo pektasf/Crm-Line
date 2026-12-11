@@ -20,9 +20,15 @@ import { downloadName, mediaKind, type MediaStore } from "./media.js";
 import { registerNotesRoutes } from "./notes-routes.js";
 import type { NotesStore } from "./notes-store.js";
 import { MAX_SEND_BYTES, outgoingFile } from "./outgoing.js";
-import type { OwnerPeriodView, SendingLimitsView, StateView } from "./api-types.js";
+import type {
+  ArchiveLineView,
+  ArchivedLineView,
+  OwnerPeriodView,
+  SendingLimitsView,
+  StateView,
+} from "./api-types.js";
 import { LIMITS, SEND_RESULTS, type Sender, type SendResult } from "./sender.js";
-import type { ChatTarget, SandboxStore } from "./store.js";
+import { CHANNEL_ID, type ChatTarget, type SandboxStore } from "./store.js";
 import { createThrottle } from "./throttle.js";
 import type { TrialReason, TrialState } from "./trial-guard.js";
 import type { WahaClient } from "./waha-client.js";
@@ -101,6 +107,8 @@ const ADMIN = new Set([
   "/api/lines",
   "/api/lines/connect",
   "/api/lines/disconnect",
+  "/api/lines/archive",
+  "/api/lines/archived",
   "/api/lines/:id/qr",
   "/api/sending",
   "/api/sending/limits",
@@ -560,7 +568,7 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
       const line = await lineById(json(request.body).id);
       if (!line) return reply.code(404).send();
       await deps.waha(line.session)[action]();
-      await deps.auth.audit(userOf(request), record);
+      await deps.auth.audit(userOf(request), record, undefined, line.id);
       return {};
     });
   }
@@ -580,6 +588,38 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
     deps.changes?.notify();
     return result;
   });
+
+  // Hat kaldırma (K45): satır ve geçmiş silinmez (AGENTS kural 2), hat arşivlenir. Önce WhatsApp
+  // oturumu kapatılır (çıkış + durdurma); kapatılamasa da hat kaldırılır ve yanıt bunu bildirir
+  // (telefondaki "Bağlı cihazlar"dan elle kaldırılır). Ana hat kaldırılamaz (kurulum hattı).
+  app.post("/api/lines/archive", async (request, reply): Promise<ArchiveLineView | undefined> => {
+    const line = await lineById(json(request.body).id);
+    if (!line) return reply.code(404).send({ code: "not_found" });
+    if (line.id === CHANNEL_ID) return reply.code(409).send({ code: "main_line" });
+    const waha = deps.waha(line.session);
+    let sessionClosed = true;
+    if ((await waha.status()) !== "NONE") {
+      try {
+        await waha.logout();
+      } catch (error) {
+        sessionClosed = false;
+        deps.logError("hat_kaldir", errorCode(error));
+      }
+    }
+    const archived = await deps.store.archiveLine(line.id);
+    if (!archived) return reply.code(404).send({ code: "not_found" });
+    // Yalnız hat kimliği; ad, numara ve metin yazılmaz.
+    await deps.auth.audit(userOf(request), "line.archive", undefined, line.id);
+    deps.changes?.notify();
+    return { chats: archived.chats, sessionClosed };
+  });
+
+  app.get("/api/lines/archived", async (): Promise<ArchivedLineView[]> =>
+    (await deps.store.archivedLines()).map(({ archivedAt, ...l }) => ({
+      ...l,
+      archivedAt: archivedAt.toISOString(),
+    })),
+  );
 
   app.post("/api/sending", async (request) => {
     deps.sender.setEnabled(json(request.body).enabled === true);

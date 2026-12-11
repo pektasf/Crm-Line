@@ -23,6 +23,8 @@ Metinle aynı kapı ve sınırlar; en çok 16 MB, her dosyada onay sorulur. Foto
 ## Hatlar
 Yönetici **Hatlar** bölümünden kullanıcıya hat açar ve QR okutur. Yönetici tüm hatları, danışman yalnız kendisininkini görür. Gönderim sınırı hat başınadır. Yöneticinin bir danışman sohbetini açması okunmamış sayacını sıfırlamaz.
 
+Her etkin kullanıcıya en çok bir hat açılır (0005 tekil indeksi); başka sayısal sınır yoktur. **Kaldır** hattı arşivler (K45): WhatsApp oturumu kapatılmaya çalışılır, hat listeden ve gönderimden çıkar, kullanıcıya yeni hat açılabilir; mesaj ve sohbet geçmişi silinmez, yalnız yöneticiye görünür. Oturum kapatılamazsa telefonda **Bağlı cihazlar**'dan elle kaldırın. Ana hat (kurulum hattı) kaldırılamaz. Panelde **Ayarlar › Kullanım kılavuzu** (`#/settings/kilavuz`) tüm kuralları toplar.
+
 ## Sohbet sahibi
 Zoho Lead sahibi sohbet sahibi olarak görünür, 2 dakikada bir okunur; geçmiş `chat_owners` tablosunda kalır. Yetki vermez.
 Sağ sütundaki geçmiş, her sahiplik dönemindeki mesajları gösterir; mesajı kimin yazdığını değil, o sırada sahibin kim olduğunu bildirir.

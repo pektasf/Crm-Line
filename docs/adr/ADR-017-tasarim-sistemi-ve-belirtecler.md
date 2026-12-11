@@ -266,3 +266,10 @@ ilk mesajı duyurmaz.
 - **Risk:** kırpılan metnin tamamı dokunmatikte yalnız ekran okuyucuyla erişilir (`title`
   fareyle); `:has()` desteklemeyen tarayıcıda kart alt boşluğu 16px fazla olur (işlev
   etkilenmez).
+
+## Not (2026-12-11, K45): `ConfirmDialog` ve yardım kartları
+
+- **Sapma:** sözleşme §3.1 yıkıcı eylemde `window.confirm` der. Hat **Kaldır** onayı yerel `<dialog>` + `showModal()` kullanır (`components/ui/ConfirmDialog.tsx`): "Ne olacak / Ne olmayacak" listeleri ve sunucu hatası (`FormStatus`) tarayıcı onayında gösterilemez. Odak tuzağı ve Esc tarayıcıya bırakılır; kapanınca odak açan düğmeye döner; meşgulken düğmeler kilitlenir. Satır içi stil yoktur (CSP); renkler yalnız belirteç. Askıya alma ve Kes `window.confirm` ile kalır.
+- **`HelpCard` / `HelpSection`:** mevcut `details.disclosure` deseninin kart biçimi (`styles/help.css`); varsayılan kapalı, CLS yok. Yardım simgesine disclosure'ın döndürme ve soluklaştırma kuralı uygulanmaz (daha özgül seçici).
+- **Kılavuz sayfası** (`styles/guide.css`): yazdırmada kabuk (rail, üst çubuk, içindekiler) gizlenir, metin rengi `var(--text)`; ham renk yok.
+- **Risk:** `<dialog>` eski tarayıcıda yoksa onay açılmaz (hedef tarayıcılar destekler); ekran okuyucu davranışı elle doğrulanmadı.

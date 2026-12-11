@@ -64,3 +64,8 @@ Durum: ÖNERİLDİ (2026-12-11). Dayanak: K41, K32 (gönderim sınırları), K16
 
 1. Çubuk başlığı "Bugün gönderim" yerine "Son 24 saatte panelden gönderim" olarak değiştirilsin mi? (Önerilen: evet; sınır takvim gününe değil kayan 24 saate bağlı.)
 2. Telefondan gönderilenleri ayrıca göstermek ister misiniz (ayrı, etiketli "Bugün toplam giden", çubuğa katılmadan)? Önerilen: hayır, Hatlar'daki "Bugün gön./alın." yeterli.
+
+## Not (2026-12-11, K45)
+
+- Gönderim sınırı metni (saatte 30, günde 100, hat başına) Hatlar yardım kartında ve kullanım kılavuzunda `sender.ts` `LIMITS`'ten üretilir (`domain/lines.ts` `SENDING_RULES`; test sunucu sabitiyle karşılaştırır). Sayılar elle yazılmaz.
+- Arşivlenmiş (kaldırılmış) hat `/api/sending/limits` listesinde ve gönderim hedeflerinde yer almaz (`lines()` ve `replyTarget` arşivi dışlar); o hattın sohbetine yanıt `no_target` döner.

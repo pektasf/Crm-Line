@@ -1,6 +1,8 @@
 /** Sandbox sunucusunun uçları. Aynı kökten sunulur; oturum çerezdedir. */
 import type { GapView, OpsView, UserActivityView } from "../../../sandbox/src/activity-types.js";
 import type {
+  ArchivedLineView,
+  ArchiveLineView,
   CannedView,
   FirstResponseReportView,
   NotesView,
@@ -106,6 +108,26 @@ export const api = {
   createLine: (userId: string) => post("/api/lines", { userId }),
   connectLine: (id: string) => post("/api/lines/connect", { id }),
   disconnectLine: (id: string) => post("/api/lines/disconnect", { id }),
+  /**
+   * Hattı kaldırır (K45): WhatsApp oturumu kapanır, hat listeden çıkar; sohbet ve mesajlar
+   * silinmez. Ret kodu (main_line, not_found) `code` alanındadır.
+   */
+  async archiveLine(
+    id: string,
+  ): Promise<(ArchiveLineView & { ok: true }) | { ok: false; code?: string }> {
+    const res = await fetch("/api/lines/archive", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id }),
+    });
+    const data = (await res.json().catch(() => ({}))) as Partial<ArchiveLineView> & {
+      code?: string;
+    };
+    if (!res.ok) return { ok: false, ...(data.code ? { code: data.code } : {}) };
+    return { ok: true, chats: data.chats ?? 0, sessionClosed: data.sessionClosed === true };
+  },
+  /** Kaldırılmış ve sohbeti olan hatlar (yalnız yönetici). */
+  archivedLines: () => get<ArchivedLineView[]>("/api/lines/archived"),
   /** Yalnız yönetici (danışmana 403); kayan 24 saat, yalnız panelden gönderilenler (ADR-019). */
   sendingLimits: () => get<SendingLimitsView>("/api/sending/limits"),
   setSending: (enabled: boolean) => post("/api/sending", { enabled }),
