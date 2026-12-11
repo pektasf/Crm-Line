@@ -1,7 +1,8 @@
 import { ago, shortDuration, sortActivity } from "../../domain/activity";
 import { lineSummaries, waited, waitingChats } from "../../domain/follow";
 import { chatTitle, lineTone } from "../../domain/inbox";
-import { initials } from "../../domain/format";
+import { limitStaff } from "../../domain/users";
+import { Avatar } from "../ui/Avatar";
 import { inboxHash, viewHash } from "../../lib/route";
 import { navigate } from "../../lib/use-route";
 import type { StateView } from "../../services/api";
@@ -33,6 +34,7 @@ export function FollowPage({ state, offline = false }: { state: StateView; offli
     navigate("#/inbox");
   };
   const staff = people ? sortActivity(people).filter((u) => !u.suspended && u.lineId) : null;
+  const { shown: staffShown, hidden: staffHidden } = limitStaff(staff ?? []);
 
   return (
     <div className={offline ? "page page--stale" : "page"}>
@@ -195,6 +197,11 @@ export function FollowPage({ state, offline = false }: { state: StateView; offli
             <h2 id="follow-people">Kullanıcılar</h2>
             <p>Danışman başına bugün</p>
           </div>
+          {staffHidden > 0 && (
+            <a className="btn btn--sm" href={viewHash("users")}>
+              Tümü
+            </a>
+          )}
         </header>
         {failed && !people ? (
           <EmptyState
@@ -230,14 +237,14 @@ export function FollowPage({ state, offline = false }: { state: StateView; offli
                 </tr>
               </thead>
               <tbody>
-                {staff.map((u) => (
+                {staffShown.map((u) => (
                   <tr key={u.id}>
                     <td>
                       <span className="person">
-                        <span className="avatar avatar--sm" aria-hidden="true">
-                          {initials(u.name)}
-                        </span>
-                        <span className="cell-clip">{u.name}</span>
+                        <Avatar name={u.name} size="sm" />
+                        <a className="link cell-clip" href={viewHash("users")} title={u.name}>
+                          {u.name}
+                        </a>
                       </span>
                     </td>
                     <td>{u.lineStatus ? <LineStatus status={u.lineStatus} /> : "—"}</td>
