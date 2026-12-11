@@ -130,6 +130,15 @@ describe("ilk aktarım (K40)", () => {
     expect(until).toHaveBeenCalledTimes(1);
   });
 
+  it("geçersiz sınır anı (Invalid Date) aktarımı düşürmez; uygulama saatine dönülür", async () => {
+    const { transfer, until } = setup([text("m1", 1)]);
+    transfer.enqueue("c1", "L1", new Date("geçersiz"));
+    await transfer.run();
+    expect(until).toHaveBeenCalledTimes(1);
+    expect(Number.isNaN((until.mock.calls[0]![0] as Date).getTime())).toBe(false);
+    expect(transfer.status()).toEqual({ pending: 0, failed: 0 });
+  });
+
   it("çift aktarım yok: ikinci tur ve ikinci enqueue hiçbir şey göndermez", async () => {
     const { transfer, zoho } = setup([text("m1", 1), image("m2", 2)]);
     transfer.enqueue("c1", "L1");

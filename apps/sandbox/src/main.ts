@@ -152,8 +152,16 @@ const leads = zohoGated
         const texts = messages.flatMap((m) => (m.text ? [m.text] : []));
         return leadFieldsFor(texts, leadDefaults);
       },
-      onCreated: async (chatId, lead) =>
-        firstTransfer?.enqueue(chatId, lead.id, await store.dbNow()),
+      onCreated: async (chatId, lead) => {
+        // Sınır DB saatinden alınır (K40). Saat alınamazsa aktarım KAYBOLMASIN: uygulama saatine
+        // düşülür (enqueue varsayılanı); Lead bir daha "oluşturuldu" olarak dönmeyeceği için
+        // buradaki hata yutulursa ilk aktarım kalıcı olarak kaybolurdu.
+        const at = await store.dbNow().catch((e: Error) => {
+          logError("ilk_aktarim_saat", e.name);
+          return undefined;
+        });
+        firstTransfer?.enqueue(chatId, lead.id, at);
+      },
       phoneOf: (ref, session) => waha(session ?? SESSION_NAME).phoneOf(ref),
       ledger: createLeadLedger({
         path: fileURLToPath(new URL("../data/lead-ledger.json", import.meta.url)),
