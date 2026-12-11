@@ -56,11 +56,11 @@
 }
 
 .btn--primary {
-  --state-layer: var(--accent-hover);
-  border-color: var(--accent);
-  background: var(--accent);
+  --state-layer: var(--primary-hover);
+  border-color: var(--primary);
+  background: var(--primary);
   box-shadow: var(--shadow-xs);
-  color: var(--on-accent);
+  color: var(--on-primary);
 }
 
 .btn--ghost {
@@ -133,7 +133,7 @@
   clip-path: inset(50%);
 }
 
-/* Kart: 12px yarıçap, çok hafif gölge (dilim 9 yüzey katmanı). */
+/* Kart: 12px yarıçap, gölgesiz (v3 kutusuz ilke, --shadow-card: none); ince kenarla ayrılır. */
 .card {
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
@@ -675,8 +675,8 @@
 .count {
   min-width: 20px;
   justify-content: center;
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--primary);
+  color: var(--on-primary);
 }
 
 .count--warn {

@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { GUIDE_HASH, inboxHash, parseHash, settingsHash, settingsSection, viewHash } from "./route";
+import {
+  GUIDE_HASH,
+  NEW_LINE_HASH,
+  inboxHash,
+  linesSection,
+  parseHash,
+  settingsHash,
+  settingsSection,
+  viewHash,
+} from "./route";
 
 describe("yönlendirme", () => {
   it("görünümü ve sohbet kimliğini okur", () => {
@@ -29,6 +38,19 @@ describe("yönlendirme", () => {
     expect(parseHash(viewHash("guide"))).toEqual({ view: "guide", chatId: null });
     // Diğer Ayarlar bölümleri Ayarlar görünümünde kalır.
     expect(parseHash("#/settings/zoho")).toEqual({ view: "settings", chatId: null });
+  });
+
+  it("yeni hat alt yolu Hatlar görünümündedir; bölüm okunur", () => {
+    expect(NEW_LINE_HASH).toBe("#/lines/yeni");
+    expect(parseHash("#/lines/yeni")).toEqual({ view: "lines", chatId: null });
+    expect(parseHash("#/lines/yeni/")).toEqual({ view: "lines", chatId: null });
+    expect(linesSection(NEW_LINE_HASH)).toBe("yeni");
+    expect(linesSection("#/lines/yeni/")).toBe("yeni");
+    expect(linesSection("#/lines")).toBeNull();
+    expect(linesSection("#/lines/")).toBeNull();
+    expect(linesSection("#/settings/yeni")).toBeNull();
+    expect(linesSection("#/inbox/yeni")).toBeNull();
+    expect(linesSection("")).toBeNull();
   });
 
   it("sohbet seçimini kodlar", () => {

@@ -1,4 +1,4 @@
-/* Kabuk: uygulama yerleşimi, uyarı bandı, yan menü (rail). */
+/* Kabuk: uygulama yerleşimi, uyarı bandı, üst çubuk, beyaz yan menü (ray, ADR-022). */
 
 .app {
   position: relative;
@@ -84,21 +84,22 @@
   margin-left: 0;
 }
 
-/* ---- üst çubuk (52px): konum | ortada arama | durum ---- */
+/* ---- üst çubuk (52px, ADR-022): solda konum kırıntısı | sağda arama, eylem ve durum ---- */
 
 .topbar {
-  display: grid;
+  display: flex;
   flex: none;
-  grid-template-columns: 1fr minmax(240px, 420px) 1fr;
   align-items: center;
+  justify-content: space-between;
   gap: var(--space-4);
   height: var(--topbar-h);
-  padding: 0 var(--space-6);
+  padding: 0 var(--space-5);
   border-bottom: 1px solid var(--border);
   background: var(--surface);
 }
 
 .crumbs {
+  flex: 1;
   min-width: 0;
 }
 
@@ -106,25 +107,43 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  font-size: var(--fs-ui);
+  min-width: 0;
+  font-size: var(--fs-sm);
   white-space: nowrap;
 }
 
-/* Ayraç süstür: CSS ile çizilir, ekran okuyucuya metin vermez. */
+.crumbs li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* Ayraç (›) süstür: CSS ile çizilir, ekran okuyucuya metin vermez. */
 .crumbs li + li::before {
   content: "";
-  display: inline-block;
-  width: 1.5px;
-  height: 14px;
-  margin-right: var(--space-2);
-  background: var(--border-strong);
-  transform: translateY(2px) rotate(20deg);
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-top: 1.5px solid var(--border-strong);
+  border-right: 1.5px solid var(--border-strong);
+  transform: rotate(45deg);
 }
 
 .crumbs__root {
+  flex: none;
+  color: var(--muted);
+}
+
+.crumbs__link {
   color: var(--text);
-  font-weight: 700;
-  letter-spacing: 0.02em;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.crumbs__link:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .crumbs [aria-current="page"] {
@@ -134,11 +153,24 @@
   text-overflow: ellipsis;
 }
 
+/* Kırıntının son öğesi kişi adıysa ikincil tonda (bölüm adı kalın kalır); uzun ad kırpılır. */
+.crumbs__leaf[aria-current="page"] {
+  color: var(--text-2);
+  font-weight: 500;
+}
+
+.crumbs__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .topbar__status {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: flex-end;
-  gap: var(--space-3);
+  gap: var(--space-2);
   min-width: 0;
 }
 
@@ -146,22 +178,35 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
+  margin-right: var(--space-1);
   color: var(--muted);
   font-size: var(--fs-xs);
   white-space: nowrap;
+}
+
+/* "Yeni hat bağla (QR)": kompakt birincil düğme; Hatlar'daki "Hat aç" alanına götürür. */
+.topbar__new {
+  min-height: var(--btn-h);
+  padding: 0 var(--space-3);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+
+.topbar__new .icon {
+  width: 16px;
+  height: 16px;
 }
 
 .pill {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 30px;
-  padding: 0 var(--space-3) 0 var(--space-3);
-  border: 1px solid var(--border);
+  min-height: 28px;
+  padding: 0 var(--space-2);
+  border: 1px solid transparent;
   border-radius: var(--radius-md);
-  background: var(--surface);
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-sm);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   text-decoration: none;
@@ -169,8 +214,8 @@
 }
 
 a.pill:hover {
-  border-color: var(--border-strong);
-  background: var(--bg);
+  border-color: var(--border);
+  background: var(--surface-2);
 }
 
 .pill b {
@@ -178,13 +223,11 @@ a.pill:hover {
 }
 
 .pill .icon {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
 }
 
-.pill--ok {
-  border-color: var(--accent-line);
-  background: var(--accent-weak);
+.pill--ok .icon {
   color: var(--accent);
 }
 
@@ -194,6 +237,7 @@ a.pill:hover {
   color: var(--warn);
 }
 
+/* Canlı/kopuk: nokta + metin (renk tek başına anlam taşımaz). */
 .livedot {
   width: 8px;
   height: 8px;
@@ -202,17 +246,21 @@ a.pill:hover {
   background: var(--status-ok);
 }
 
-/* ---- yan menü: koyu obsidiyen, daralmış 68px / genişlemiş 224px ---- */
+.livedot--off {
+  background: var(--status-off);
+}
+
+/* ---- yan menü (ray): beyaz, daralmış 64px / genişlemiş 232px / ≤760px 56px ---- */
 
 .rail {
   display: flex;
   flex: none;
   flex-direction: column;
   width: var(--rail-w);
-  padding: var(--space-4) var(--space-3);
   overflow: hidden auto;
   /* #61 istisnası: genişlik geçişi; simetrik eğriyle açılma/daralma yumuşak. */
   transition: width var(--dur-slow) var(--ease-in-out);
+  border-right: 1px solid var(--rail-edge);
   background: var(--rail-bg);
   color: var(--rail-fg);
 }
@@ -221,80 +269,98 @@ a.pill:hover {
   width: var(--rail-w-open);
 }
 
-.rail :focus-visible {
-  outline-color: var(--focus-on-dark);
-}
-
+/*
+ * Marka satırı 52px + alt çizgi. Daralmışken işaret satırı ortada, aç/kapa düğmesi onun altında
+ * ikinci satırdır (alt çizgi yalnız işaret satırının altında; zemin çizgisi, kenarlık değil).
+ */
 .rail__brand {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  flex: none;
+  grid-template-rows: var(--rail-brand-h) auto;
+  justify-items: center;
   align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
+  background: linear-gradient(var(--rail-line), var(--rail-line)) 0
+    calc(var(--rail-brand-h) - 1px) / 100% 1px no-repeat;
 }
 
 .rail__tile {
   display: inline-grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: var(--rail-tile);
+  height: var(--rail-tile);
   flex: none;
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-md);
   background: var(--rail-brand-bg);
-  box-shadow: var(--brand-shadow);
   color: var(--rail-brand-fg);
 }
 
 .rail__tile .mark {
-  width: 22px;
-  height: 22px;
+  width: 18px;
+  height: 18px;
 }
 
 .rail__word {
   display: none;
   flex: 1;
+  min-width: 0;
   color: var(--rail-fg-strong);
-  font-size: 15px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  font-size: var(--fs-ui);
+  font-weight: 600;
+  letter-spacing: var(--tracking-tight);
 }
 
 .rail__toggle,
 .rail__logout {
   display: inline-grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: var(--rail-item-h);
+  height: var(--rail-item-h);
   flex: none;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-md);
-  background: var(--rail-hover-bg);
-  color: var(--rail-fg);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--rail-fg-muted);
 }
 
 .rail__toggle:hover,
 .rail__logout:hover {
+  background: var(--rail-hover-bg);
   color: var(--rail-fg-strong);
 }
 
-.rail__toggle .icon {
-  width: 16px;
-  height: 16px;
-  transform: rotate(-90deg);
-  transition: transform var(--dur-slow) var(--ease-in-out);
+.rail__toggle {
+  margin-top: var(--space-2);
+}
+
+.rail__toggle .icon,
+.rail__logout .icon {
+  width: var(--rail-icon);
+  height: var(--rail-icon);
+}
+
+/* Bölüm etiketi: yalnız genişlemiş rayda (11px büyük harf). */
+.rail__section {
+  display: none;
+  padding: var(--space-4) var(--space-5) var(--space-1);
+  color: var(--rail-fg-muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
 }
 
 .rail__items {
   display: grid;
-  gap: 6px;
-  margin-top: var(--space-5);
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
 }
 
 /*
- * Rail öğesi (dilim 9): değerler belirteçte (--rail-item-h/-radius/-icon). Üzerine gelme ve etkin
- * zemin iki katmandır (::before üzerine gelme, ::after etkin hap); yalnız opaklık canlanır, renk
- * anında sıçramaz. İkon ve etiket katmanların üstünde kalır (isolation).
+ * Ray öğesi: değerler belirteçte (--rail-item-h/-radius/-icon). Üzerine gelme ve etkin zemin
+ * iki katmandır (::before üzerine gelme, ::after etkin hap + sol şerit); yalnız opaklık canlanır,
+ * renk anında sıçramaz. İkon ve etiket katmanların üstünde kalır (isolation).
  */
 .rail__btn {
   position: relative;
@@ -309,7 +375,7 @@ a.pill:hover {
   border-radius: var(--rail-item-radius);
   background: transparent;
   color: var(--rail-fg);
-  font-size: var(--fs-ui);
+  font-size: var(--fs-sm);
   font-weight: 500;
   text-align: left;
   text-decoration: none;
@@ -337,7 +403,7 @@ a.pill:hover {
   background: var(--rail-hover-bg);
 }
 
-/* Etkin bölüm: dolu yeşil hap (rail'e karşı 3.53:1, beyaz metin 5.25:1), yumuşak gölge. */
+/* Etkin bölüm: indigo-50 hap + 3px indigo sol şerit; metin ve ikon indigo-700 (7.06:1). */
 .rail__btn::after {
   background: var(--rail-active-bg);
   box-shadow: var(--rail-active-shadow);
@@ -352,7 +418,7 @@ a.pill:hover {
 }
 
 .rail__btn[aria-current="page"] {
-  color: var(--rail-fg-strong);
+  color: var(--rail-active-fg);
   font-weight: 600;
 }
 
@@ -372,19 +438,20 @@ a.pill:hover {
 
 .rail__badge {
   position: absolute;
-  top: 2px;
-  right: 2px;
+  top: -4px;
+  right: -4px;
   display: inline-grid;
   place-items: center;
-  min-width: 20px;
-  height: 18px;
-  padding: 0 6px;
+  min-width: 18px;
+  height: 16px;
+  padding: 0 4px;
   border-radius: var(--radius-pill);
   background: var(--rail-badge-bg);
   box-shadow: 0 0 0 2px var(--rail-bg);
   color: var(--rail-badge-fg);
+  font-family: var(--font-mono);
   font-size: var(--fs-xs);
-  font-weight: 700;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
@@ -398,15 +465,15 @@ a.pill:hover {
   color: var(--rail-badge-warn-fg);
 }
 
-/* Daralmışta nötr rozet koyu kalır; seçilebilsin diye açık zemin alır. */
+/* Daralmışta nötr rozet (okunmamış) küçük ve ikonun üstünde: dolu vurgu ile seçilir. */
 .rail:not(.rail--open) .rail__badge:not(.rail__badge--wait, .rail__badge--warn) {
-  background: var(--rail-fg);
-  color: var(--rail-bg);
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 [aria-current="page"] > .rail__badge:not(.rail__badge--wait, .rail__badge--warn) {
   background: var(--rail-badge-active-bg);
-  color: var(--rail-fg-strong);
+  color: var(--rail-badge-active-fg);
 }
 
 .rail__spacer {
@@ -415,24 +482,25 @@ a.pill:hover {
 
 .rail__foot {
   display: flex;
+  flex: none;
   flex-direction: column;
   align-items: center;
   gap: var(--space-2);
-  padding-top: var(--space-3);
+  padding: var(--space-3);
   border-top: 1px solid var(--rail-line);
 }
 
 .rail__avatar {
   display: inline-grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   flex: none;
   border: 1px solid var(--rail-avatar-line);
   border-radius: 50%;
   background: var(--rail-badge-bg);
   color: var(--rail-fg);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 600;
 }
 
@@ -452,8 +520,8 @@ a.pill:hover {
 
 .rail__name {
   color: var(--rail-fg-strong);
-  font-size: var(--fs-ui);
-  font-weight: 600;
+  font-size: var(--fs-sm);
+  font-weight: 500;
 }
 
 .rail__role {
@@ -461,30 +529,33 @@ a.pill:hover {
   font-size: var(--fs-xs);
 }
 
-.rail__logout {
-  width: 32px;
-  height: 32px;
-  background: transparent;
-}
-
-.rail__logout:hover {
-  background: var(--rail-hover-bg);
-}
-
 .rail--open .rail__brand {
-  flex-wrap: nowrap;
-  justify-content: flex-start;
+  display: flex;
+  gap: var(--space-2);
+  height: var(--rail-brand-h);
+  padding: 0 var(--space-3) 0 var(--space-5);
+  border-bottom: 1px solid var(--rail-line);
+  background: none;
+}
+
+.rail--open .rail__toggle {
+  margin-top: 0;
 }
 
 .rail--open .rail__word,
+.rail--open .rail__section,
 .rail--open .rail__user {
   display: block;
   animation: rail-fade var(--dur-slow) var(--ease-out);
 }
 
+.rail--open .rail__items {
+  padding-top: 0;
+}
+
 .rail--open .rail__foot {
   flex-direction: row;
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 
 .rail--open .rail__label {
@@ -504,10 +575,6 @@ a.pill:hover {
   box-shadow: none;
 }
 
-.rail--open .rail__toggle .icon {
-  transform: rotate(90deg);
-}
-
 /* Açılırken ad ve kullanıcı bloğu hafifçe kayarak belirir (genişlik geçişiyle aynı anda). */
 @keyframes rail-fade {
   from {
@@ -516,12 +583,31 @@ a.pill:hover {
   }
 }
 
-/* Dar ekran: menü her zaman 56px ve daralmış; genişletme düğmesi gizlenir. */
+/* Dar ekran: menü her zaman 56px ve daralmış; genişletme düğmesi gizlenir; dokunma için 40px. */
 @media (max-width: 760px) {
   .rail,
   .rail--open {
     width: var(--rail-w-narrow);
-    padding-inline: var(--space-1);
+  }
+
+  .rail--open .rail__brand {
+    display: grid;
+    justify-content: center;
+    padding: 0;
+    border-bottom: 0;
+    background: linear-gradient(var(--rail-line), var(--rail-line)) 0
+      calc(var(--rail-brand-h) - 1px) / 100% 1px no-repeat;
+  }
+
+  .rail__items,
+  .rail--open .rail__items {
+    padding: var(--space-2);
+  }
+
+  .rail__btn {
+    justify-content: center;
+    min-height: var(--rail-item-h-touch);
+    padding: 0;
   }
 
   .rail--open .rail__label {
@@ -536,23 +622,42 @@ a.pill:hover {
     box-shadow: 0 0 0 2px var(--rail-bg);
   }
 
+  .rail--open .rail__badge:not(.rail__badge--wait, .rail__badge--warn) {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+
   .rail--open .rail__foot {
     flex-direction: column;
   }
 
+  .rail__foot {
+    padding-inline: var(--space-2);
+  }
+
+  .rail__logout {
+    width: var(--rail-item-h-touch);
+    height: var(--rail-item-h-touch);
+  }
+
   .rail--open .rail__word,
+  .rail--open .rail__section,
   .rail--open .rail__user,
   .rail__toggle {
     display: none;
   }
 
   .topbar {
-    grid-template-columns: 1fr auto auto;
-    padding-inline: var(--space-3);
     gap: var(--space-2);
+    padding-inline: var(--space-3);
   }
 
-  .crumbs__root {
+  .crumbs__root,
+  .crumbs__leaf {
+    display: none;
+  }
+
+  .crumbs li + li::before {
     display: none;
   }
 
@@ -560,20 +665,34 @@ a.pill:hover {
     gap: var(--space-1);
   }
 
-  .pill {
-    padding-inline: var(--space-2);
-  }
-
-  .crumbs li + li::before {
-    display: none;
-  }
-
-  .pill__more {
+  .pill__more,
+  .topbar__new-text {
     position: absolute;
     width: 1px;
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
+  }
+
+  .topbar__new {
+    width: var(--btn-h);
+    padding: 0;
+  }
+}
+
+/* Orta genişlikte "Yeni hat bağla" yalnız ikon (ad erişilebilir kalır). */
+@media (max-width: 1100px) {
+  .topbar__new-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .topbar__new {
+    width: var(--btn-h);
+    padding: 0;
   }
 }
 
@@ -594,8 +713,8 @@ a.pill:hover {
   z-index: var(--z-toast);
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-md);
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--primary);
+  color: var(--on-primary);
   font-weight: 600;
   transform: translateY(-200%);
 }

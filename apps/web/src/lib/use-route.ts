@@ -20,3 +20,12 @@ export function navigate(hash: string): void {
   if (window.location.hash === hash) return;
   window.location.hash = hash;
 }
+
+/**
+ * Adresi geçmişe kayıt eklemeden değiştirir; `hashchange` tetiklenmez (görünüm aynı kalmalı).
+ * Tek seferlik alt yolu (ör. `#/lines/yeni`) işlendikten sonra temizlemek için.
+ */
+export function replaceHash(hash: string): void {
+  if (window.location.hash === hash) return;
+  window.history.replaceState(window.history.state, "", hash);
+}

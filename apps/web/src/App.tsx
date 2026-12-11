@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { chatTitle } from "./domain/inbox";
 import type { PaletteItem, PaletteSource } from "./domain/palette";
 import { railBadges } from "./domain/shell";
 import { GUIDE_HASH, settingsHash } from "./lib/route";
@@ -120,6 +121,9 @@ function Panel({ user, onLogout }: { user: User; onLogout: () => void }) {
     else if (id === "logout") onLogout();
   };
   const counts = useMemo(() => railBadges(chats ?? [], lines ?? []), [chats, lines]);
+  // Kırıntıdaki kişi adı: yalnız gelen kutusunda açık sohbet listede varsa (yeni veri yok).
+  const openChat = inbox && route.chatId ? chats?.find((c) => c.id === route.chatId) : undefined;
+  const chatName = openChat ? chatTitle(openChat) : null;
   const zoho = zohoNotice(state?.zohoNote);
   const notices = [
     // Gelen kutusunda kopukluk listede (role=alert, yeniden dene) gösterilir; çift duyuru olmasın.
@@ -141,6 +145,7 @@ function Panel({ user, onLogout }: { user: User; onLogout: () => void }) {
       <div className="app__main">
         <TopBar
           view={view}
+          chatName={chatName}
           lines={state?.lines ?? null}
           offline={offline}
           isAdmin={isAdmin}

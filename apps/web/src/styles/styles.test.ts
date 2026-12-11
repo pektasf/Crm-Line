@@ -61,7 +61,7 @@ describe("tutarlılık", () => {
           if (/outline:\s*(none|0)\b/.test(line)) bad.push(`${rel(f)}:${i + 1}`);
         });
     }
-    expect(bad).toEqual(["components/shell/overlay.css:102"]);
+    expect(bad).toEqual(["components/shell/overlay.css:104"]);
   });
 
   it("hareket azaltma kuralı tüm animasyon ve geçişleri kapatır", () => {
@@ -169,17 +169,41 @@ const CONTRAST_PAIRS: readonly [string, string, number][] = [
   ["--caution", "--hover", 3],
   ["--focus", "--surface", 3],
   ["--focus", "--bg", 3],
-  ["--focus-on-dark", "--p-green-950", 3],
-  // Dilim 9: rail çiftleri ve form etiketi ilk kez teste girdi (değerler değişmedi).
+  // v3 (ADR-022): koyu zemin artık obsidiyen ray değil, zinc-900 birincil (giden balon).
+  ["--focus-on-dark", "--primary", 3],
+  // Dilim 9 ray çiftleri; v3'te ray beyaz, etkin öğe indigo-50 + indigo-700 + indigo şerit.
   ["--rail-fg", "--rail-bg", 4.5],
   ["--rail-fg-muted", "--rail-bg", 4.5],
   ["--rail-fg-strong", "--rail-active-bg", 4.5],
-  ["--rail-active-bg", "--rail-bg", 3],
+  ["--rail-active-fg", "--rail-active-bg", 4.5],
+  // Etkin zemin (indigo-50) beyaza karşı 3:1 vermez; etkin durum 3px şeritle de belirtilir.
+  ["--rail-active-bar", "--rail-bg", 3],
+  ["--rail-active-bar", "--rail-active-bg", 3],
+  ["--rail-badge-fg", "--rail-badge-bg", 4.5],
+  ["--rail-badge-active-fg", "--rail-badge-active-bg", 4.5],
   ["--rail-badge-wait-fg", "--rail-badge-wait-bg", 4.5],
   ["--rail-badge-warn-fg", "--rail-badge-warn-bg", 4.5],
   ["--text-2", "--surface", 4.5],
   ["--text-2", "--surface-sunken", 4.5],
   ["--danger", "--surface-sunken", 4.5],
+  // Tasarım v3 (dilim 1): birincil/vurgu ayrımı, ikincil panel, durum noktası, giden balon.
+  ["--on-primary", "--primary", 4.5],
+  ["--on-primary", "--primary-hover", 4.5],
+  ["--on-primary-soft", "--primary", 4.5],
+  ["--text", "--surface-2", 4.5],
+  ["--text-2", "--surface-2", 4.5],
+  ["--muted", "--surface-2", 4.5],
+  ["--accent", "--surface-2", 4.5],
+  ["--accent", "--bg", 4.5],
+  ["--on-caution", "--caution-solid", 4.5],
+  ["--caution", "--surface", 4.5],
+  ["--note-text", "--caution-bg", 4.5],
+  ["--status-off", "--surface", 3],
+  ["--border-input", "--surface-2", 3],
+  ["--bubble-out-read", "--bubble-out-bg", 4.5],
+  ["--bubble-in-fg", "--bubble-in-bg", 4.5],
+  ["--selection-fg", "--selection-bg", 4.5],
+  ["--focus", "--surface-2", 3],
 ];
 
 describe("kontrast belirteçleri (WCAG 2.x)", () => {
@@ -225,6 +249,21 @@ describe("tasarım dili v2 (dilim 9)", () => {
       "--rail-active-shadow",
       "--radius-control",
       "--radius-card",
+      // Tasarım v3 (dilim 1): yeni anlamsal ve ölçek belirteçleri.
+      "--surface-2",
+      "--primary",
+      "--primary-hover",
+      "--on-primary",
+      "--border-soft",
+      "--selection-bg",
+      "--scrim-soft",
+      "--lh-relaxed",
+      "--fs-title",
+      "--tracking-tight",
+      "--radius-xs",
+      "--btn-h",
+      "--rail-active-fg",
+      "--rail-active-bar",
     ]) {
       expect(map.has(name), name).toBe(true);
     }
@@ -248,6 +287,25 @@ describe("tasarım dili v2 (dilim 9)", () => {
       }
     }
     expect(bad).toEqual([]);
+  });
+
+  it("v3 ölçüleri: ray 232/64/56, üst çubuk 52, gövde 12px", () => {
+    expect(resolve("--rail-w-open", map)).toBe("232px");
+    expect(resolve("--rail-w", map)).toBe("64px");
+    expect(resolve("--rail-w-narrow", map)).toBe("56px");
+    expect(resolve("--topbar-h", map)).toBe("52px");
+    expect(resolve("--fs-sm", map)).toBe("12px");
+  });
+
+  it("v3 birincil/vurgu ayrımı: dolu düğme, dolu hap ve giden balon --primary", () => {
+    const ui = stripComments(read(join(SRC, "styles/ui.css")));
+    expect(ui).toMatch(/\.btn--primary\s*\{[^}]*background:\s*var\(--primary\)/);
+    const inbox = stripComments(read(join(SRC, "components/inbox/inbox.css")));
+    expect(inbox).toMatch(
+      /\.seg__btn\[aria-pressed="true"\][^{]*\{[^}]*background:\s*var\(--primary\)/,
+    );
+    expect(map.get("--bubble-out-bg")).toBe("var(--primary)");
+    expect(map.get("--focus")).toBe("var(--accent)");
   });
 
   it("rail genişliği ve ok dönüşü simetrik eğriyle", () => {

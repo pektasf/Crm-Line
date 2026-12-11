@@ -234,12 +234,12 @@
 
 .seg__btn[aria-pressed="true"],
 .seg__btn[aria-pressed="true"]:hover {
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--primary);
+  color: var(--on-primary);
 }
 
 .seg__btn[aria-pressed="true"] .seg__count {
-  color: var(--on-accent-soft);
+  color: var(--on-primary-soft);
 }
 
 /* Etkin süzgeç çipleri (hat, durum, sahip, etiket) + temizle. */

@@ -23,7 +23,8 @@ import {
   type LinesView,
 } from "../../domain/shell";
 import { usePoll } from "../../state/use-poll";
-import { navigate } from "../../lib/use-route";
+import { NEW_LINE_SECTION, linesSection, viewHash } from "../../lib/route";
+import { navigate, replaceHash } from "../../lib/use-route";
 import {
   api,
   type ArchivedLineView,
@@ -284,6 +285,23 @@ export function LinesPage({
     </button>
   );
   const { free, block } = newLineBlock({ users, usersFailed, lines, offline });
+  const newLineReady = block !== "loading";
+  // `#/lines/yeni` (üst çubuk "Yeni hat bağla (QR)"): kullanıcı listesi gelince "Hat aç" alanına
+  // bir kez odaklanır, sonra alt yol temizlenir (düğmeye yeniden basılınca yine çalışır). Alan
+  // kapalıysa (sınır, kullanıcı yok, çevrimdışı) odak alınamaz; kart ve neden metni görünür olur.
+  useEffect(() => {
+    if (!newLineReady) return;
+    const run = () => {
+      if (linesSection(window.location.hash) !== NEW_LINE_SECTION) return;
+      replaceHash(viewHash("lines"));
+      const field = document.getElementById("newline-user");
+      if (field instanceof HTMLSelectElement && !field.disabled) field.focus();
+      else document.getElementById("newline-note")?.scrollIntoView({ block: "nearest" });
+    };
+    run();
+    window.addEventListener("hashchange", run);
+    return () => window.removeEventListener("hashchange", run);
+  }, [newLineReady]);
   const online = lines.filter((l) => l.status === "WORKING").length;
   const visible = filterLines(lines, status, query, userName);
   const counts = {
