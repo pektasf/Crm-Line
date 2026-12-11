@@ -3,7 +3,9 @@ import { useState } from "react";
 import { initials } from "../../domain/format";
 import { RAIL_PREF_KEY, readRailOpen } from "../../domain/shell";
 import { viewHash, type View } from "../../lib/route";
-import type { Role } from "../../services/api";
+import { lineHealth } from "../../domain/shell";
+import type { ChatView, LineView, Role } from "../../services/api";
+import { LinePicker } from "../inbox/LinePicker";
 import { Icon } from "../ui/Icon";
 import { Mark } from "../ui/Mark";
 import { navFor, railCurrent } from "./nav";
@@ -15,6 +17,17 @@ function storedOpen() {
     return false;
   }
 }
+
+/** Ray seçicisinin düğme kimliği (çip × sonrası odak buraya döner). */
+export const RAIL_LINE_PICKER_ID = "rail-line-picker";
+
+/** Ray hat seçicisi verisi; yalnız yöneticide verilir (ADR-021: danışmanda hat süzgeci yok). */
+export type RailLineFilter = {
+  lines: LineView[];
+  chats: ChatView[];
+  value: string;
+  onChange: (id: string) => void;
+};
 
 export type RailCounts = { unread: number; waiting: number; lineAlerts: number };
 
@@ -37,6 +50,8 @@ const SECTION_LABEL: Record<Role, string> = {
 /**
  * Beyaz ray (ADR-022): daralmış 64px, genişlemiş 232px, ≤760px 56px; tercih tarayıcıda saklanır.
  * Marka satırı 52px; daralmışken aç/kapa düğmesi marka satırının altında tek satırdır.
+ * Yöneticide marka satırının altında hat seçicisi ve hat sağlığı (x/y bağlı) durur (dilim 2b);
+ * ≤760px'te seçici rayda gizlidir, liste başındaki seçici kullanılır.
  */
 export function Rail({
   view,
@@ -44,7 +59,9 @@ export function Rail({
   name,
   role,
   onLogout,
+  lineFilter,
 }: {
+  lineFilter?: RailLineFilter | null;
   view: View;
   counts: RailCounts;
   name: string;
@@ -83,6 +100,7 @@ export function Rail({
           <Icon name="sidebar" />
         </button>
       </div>
+      {lineFilter && <RailLines filter={lineFilter} compact={!open} />}
       <p className="rail__section" aria-hidden="true">
         {SECTION_LABEL[role]}
       </p>
@@ -133,5 +151,39 @@ export function Rail({
         </button>
       </div>
     </nav>
+  );
+}
+
+/** Ray hat seçicisi + altında hat sağlığı bağlantısı (genişlemiş rayda; üst çubuktaki hap yerine). */
+function RailLines({ filter, compact }: { filter: RailLineFilter; compact: boolean }) {
+  const health = lineHealth(filter.lines);
+  return (
+    <div className="rail__lines">
+      <LinePicker
+        variant="rail"
+        compact={compact}
+        triggerId={RAIL_LINE_PICKER_ID}
+        lines={filter.lines}
+        chats={filter.chats}
+        value={filter.value}
+        onChange={filter.onChange}
+      />
+      <a
+        href="#/lines"
+        className={health.level === "ok" ? "rail__health" : "rail__health rail__health--warn"}
+      >
+        <Icon name={health.level === "ok" ? "phone" : "alert"} />
+        {health.level === "none" ? (
+          "Hat yok"
+        ) : (
+          <span>
+            <b>
+              {health.online}/{health.total}
+            </b>{" "}
+            hat bağlı
+          </span>
+        )}
+      </a>
+    </div>
   );
 }

@@ -596,6 +596,28 @@
   display: block;
   color: var(--muted);
 }
+
+/* Hat seçici paneli: 50+ hatta liste en çok ~224px kayar (plan §D-7). */
+.picker__panel .linepick__list {
+  max-height: 224px;
+}
+
+.picker__panel li button:focus-visible {
+  background: var(--hover);
+}
+
+.linepick__empty {
+  padding: var(--space-2);
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+/* Liste başındaki hat seçicisi yalnız dar ekranda; geniş ekranda raydaki seçici kullanılır. */
+@media (min-width: 761px) {
+  .list__top .picker--line {
+    display: none;
+  }
+}
 /* Dar liste (telefon): sekme etiketi kısalır ("Bana"); erişilebilir ad tam kalır. */
 @media (max-width: 420px) {
   .seg__btn {

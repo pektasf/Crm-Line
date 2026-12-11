@@ -9,7 +9,6 @@ import {
   userSummary,
   type UserFilter,
 } from "../../domain/users";
-import { navigate } from "../../lib/use-route";
 import { viewHash } from "../../lib/route";
 import { api, type StateView, type User, type UserActivityView } from "../../services/api";
 import { useActivity } from "../../state/use-activity";
@@ -43,10 +42,13 @@ export function UsersPage({
   me,
   state,
   offline = false,
+  onShowInbox,
 }: {
   me: User;
   state: StateView | null;
   offline?: boolean;
+  /** Gelen kutusunu hat ya da sahip süzgeciyle açar (Panel'deki ortak kurucu). */
+  onShowInbox: (filter: { lineId?: string; owner?: string }) => void;
 }) {
   const { rows, failed, reload } = useActivity(state);
   const [users, setUsers] = useState<User[] | null>(null);
@@ -116,16 +118,12 @@ export function UsersPage({
 
   const seeChats = (u: UserActivityView) => {
     if (!u.lineId) return;
-    sessionStorage.setItem("izgi-hat", u.lineId);
-    sessionStorage.removeItem("izgi-sahip");
-    navigate("#/inbox");
+    onShowInbox({ lineId: u.lineId });
   };
 
   // Zoho'da sahibi olduğu sohbetler (sohbet sahibi görünümü).
   const seeOwned = (u: UserActivityView) => {
-    sessionStorage.setItem("izgi-sahip", u.name);
-    sessionStorage.removeItem("izgi-hat");
-    navigate("#/inbox");
+    onShowInbox({ owner: u.name });
   };
 
   const reset = async (u: UserActivityView) => {

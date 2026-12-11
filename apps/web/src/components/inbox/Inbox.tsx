@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import type { Status, Tab } from "../../domain/inbox";
 import type { StateView } from "../../services/api";
+import { readOwnerFilter, writeOwnerFilter } from "../../state/use-line-filter";
 import { useNotes } from "../../state/use-notes";
 import { EmptyState } from "../ui/EmptyState";
 import { ChatList, ChatListPlaceholder } from "./ChatList";
@@ -16,7 +17,15 @@ export function Inbox({
   chatId,
   reload,
   isAdmin,
+  lineId,
+  onLine,
 }: {
+  /**
+   * Hat süzgeci (geçerli değer, `effectiveLine`): tek kaynak Panel'dir (ADR-022 karar 4); burada
+   * yerel durum yoktur, ray ve kırıntı aynı değeri gösterir.
+   */
+  lineId: string;
+  onLine: (id: string) => void;
   /** Danışmanda hat süzgeci ve "Müdahale et" yoktur (ADR-021). */
   isAdmin: boolean;
   state: StateView;
@@ -28,21 +37,16 @@ export function Inbox({
   reload: () => Promise<void>;
 }) {
   const [query, setQuery] = useState("");
-  const [lineId, setLineId] = useState(() => sessionStorage.getItem("izgi-hat") ?? "");
   const [tab, setTab] = useState<Tab>("all");
   const [status, setStatus] = useState<Status>("");
   const [tagId, setTagId] = useState("");
   // Kullanıcı kartındaki "sahibi olduğu sohbetler" buraya taşır (yalnız yönetici ekranı).
-  const [owner, setOwner] = useState(() => sessionStorage.getItem("izgi-sahip") ?? "");
+  const [owner, setOwner] = useState(readOwnerFilter);
   const [details, setDetails] = useState(() => window.innerWidth >= 1360);
   const chat = state.chats.find((c) => c.id === chatId) ?? null;
   const { notes, canWrite } = useNotes(chat?.id ?? null);
-  const selectLine = (id: string) => {
-    sessionStorage.setItem("izgi-hat", id);
-    setLineId(id);
-  };
   const selectOwner = (next: string) => {
-    sessionStorage.setItem("izgi-sahip", next);
+    writeOwnerFilter(next);
     setOwner(next);
   };
   const clear = () => {
@@ -50,7 +54,7 @@ export function Inbox({
     setTab("all");
     setStatus("");
     setTagId("");
-    selectLine("");
+    onLine("");
     selectOwner("");
   };
 
@@ -63,14 +67,14 @@ export function Inbox({
         selected={chatId}
         filters={{
           query,
-          lineId: state.lines.some((l) => l.id === lineId) ? lineId : "",
+          lineId,
           tab,
           status,
           tagId: state.tags.some((t) => t.id === tagId) ? tagId : "",
           owner,
         }}
         onQuery={setQuery}
-        onLine={selectLine}
+        onLine={onLine}
         onTab={setTab}
         onStatus={setStatus}
         onTag={setTagId}
