@@ -9,6 +9,7 @@ import type { AddressInfo } from "node:net";
 import { describe, expect, it, vi } from "vitest";
 
 import type { ActivityStore } from "./activity.js";
+import type { ReportsStore } from "./reports.js";
 import { buildApp } from "./app.js";
 import type { Auth } from "./auth.js";
 import { createChanges } from "./changes.js";
@@ -172,6 +173,10 @@ function setup(options: { heartbeatMs?: number; mediaWithoutChat?: boolean } = {
     hmacKey: "k",
     panelPassword: "p",
     activity: {} as unknown as ActivityStore,
+    reports: {
+      volume: async () => ({ days: [], since: null }),
+      firstResponse: async () => new Map(),
+    } as unknown as ReportsStore,
     auth,
     changes,
     notes,
@@ -440,6 +445,9 @@ describe("yönetici değişmez; yönetici-yalnız uçlar danışmana 403", () =>
       ["GET", "/api/lines/hat-a/qr"],
       ["GET", "/api/lines/hat-a/gaps"],
       ["POST", "/api/sending"],
+      ["GET", "/api/sending/limits"],
+      ["GET", "/api/reports/volume?days=7"],
+      ["GET", "/api/reports/first-response"],
       ["GET", "/api/zoho"],
       ["POST", "/api/zoho/connect"],
       ["POST", "/api/zoho/disconnect"],

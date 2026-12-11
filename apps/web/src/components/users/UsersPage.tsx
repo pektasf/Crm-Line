@@ -1,30 +1,114 @@
-import { useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { ago, lineOk, shortDuration, sortActivity } from "../../domain/activity";
-import { statusLabel } from "../../domain/inbox";
+import { ago, shortDuration, sortActivity } from "../../domain/activity";
+import { lineTone } from "../../domain/inbox";
+import {
+  filterUsers,
+  stubActivity,
+  userCounts,
+  userSummary,
+  type UserFilter,
+} from "../../domain/users";
 import { navigate } from "../../lib/use-route";
+import { viewHash } from "../../lib/route";
 import { api, type StateView, type User, type UserActivityView } from "../../services/api";
 import { useActivity } from "../../state/use-activity";
 import { formValues } from "../auth/Login";
 import { Avatar } from "../ui/Avatar";
+import { Badge } from "../ui/Badge";
+import { EmptyState } from "../ui/EmptyState";
+import { Icon } from "../ui/Icon";
+import { Kpi } from "../ui/Kpi";
+import { LineStatus } from "../ui/LineStatus";
 import { Wait } from "../ui/Wait";
-import { ChangePassword } from "./ChangePassword";
+import { RowMenu, type RowMenuItem } from "./RowMenu";
 import "./users.css";
 
 const ROLE = { admin: "Yönetici", agent: "Danışman" } as const;
 
-/** Yönetici: kullanıcıları yönetir ve izler (K38, ADR-016). */
-export function UsersPage({ me, state }: { me: User; state: StateView | null }) {
+const TABS: readonly [UserFilter, string][] = [
+  ["all", "Tümü"],
+  ["admin", "Yönetici"],
+  ["agent", "Danışman"],
+  ["suspended", "Askıda"],
+];
+
+type FormState = { kind: "add" } | { kind: "edit"; id: string } | null;
+
+/** Yönetici: kullanıcıları yönetir ve izler (K38, ADR-016; sözleşme §5.2). */
+export function UsersPage({
+  me,
+  state,
+  offline = false,
+}: {
+  me: User;
+  state: StateView | null;
+  offline?: boolean;
+}) {
   const { rows, failed, reload } = useActivity(state);
+  const [users, setUsers] = useState<User[] | null>(null);
+  const [usersFailed, setUsersFailed] = useState(false);
   const [note, setNote] = useState("");
-  const [editing, setEditing] = useState<string | null>(null);
+  const [problem, setProblem] = useState("");
+  const [form, setForm] = useState<FormState>(null);
+  const [tab, setTab] = useState<UserFilter>("all");
+  const [query, setQuery] = useState("");
   // Geçici parola yalnız bir kez gösterilir; sayfadan ayrılınca kaybolur.
   const [secret, setSecret] = useState<{ name: string; password: string } | null>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const lines = state?.lines ?? [];
 
-  const run = async (action: Promise<{ message?: string }>) => {
-    const res = await action;
-    setNote(res.message ?? "");
+  // Etkinlik alınamazsa tablo bu listeyle çizilir (etkinlik sütunları "—").
+  const loadUsers = useCallback(
+    () =>
+      api.users().then(
+        (next) => {
+          setUsers(next);
+          setUsersFailed(false);
+        },
+        () => setUsersFailed(true),
+      ),
+    [],
+  );
+  useEffect(() => {
+    if (failed && !rows) void loadUsers();
+  }, [failed, rows, loadUsers]);
+
+  const degraded = !rows && failed && users !== null;
+  const people: UserActivityView[] | null = rows ?? (degraded ? users.map(stubActivity) : null);
+  const loading = !people && !(failed && usersFailed);
+  const sorted = useMemo(() => sortActivity(people ?? []), [people]);
+  const counts = userCounts(sorted);
+  const summary = userSummary(sorted);
+  const visible = filterUsers(sorted, tab, query);
+  const longest = sorted
+    .filter((u) => u.longestWaitingSince)
+    .map((u) => u.longestWaitingSince as string)
+    .sort()[0];
+
+  // Form açılınca ilk alana odaklanır.
+  useEffect(() => {
+    if (form) formRef.current?.querySelector<HTMLElement>("input, select")?.focus();
+  }, [form]);
+
+  const closeForm = () => {
+    const was = form;
+    setForm(null);
+    queueMicrotask(() => {
+      if (was?.kind === "edit") document.getElementById(`edit-${was.id}`)?.focus();
+      else addButton.current?.focus();
+    });
+  };
+
+  const run = async (action: Promise<{ ok: boolean; message?: string }>) => {
+    setProblem("");
+    const res = await action.catch(() => null);
+    if (!res) setProblem("İşlem yapılamadı.");
+    else if (!res.ok) setProblem(res.message ?? "İşlem yapılamadı.");
+    else setNote(res.message ?? "");
     await reload();
+    return res?.ok === true;
   };
 
   const seeChats = (u: UserActivityView) => {
@@ -46,21 +130,110 @@ export function UsersPage({ me, state }: { me: User; state: StateView | null }) 
       `${u.name} için yeni parola (en az 8 karakter). Boş bırakırsanız geçici parola üretilir.`,
     );
     if (given === null) return;
-    const res = await api.resetPassword(u.id, given.trim());
-    setNote(res.message ?? "");
-    setSecret(res.temporaryPassword ? { name: u.name, password: res.temporaryPassword } : null);
+    setProblem("");
+    const res = await api.resetPassword(u.id, given.trim()).catch(() => null);
+    if (!res?.ok) setProblem(res?.message ?? "İşlem yapılamadı.");
+    else {
+      setNote(res.message ?? "");
+      setSecret(res.temporaryPassword ? { name: u.name, password: res.temporaryPassword } : null);
+    }
     await reload();
   };
 
+  const menuItems = (u: UserActivityView): RowMenuItem[] => {
+    const items: RowMenuItem[] = [];
+    if (u.lineId) {
+      items.push({ key: "chats", label: "Sohbetlerini aç", onSelect: () => seeChats(u) });
+    }
+    items.push({ key: "owned", label: "Sahip olduğu sohbetler", onSelect: () => seeOwned(u) });
+    if (u.id === me.id) return items;
+    items.push({
+      key: "reset",
+      label: "Parola sıfırla",
+      disabled: offline,
+      onSelect: () => void reset(u),
+    });
+    items.push(
+      u.suspended
+        ? {
+            key: "toggle",
+            label: "Etkinleştir",
+            disabled: offline,
+            onSelect: () => void run(api.enableUser(u.id)),
+          }
+        : {
+            key: "toggle",
+            label: "Askıya al",
+            danger: true,
+            disabled: offline,
+            onSelect: () => {
+              if (!window.confirm(`${u.name} askıya alınsın mı? Oturumları kapanır.`)) return;
+              void run(api.suspendUser(u.id));
+            },
+          },
+    );
+    return items;
+  };
+
+  const editing = form?.kind === "edit" ? sorted.find((u) => u.id === form.id) : undefined;
+  const clear = () => {
+    setTab("all");
+    setQuery("");
+  };
+
   return (
-    <div className="page">
-      <header className="page__head">
-        <h1>Kullanıcılar</h1>
-        <p className="muted">
-          Yönetici her sohbeti izler; danışman yalnız kendi hattını görür. Süreler mesaj metni
-          okunmadan hesaplanır.
-        </p>
-      </header>
+    <div className={offline ? "page page--stale" : "page"}>
+      <h1 className="sr-only">Kullanıcılar</h1>
+
+      <div className="stats stats--3">
+        <Kpi label="Etkin kullanıcı" value={people ? summary.active : "—"} icon="users" />
+        <Kpi label="Askıda" value={people ? summary.suspended : "—"} icon="pause" />
+        <Kpi
+          label="Yanıt bekleyen"
+          value={rows ? summary.waiting : "—"}
+          icon="clock"
+          extra={longest ? <Wait since={longest} compact /> : undefined}
+        />
+      </div>
+
+      <div className="card toolbar">
+        <div className="toolbar__tabs" role="group" aria-label="Role ve duruma göre süz">
+          {TABS.map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              className="seg__btn"
+              aria-pressed={tab === key}
+              onClick={() => setTab(key)}
+            >
+              <span className="seg__label">{label}</span>
+              <span className="seg__count">{counts[key]}</span>
+            </button>
+          ))}
+        </div>
+        <label className="search toolbar__search">
+          <Icon name="search" />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Ad veya e-posta ara"
+            aria-label="Ad veya e-posta ara"
+          />
+        </label>
+        <button
+          ref={addButton}
+          type="button"
+          className="btn btn--primary"
+          disabled={offline}
+          title={offline ? "Bağlantı yok" : undefined}
+          aria-expanded={form?.kind === "add"}
+          aria-controls="user-form"
+          onClick={() => setForm({ kind: "add" })}
+        >
+          <Icon name="plus" /> Kullanıcı ekle
+        </button>
+      </div>
 
       {secret && (
         <div className="card secret" role="alert">
@@ -74,188 +247,294 @@ export function UsersPage({ me, state }: { me: User; state: StateView | null }) 
           </button>
         </div>
       )}
-      {failed && <p className="alert">Kullanıcı bilgisi alınamadı.</p>}
 
-      <section className="card tablecard">
-        <table className="users">
-          <thead>
-            <tr>
-              <th>Kişi</th>
-              <th>Hat</th>
-              <th>Son görülme</th>
-              <th>Açık</th>
-              <th>Bekleyen</th>
-              <th>En uzun</th>
-              <th>Bugün gön./alın.</th>
-              <th>İlk yanıt (7 g)</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {sortActivity(rows ?? []).map((u) => (
-              <tr key={u.id} className={u.suspended ? "row--off" : undefined}>
-                <td>
-                  <span className="person">
-                    <Avatar name={u.name} size="sm" />
-                    <span>
-                      {u.name}
-                      <br />
-                      <span className="muted">
-                        {u.email} · {ROLE[u.role]}
-                        {u.suspended && " · askıda"}
-                      </span>
-                    </span>
-                  </span>
-                </td>
-                <td>
-                  {u.lineStatus ? (
-                    <span className={lineOk(u) ? "badge badge--ok" : "badge badge--bad"}>
-                      {statusLabel(u.lineStatus)}
-                    </span>
-                  ) : (
-                    <span className="muted">hat yok</span>
-                  )}
-                </td>
-                <td title={u.lastLoginAt ? `Son giriş: ${ago(u.lastLoginAt)}` : "Hiç girmedi"}>
-                  {ago(u.lastSeenAt)}
-                </td>
-                <td>{u.openChats}</td>
-                <td>{u.waitingChats}</td>
-                <td>{u.longestWaitingSince ? <Wait since={u.longestWaitingSince} /> : "—"}</td>
-                <td>
-                  {u.sentToday} / {u.receivedToday}
-                </td>
-                <td>{shortDuration(u.avgFirstResponseSec)}</td>
-                <td className="actions">
-                  {u.lineId && (
-                    <button type="button" className="link" onClick={() => seeChats(u)}>
-                      Sohbetlerini gör
-                    </button>
-                  )}
-                  <button type="button" className="link" onClick={() => seeOwned(u)}>
-                    Sahibi olduğu sohbetler
-                  </button>
-                  <button type="button" className="link" onClick={() => setEditing(u.id)}>
-                    Düzenle
-                  </button>
-                  {u.id !== me.id && (
-                    <>
-                      <button type="button" className="link" onClick={() => void reset(u)}>
-                        Parola sıfırla
-                      </button>
-                      {u.suspended ? (
-                        <button
-                          type="button"
-                          className="link"
-                          onClick={() => void run(api.enableUser(u.id))}
-                        >
-                          Yeniden etkinleştir
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className="link link--danger"
-                          onClick={() => {
-                            if (!window.confirm(`${u.name} askıya alınsın mı? Oturumları kapanır.`))
-                              return;
-                            void run(api.suspendUser(u.id));
-                          }}
-                        >
-                          Askıya al
-                        </button>
-                      )}
-                    </>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {rows?.length === 0 && <p className="muted pad">Kullanıcı yok.</p>}
-      </section>
+      {problem && (
+        <p className="inlinealert" role="alert">
+          <Icon name="alert" /> {problem}
+          <button
+            type="button"
+            className="iconbtn"
+            aria-label="Uyarıyı kapat"
+            onClick={() => setProblem("")}
+          >
+            <Icon name="close" />
+          </button>
+        </p>
+      )}
 
-      {editing && rows?.some((u) => u.id === editing) && (
+      {form && (editing || form.kind === "add") && (
         <form
+          ref={formRef}
+          id="user-form"
           className="card inlineform"
-          key={editing}
+          key={form.kind === "edit" ? form.id : "add"}
+          aria-label={form.kind === "add" ? "Kullanıcı ekle" : "Kullanıcıyı düzenle"}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.stopPropagation();
+              closeForm();
+            }
+          }}
           onSubmit={(e) => {
             const input = formValues(e);
+            if (form.kind === "add") {
+              const formEl = e.currentTarget;
+              void api
+                .createUser(input)
+                .then(async (res) => {
+                  setProblem("");
+                  if (res.result === "created") {
+                    setNote(res.message ?? "");
+                    formEl.reset();
+                    await reload();
+                    closeForm();
+                  } else setProblem(res.message ?? "Kullanıcı eklenemedi.");
+                })
+                .catch(() => setProblem("Kullanıcı eklenemedi."));
+              return;
+            }
             // Kendi rolü seçilemez (alan kapalı); mevcut rol korunur.
             const role =
               input.role === "admin" || input.role === "agent"
                 ? input.role
-                : (rows.find((x) => x.id === editing)?.role ?? "agent");
-            void run(api.updateUser(editing, { name: input.name ?? "", role })).then(() =>
-              setEditing(null),
-            );
+                : (editing?.role ?? "agent");
+            void run(api.updateUser(form.id, { name: input.name ?? "", role })).then((ok) => {
+              if (ok) closeForm();
+            });
           }}
         >
-          {(() => {
-            const u = rows.find((x) => x.id === editing)!;
-            return (
+          {form.kind === "add" ? (
+            <>
+              <label>
+                Ad soyad
+                <input name="name" required />
+              </label>
+              <label>
+                E-posta
+                <input name="email" type="email" required />
+              </label>
+              <label>
+                Parola
+                <input
+                  name="password"
+                  type="password"
+                  minLength={8}
+                  autoComplete="new-password"
+                  required
+                />
+              </label>
+              <label>
+                Rol
+                <select name="role">
+                  <option value="agent">Danışman</option>
+                  <option value="admin">Yönetici</option>
+                </select>
+              </label>
+              <button className="btn btn--primary">Ekle</button>
+            </>
+          ) : (
+            editing && (
               <>
                 <label>
                   Ad soyad
-                  <input name="name" defaultValue={u.name} maxLength={80} required />
+                  <input name="name" defaultValue={editing.name} maxLength={80} required />
                 </label>
                 <label>
                   Rol
-                  <select name="role" defaultValue={u.role} disabled={u.id === me.id}>
+                  <select name="role" defaultValue={editing.role} disabled={editing.id === me.id}>
                     <option value="agent">Danışman</option>
                     <option value="admin">Yönetici</option>
                   </select>
                 </label>
                 <button className="btn btn--primary">Kaydet</button>
-                <button type="button" className="btn" onClick={() => setEditing(null)}>
-                  Vazgeç
-                </button>
               </>
-            );
-          })()}
+            )
+          )}
+          <button type="button" className="btn" onClick={closeForm}>
+            Vazgeç
+          </button>
         </form>
       )}
+      <p role="status" className={note ? undefined : "sr-only"}>
+        {note}
+      </p>
 
-      <form
-        className="card inlineform"
-        onSubmit={(e) => {
-          const form = e.currentTarget;
-          void api.createUser(formValues(e)).then((res) => {
-            setNote(res.message ?? "");
-            if (res.result === "created") form.reset();
-            return reload();
-          });
-        }}
-      >
-        <label>
-          Ad soyad
-          <input name="name" required />
-        </label>
-        <label>
-          E-posta
-          <input name="email" type="email" required />
-        </label>
-        <label>
-          Parola
-          <input
-            name="password"
-            type="password"
-            minLength={8}
-            autoComplete="new-password"
-            required
+      <section className="card tablecard" aria-labelledby="users-title" aria-busy={loading}>
+        <header className="cardhead">
+          <div>
+            <h2 id="users-title">Kullanıcılar</h2>
+            <p>En uzun bekleyen önde</p>
+          </div>
+          {degraded && (
+            <Badge tone="warn" icon="alert">
+              Etkinlik alınamadı
+            </Badge>
+          )}
+        </header>
+        {loading ? (
+          <div className="pageskel__table" aria-hidden="true">
+            {[0, 1, 2, 3, 4].map((i) => (
+              <div key={i} className="pageskel__row">
+                <span className="skel skel--field" />
+                <span className="skel skel--field" />
+                <span className="skel skel--field" />
+              </div>
+            ))}
+          </div>
+        ) : !people ? (
+          <EmptyState
+            compact
+            alert
+            icon="alert"
+            title="Kullanıcı listesi alınamadı"
+            description="Kullanıcı bilgisi sunucudan okunamadı."
+          >
+            <button
+              type="button"
+              className="btn btn--sm"
+              onClick={() => {
+                void reload();
+                void loadUsers();
+              }}
+            >
+              <Icon name="refresh" /> Yeniden dene
+            </button>
+          </EmptyState>
+        ) : sorted.length === 0 ? (
+          <EmptyState
+            compact
+            icon="users"
+            title="Henüz kullanıcı yok"
+            description="Kullanıcı ekleyerek danışmanlara hesap açın."
           />
-        </label>
-        <label>
-          Rol
-          <select name="role">
-            <option value="agent">Danışman</option>
-            <option value="admin">Yönetici</option>
-          </select>
-        </label>
-        <button className="btn btn--primary">Ekle</button>
-      </form>
-      <p role="status">{note}</p>
-
-      <ChangePassword />
+        ) : visible.length === 0 ? (
+          <EmptyState
+            compact
+            icon="filter"
+            title="Bu süzgeçle kullanıcı yok"
+            description="Rol ya da durum süzgecini ya da aramayı değiştirin."
+          >
+            <button type="button" className="btn" onClick={clear}>
+              Süzgeci temizle
+            </button>
+          </EmptyState>
+        ) : (
+          <div className="tablecard__scroll">
+            <table className="datatable">
+              <thead>
+                <tr>
+                  <th>Kişi</th>
+                  <th>Rol</th>
+                  <th>Durum</th>
+                  <th>Hattı</th>
+                  <th>Son giriş / Son görülme</th>
+                  <th className="num">Açık / Bekleyen</th>
+                  <th>En uzun bekleme</th>
+                  <th className="num">İlk yanıt (7 g)</th>
+                  <th className="act">
+                    <span className="sr-only">Eylem</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {visible.map((u) => {
+                  const line = u.lineId ? lines.find((l) => l.id === u.lineId) : undefined;
+                  return (
+                    <tr key={u.id} className={u.suspended ? "row--off" : undefined}>
+                      <td>
+                        <span className="person">
+                          <Avatar name={u.name} size="sm" />
+                          <span>
+                            <span className="cell-clip">{u.name}</span>
+                            <span className="cell-sub cell-clip">{u.email}</span>
+                          </span>
+                        </span>
+                      </td>
+                      <td>
+                        <Badge tone="neutral" icon={u.role === "admin" ? "shield" : "users"}>
+                          {ROLE[u.role]}
+                        </Badge>
+                      </td>
+                      <td>
+                        {u.suspended ? (
+                          <Badge tone="neutral" icon="pause">
+                            Askıda
+                          </Badge>
+                        ) : (
+                          <Badge tone="ok" icon="check">
+                            Etkin
+                          </Badge>
+                        )}
+                      </td>
+                      <td>
+                        {degraded || !u.lineId ? (
+                          "—"
+                        ) : (
+                          <span className="linecell">
+                            <a
+                              className={`linepill linepill--btn line-tone-${lineTone(lines, u.lineId)}`}
+                              href={viewHash("lines")}
+                              title="Hatlar sayfasında göster"
+                            >
+                              <span className="linepill__name">{line?.name ?? "Hat"}</span>
+                            </a>
+                            {u.lineStatus && <LineStatus status={u.lineStatus} />}
+                          </span>
+                        )}
+                      </td>
+                      <td>
+                        {degraded ? (
+                          "—"
+                        ) : (
+                          <>
+                            {ago(u.lastLoginAt)}
+                            <span className="cell-sub">Görülme: {ago(u.lastSeenAt)}</span>
+                          </>
+                        )}
+                      </td>
+                      <td className="num">
+                        {degraded ? "—" : `${u.openChats} / ${u.waitingChats}`}
+                      </td>
+                      <td>
+                        {!degraded && u.longestWaitingSince ? (
+                          <Wait since={u.longestWaitingSince} />
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                      <td className="num">
+                        {degraded ? "—" : shortDuration(u.avgFirstResponseSec)}
+                      </td>
+                      <td className="act">
+                        <span className="rowactions">
+                          <button
+                            type="button"
+                            id={`edit-${u.id}`}
+                            className="btn btn--sm"
+                            disabled={offline}
+                            title={offline ? "Bağlantı yok" : undefined}
+                            aria-label={`${u.name} kullanıcısını düzenle`}
+                            aria-expanded={form?.kind === "edit" && form.id === u.id}
+                            aria-controls="user-form"
+                            onClick={() => setForm({ kind: "edit", id: u.id })}
+                          >
+                            Düzenle
+                          </button>
+                          <RowMenu
+                            id={`menu-${u.id}`}
+                            label={`${u.name} için diğer eylemler`}
+                            items={menuItems(u)}
+                          />
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
     </div>
   );
 }

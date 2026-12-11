@@ -35,6 +35,7 @@ export function createKillSwitch(file: JsonFile<KillState>, now = () => new Date
 export function killable(sender: Sender, kill: KillSwitch): Sender {
   return {
     enabled: () => !kill.active() && sender.enabled(),
+    usage: (line) => sender.usage(line),
     setEnabled: (value) => sender.setEnabled(value && !kill.active()),
     send: async (chatId, text) => (kill.active() ? "off" : sender.send(chatId, text)),
     sendFile: async (chatId, file) => (kill.active() ? "off" : sender.sendFile(chatId, file)),

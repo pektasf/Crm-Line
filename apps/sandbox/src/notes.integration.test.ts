@@ -1,4 +1,5 @@
 import type { ActivityStore } from "./activity.js";
+import type { ReportsStore } from "./reports.js";
 import { randomBytes } from "node:crypto";
 
 import { Kysely, PostgresDialect, sql } from "kysely";
@@ -97,6 +98,7 @@ describe.skipIf(!url)("iç not, etiket, hazır yanıt (gerçek PostgreSQL)", () 
       assets: new Map(),
       hmacKey: "k",
       activity: {} as unknown as ActivityStore,
+      reports: {} as unknown as ReportsStore,
       panelPassword: "p",
       auth,
       notes: createNotesStore(db, key),

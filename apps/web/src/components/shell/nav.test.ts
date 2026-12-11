@@ -6,7 +6,14 @@ describe("yan menü", () => {
   it("danışman yalnız Gelen kutusu ve Hattım'ı görür (yönetim sayfaları gizli)", () => {
     expect(navFor("agent").map((n) => n.view)).toEqual(["inbox", "myline"]);
   });
-  it("yönetici dört yönetim bölümünü görür", () => {
-    expect(navFor("admin").map((n) => n.view)).toEqual(["inbox", "follow", "lines", "users"]);
+  it("yönetici altı yönetim bölümünü görür (Hattım yok)", () => {
+    expect(navFor("admin").map((n) => n.view)).toEqual([
+      "inbox",
+      "follow",
+      "lines",
+      "users",
+      "reports",
+      "settings",
+    ]);
   });
 });

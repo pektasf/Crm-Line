@@ -12,14 +12,16 @@ import { isValidWahaSignature } from "./crypto.js";
 import type { KillSwitch } from "./kill-switch.js";
 import type { LineWatch } from "./line-watch.js";
 import { registerOpsRoutes } from "./ops-routes.js";
+import type { ReportsStore } from "./reports.js";
+import { registerReportsRoutes } from "./reports-routes.js";
 import type { OwnerSyncControl } from "./owner-sync-control.js";
 import { createIngest } from "./ingest.js";
 import { downloadName, mediaKind, type MediaStore } from "./media.js";
 import { registerNotesRoutes } from "./notes-routes.js";
 import type { NotesStore } from "./notes-store.js";
 import { MAX_SEND_BYTES, outgoingFile } from "./outgoing.js";
-import type { OwnerPeriodView, StateView } from "./api-types.js";
-import { SEND_RESULTS, type Sender, type SendResult } from "./sender.js";
+import type { OwnerPeriodView, SendingLimitsView, StateView } from "./api-types.js";
+import { LIMITS, SEND_RESULTS, type Sender, type SendResult } from "./sender.js";
 import type { ChatTarget, SandboxStore } from "./store.js";
 import { createThrottle } from "./throttle.js";
 import type { WahaClient } from "./waha-client.js";
@@ -57,6 +59,8 @@ export interface SandboxDeps {
   notes?: NotesStore;
   /** Kullanıcı takibi sorguları (K38). */
   activity: ActivityStore;
+  /** Rapor sayımları (ADR-020). */
+  reports: ReportsStore;
   presence?: Presence;
   /** Kapatma anahtarı (gönderim kapısı main.ts'te killable ile sarılıdır). */
   kill?: KillSwitch;
@@ -90,11 +94,14 @@ const ADMIN = new Set([
   "/api/lines/disconnect",
   "/api/lines/:id/qr",
   "/api/sending",
+  "/api/sending/limits",
   "/api/users",
   ZOHO_PATHS.status,
   ZOHO_PATHS.connect,
   ZOHO_PATHS.disconnect,
   "/api/users/activity",
+  "/api/reports/volume",
+  "/api/reports/first-response",
   "/api/users/update",
   "/api/users/suspend",
   "/api/users/enable",
@@ -228,6 +235,7 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
     lineStatus: (session) => deps.waha(session).status(),
     presence: deps.presence,
   });
+  registerReportsRoutes(app, deps.reports);
   registerOpsRoutes(app, {
     auth: deps.auth,
     body: json,
@@ -460,6 +468,19 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
     deps.sender.setEnabled(json(request.body).enabled === true);
     deps.changes?.notify();
     return {};
+  });
+
+  // Salt okunur; sayaç anahtarı oturum adıdır (lineOf), yanıt hat kimliğiyle verilir (ADR-019).
+  app.get("/api/sending/limits", async (): Promise<SendingLimitsView> => {
+    const { perHour, perDay, minGapMs, maxLength } = LIMITS;
+    return {
+      limits: { perHour, perDay, minGapMs, maxLength },
+      enabled: deps.sender.enabled(),
+      lines: (await deps.store.lines()).map((line) => ({
+        lineId: line.id,
+        ...deps.sender.usage(line.session),
+      })),
+    };
   });
 
   // Gövde ham dosyadır; Origin ve parola denetimi onRequest'te yapılır.

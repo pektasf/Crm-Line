@@ -1,4 +1,5 @@
 import type { ActivityStore } from "./activity.js";
+import type { ReportsStore } from "./reports.js";
 import { randomUUID } from "node:crypto";
 
 import { describe, expect, it, vi } from "vitest";
@@ -122,6 +123,7 @@ function setup() {
     assets: new Map(),
     hmacKey: "k",
     activity: {} as unknown as ActivityStore,
+    reports: {} as unknown as ReportsStore,
     panelPassword: "p",
     auth,
     changes,

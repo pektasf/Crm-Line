@@ -2,12 +2,15 @@
 import type { GapView, OpsView, UserActivityView } from "../../../sandbox/src/activity-types.js";
 import type {
   CannedView,
+  FirstResponseReportView,
   NotesView,
   OwnerPeriodView,
+  SendingLimitsView,
   StateView,
   TagColor,
   TagView,
   User,
+  VolumeReportView,
   ZohoStatusView,
 } from "../../../sandbox/src/api-types.js";
 
@@ -75,6 +78,10 @@ export const api = {
   users: () => get<User[]>("/api/users"),
   createUser: (input: object) => post("/api/users", input),
   activity: () => get<UserActivityView[]>("/api/users/activity"),
+  /** Yalnız yönetici (ADR-020). Sayfa açılışında ve elle yenilemede çağrılır; yoklama yok. */
+  reportVolume: (days: 7 | 30) =>
+    get<VolumeReportView>(`/api/reports/volume?${new URLSearchParams({ days: String(days) })}`),
+  reportFirstResponse: () => get<FirstResponseReportView>("/api/reports/first-response"),
   updateUser: (id: string, patch: { name?: string; role?: "admin" | "agent" }) =>
     post("/api/users/update", { id, ...patch }),
   suspendUser: (id: string) => post("/api/users/suspend", { id }),
@@ -98,6 +105,8 @@ export const api = {
   createLine: (userId: string) => post("/api/lines", { userId }),
   connectLine: (id: string) => post("/api/lines/connect", { id }),
   disconnectLine: (id: string) => post("/api/lines/disconnect", { id }),
+  /** Yalnız yönetici (danışmana 403); kayan 24 saat, yalnız panelden gönderilenler (ADR-019). */
+  sendingLimits: () => get<SendingLimitsView>("/api/sending/limits"),
   setSending: (enabled: boolean) => post("/api/sending", { enabled }),
   async reply(chat: string, text: string): Promise<Outcome> {
     const res = await post("/api/reply", { chat, text });

@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import { buildApp, INGEST_PATH } from "./app.js";
 import type { Auth } from "./auth.js";
 import type { ActivityStore } from "./activity.js";
+import type { ReportsStore } from "./reports.js";
 import { createChanges } from "./changes.js";
 import { decryptContent, encryptContent } from "./crypto.js";
 import { createKillSwitch, killable } from "./kill-switch.js";
@@ -115,6 +116,22 @@ function setup(overrides: Partial<SandboxStore> = {}) {
     openChats: async () => new Map(),
     firstResponse: async () => new Map(),
   };
+  const reports: ReportsStore = {
+    volume: vi.fn(async (days: 7 | 30) => ({
+      days: Array.from({ length: days }, (_, i) => ({
+        date: `2026-01-${String(i + 1).padStart(2, "0")}`,
+        received: i,
+        sent: 0,
+      })),
+      since: "2026-01-02",
+    })),
+    firstResponse: vi.fn(async () => ({
+      under15m: 3,
+      from15to60m: 1,
+      over60m: 0,
+      medianSec: 120.4,
+    })),
+  };
   let killed = { on: false, at: null as string | null };
   const kill = createKillSwitch({ load: () => killed, save: (v) => void (killed = v) });
   const ownerSync: OwnerSyncControl = {
@@ -135,10 +152,13 @@ function setup(overrides: Partial<SandboxStore> = {}) {
     target: async () => "111@lid",
     sendText: waha.sendText,
     sendMedia: waha.sendMedia,
+    // Sayaç anahtarı oturum adıdır (main.ts: lineOf = to.session); hat kimliğinden farklıdır.
+    lineOf: () => "default",
     logError,
   });
   const app = buildApp({
     activity,
+    reports,
     kill,
     ownerSync,
     media: { fetch: async () => null, read: async () => Buffer.from("sahte") },
@@ -155,7 +175,7 @@ function setup(overrides: Partial<SandboxStore> = {}) {
     leadUrl: () => null,
     sender: killable(inner, kill),
   });
-  return { app, saved, logError, waha, auth, changes, kill, ownerSync, inner };
+  return { app, reports, saved, logError, waha, auth, changes, kill, ownerSync, inner };
 }
 
 function ingest(app: ReturnType<typeof setup>["app"], body: unknown, key = HMAC_KEY) {
@@ -528,6 +548,7 @@ describe("kullanıcı yönetimi ve işletme uçları (K38)", () => {
       ["/api/kill-switch", "POST"],
       ["/api/owner-sync", "POST"],
       ["/api/lines/hat/gaps", "GET"],
+      ["/api/sending/limits", "GET"],
     ] as const) {
       expect((await call(app, AGENT_COOKIE, url, { id: ID, on: true }, method)).statusCode).toBe(
         403,
@@ -539,6 +560,43 @@ describe("kullanıcı yönetimi ve işletme uçları (K38)", () => {
     expect(auth.resetPassword).not.toHaveBeenCalled();
     expect(ownerSync.syncNow).not.toHaveBeenCalled();
     expect(kill.active()).toBe(false);
+  });
+
+  it("rapor uçları: danışman 403 (sorgu çalışmaz), anonim 401, yönetici 200", async () => {
+    const { app, reports } = setup();
+    for (const url of [
+      "/api/reports/volume?days=7",
+      "/api/reports/volume?days=30",
+      "/api/reports/first-response",
+    ]) {
+      expect((await call(app, AGENT_COOKIE, url, {}, "GET")).json()).toEqual({ code: "forbidden" });
+      expect((await app.inject({ url, headers: { host: HOST } })).statusCode).toBe(401);
+    }
+    expect(reports.volume).not.toHaveBeenCalled();
+    expect(reports.firstResponse).not.toHaveBeenCalled();
+    const vol = await call(app, ADMIN_COOKIE, "/api/reports/volume?days=7", {}, "GET");
+    expect(vol.statusCode).toBe(200);
+    expect(vol.headers["cache-control"]).toBe("no-store");
+    expect(vol.json()).toMatchObject({ since: "2026-01-02" });
+    expect(vol.json().days).toHaveLength(7);
+    const fr = await call(app, ADMIN_COOKIE, "/api/reports/first-response", {}, "GET");
+    expect(fr.json()).toEqual({
+      windowDays: 7,
+      buckets: { under15m: 3, from15to60m: 1, over60m: 0 },
+      total: 4,
+      medianSec: 120,
+    });
+  });
+
+  it("rapor days beyaz listesi: 1, abc, boş, çift değer 400; sorgu çalışmaz", async () => {
+    const { app, reports } = setup();
+    for (const q of ["days=1", "days=abc", "days=", "", "days=7&days=30", "days=7%20"]) {
+      const res = await call(app, ADMIN_COOKIE, `/api/reports/volume?${q}`, {}, "GET");
+      expect(res.statusCode).toBe(400);
+    }
+    expect(reports.volume).not.toHaveBeenCalled();
+    const ok = await call(app, ADMIN_COOKIE, "/api/reports/volume?days=30&x=1", {}, "GET");
+    expect(ok.statusCode).toBe(200);
   });
 
   it("oturumsuz çağrı 401 alır", async () => {
@@ -622,5 +680,71 @@ describe("kullanıcı yönetimi ve işletme uçları (K38)", () => {
     const { app } = setup();
     expect((await call(app, ADMIN_COOKIE, "/api/lines/hat/gaps", {}, "GET")).json()).toEqual([]);
     expect((await call(app, ADMIN_COOKIE, "/api/lines/yok/gaps", {}, "GET")).statusCode).toBe(404);
+  });
+});
+
+describe("GET /api/sending/limits (ADR-019)", () => {
+  const url = "/api/sending/limits";
+  const headers = (cookie: string) => ({ host: HOST, cookie });
+
+  it("anonim 401, danışman 403 forbidden, yönetici 200; no-store", async () => {
+    const { app } = setup();
+    const anon = await app.inject({ url, headers: { host: HOST } });
+    expect(anon.statusCode).toBe(401);
+    const agent = await app.inject({ url, headers: headers(AGENT_COOKIE) });
+    expect(agent.statusCode).toBe(403);
+    expect(agent.json()).toEqual({ code: "forbidden" });
+    const admin = await app.inject({ url, headers: headers(ADMIN_COOKIE) });
+    expect(admin.statusCode).toBe(200);
+    expect(admin.headers["cache-control"]).toBe("no-store");
+  });
+
+  it("sayaçsız hat sıfırla listelenir; yalnız beyaz listedeki anahtarlar döner", async () => {
+    const { app } = setup();
+    const body = (await app.inject({ url, headers: headers(ADMIN_COOKIE) })).json();
+    expect(Object.keys(body).sort()).toEqual(["enabled", "limits", "lines"]);
+    expect(Object.keys(body.limits).sort()).toEqual(["maxLength", "minGapMs", "perDay", "perHour"]);
+    expect(body.enabled).toBe(false);
+    expect(body.lines).toEqual([
+      {
+        lineId: "hat",
+        sentLastHour: 0,
+        sentLast24h: 0,
+        remainingHour: 30,
+        remainingDay: 100,
+        nextSlotAt: null,
+      },
+    ]);
+    expect(Object.keys(body.lines[0]).sort()).toEqual([
+      "lineId",
+      "nextSlotAt",
+      "remainingDay",
+      "remainingHour",
+      "sentLast24h",
+      "sentLastHour",
+    ]);
+  });
+
+  it("sayaç anahtarı (oturum adı) hat kimliğine doğru eşlenir", async () => {
+    const { app, kill, inner } = setup();
+    inner.setEnabled(true);
+    expect(await inner.send("c", "sahte")).toBe("sent");
+    const on = (await app.inject({ url, headers: headers(ADMIN_COOKIE) })).json();
+    expect(on.enabled).toBe(true);
+    expect(on.lines[0]).toMatchObject({ lineId: "hat", sentLastHour: 1, sentLast24h: 1 });
+    kill.set(true);
+    const off = (await app.inject({ url, headers: headers(ADMIN_COOKIE) })).json();
+    expect(off.enabled).toBe(false);
+    expect(off.lines[0].sentLast24h).toBe(1);
+  });
+
+  it("yanıtta telefon, chat_id ve metin yoktur", async () => {
+    const { app, inner } = setup();
+    inner.setEnabled(true);
+    await inner.send("c", "gizli-metin-sahte");
+    const raw = (await app.inject({ url, headers: headers(ADMIN_COOKIE) })).body;
+    expect(raw).not.toContain("gizli-metin-sahte");
+    expect(raw).not.toContain("111@lid");
+    expect(raw).not.toContain("default");
   });
 });

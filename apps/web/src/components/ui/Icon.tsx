@@ -12,6 +12,7 @@ export type IconName =
   | "back"
   | "panel"
   | "more"
+  | "settings"
   | "check"
   | "lock"
   | "alert"
@@ -104,6 +105,12 @@ const PATHS: Record<IconName, ReactNode> = {
       <circle cx="5" cy="12" r="1.1" fill="currentColor" stroke="none" />
       <circle cx="12" cy="12" r="1.1" fill="currentColor" stroke="none" />
       <circle cx="19" cy="12" r="1.1" fill="currentColor" stroke="none" />
+    </>
+  ),
+  settings: (
+    <>
+      <path d="M9.94 4.89 10.5 2.52h3l.56 2.37 1.5.63 2.08-1.29 2.13 2.13-1.29 2.08.63 1.5 2.37.56v3l-2.37.56-.63 1.5 1.29 2.08-2.13 2.13-2.08-1.29-1.5.63-.56 2.37h-3l-.56-2.37-1.5-.63-2.08 1.29-2.13-2.13 1.29-2.08-.63-1.5-2.37-.56v-3l2.37-.56.63-1.5-1.29-2.08 2.13-2.13 2.08 1.29z" />
+      <circle cx="12" cy="12" r="3.2" />
     </>
   ),
   check: <path d="m5 12.5 4.5 4.5L19 6.5" />,

@@ -1,0 +1,88 @@
+/* Raporlar sayfası (dilim 7): çubuk satırı ve kart içi liste. Yeni renk yok; belirteçler kullanılır. */
+
+.barlist {
+  display: grid;
+  padding: var(--space-3) var(--space-4);
+}
+
+.barrow {
+  display: grid;
+  grid-template-columns: 160px minmax(80px, 1fr) minmax(96px, auto);
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 32px;
+}
+
+.barrow__label {
+  max-width: 160px;
+  color: var(--text);
+  font-size: var(--fs-ui);
+}
+
+.barrow__track {
+  display: block;
+  width: 100%;
+  height: 8px;
+}
+
+.barrow__bg {
+  fill: var(--hover);
+}
+
+.barrow__fill--neutral {
+  fill: var(--accent);
+}
+
+.barrow__fill--caution {
+  fill: var(--caution);
+}
+
+.barrow__fill--danger {
+  fill: var(--danger);
+}
+
+.barrow__value {
+  color: var(--text);
+  font-size: var(--fs-ui);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.barrow--muted .barrow__label,
+.barrow--muted .barrow__value {
+  color: var(--muted);
+}
+
+/* Tablo hücresindeki çubuk: etiket sütunu gizli (hat adı zaten ilk sütunda). */
+.barcell {
+  min-width: 200px;
+}
+
+.barcell .barrow {
+  grid-template-columns: minmax(80px, 1fr) auto;
+}
+
+.barcell .barrow__label {
+  display: none;
+}
+
+.barcell .barrow__track {
+  grid-column: 1;
+}
+
+.cardnote {
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--border);
+  font-size: var(--fs-sm);
+}
+
+@media (max-width: 760px) {
+  .barrow {
+    grid-template-columns: 72px minmax(48px, 1fr) minmax(88px, auto);
+  }
+
+  .barrow__label {
+    max-width: 72px;
+  }
+}

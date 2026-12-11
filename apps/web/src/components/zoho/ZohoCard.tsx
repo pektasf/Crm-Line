@@ -7,7 +7,7 @@ const when = (iso: string) =>
   new Date(iso).toLocaleString("tr-TR", { dateStyle: "medium", timeStyle: "short" });
 
 /** Yönetici: tek tıkla Zoho'ya bağlan / bağlantıyı kes (ADR-014). Belirteç arayüze hiç gelmez. */
-export function ZohoCard() {
+export function ZohoCard({ offline = false }: { offline?: boolean }) {
   const [status, setStatus] = useState<ZohoStatusView | null>(null);
   const [outcome, setOutcome] = useState<ZohoReturn>(null);
   const [note, setNote] = useState("");
@@ -53,11 +53,11 @@ export function ZohoCard() {
   const error = status && lastErrorLabel(status.lastError);
 
   return (
-    <section className="card zohocard" aria-label="Zoho bağlantısı">
+    <section className="card zohocard settings__zoho" aria-label="Zoho bağlantısı">
       <header>
-        <h2>Zoho CRM</h2>
+        <h2>Zoho bağlantısı</h2>
         {status?.configured && (
-          <span className={status.connected ? "badge badge--ok" : "badge badge--bad"}>
+          <span className={status.connected ? "badge badge--ok" : "badge badge--warn"}>
             {status.connected ? "Bağlı" : "Bağlı değil"}
           </span>
         )}
@@ -112,7 +112,8 @@ export function ZohoCard() {
             <button
               type="button"
               className="btn btn--primary"
-              disabled={busy}
+              disabled={busy || offline}
+              title={offline ? "Bağlantı yok" : undefined}
               onClick={() => void connect()}
             >
               {status.connected ? "Yeniden bağlan" : "Zoho'ya bağlan"}
@@ -121,7 +122,8 @@ export function ZohoCard() {
               <button
                 type="button"
                 className="btn btn--danger"
-                disabled={busy}
+                disabled={busy || offline}
+                title={offline ? "Bağlantı yok" : undefined}
                 onClick={() => void disconnect()}
               >
                 Bağlantıyı kes
