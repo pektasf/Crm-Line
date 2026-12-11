@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { inboxHash, parseHash, settingsHash, settingsSection, viewHash } from "./route";
+import { GUIDE_HASH, inboxHash, parseHash, settingsHash, settingsSection, viewHash } from "./route";
 
 describe("yönlendirme", () => {
   it("görünümü ve sohbet kimliğini okur", () => {
@@ -19,6 +19,16 @@ describe("yönlendirme", () => {
     expect(settingsSection("#/inbox/ops")).toBeNull();
     expect(settingsHash("ops")).toBe("#/settings/ops");
     expect(settingsHash()).toBe("#/settings");
+  });
+
+  it("kullanım kılavuzu Ayarlar altındadır ama ayrı görünümdür", () => {
+    expect(GUIDE_HASH).toBe("#/settings/kilavuz");
+    expect(parseHash("#/settings/kilavuz")).toEqual({ view: "guide", chatId: null });
+    expect(parseHash("#/settings/kilavuz/")).toEqual({ view: "guide", chatId: null });
+    expect(viewHash("guide")).toBe(GUIDE_HASH);
+    expect(parseHash(viewHash("guide"))).toEqual({ view: "guide", chatId: null });
+    // Diğer Ayarlar bölümleri Ayarlar görünümünde kalır.
+    expect(parseHash("#/settings/zoho")).toEqual({ view: "settings", chatId: null });
   });
 
   it("sohbet seçimini kodlar", () => {

@@ -47,6 +47,13 @@
   text-decoration: none;
 }
 
+/* Kullanım kılavuzu: bölüm değil ayrı sayfa; bölümlerden ince çizgiyle ayrılır. */
+.settings__navsep {
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+
 .settings__nav a .icon {
   width: 16px;
   height: 16px;
@@ -180,7 +187,16 @@
   font-weight: 500;
 }
 
+.settings__guidelink {
+  display: none;
+  justify-self: start;
+}
+
 @media (max-width: 1199px) {
+  .settings__guidelink {
+    display: inline-flex;
+  }
+
   .settings {
     grid-template-columns: minmax(0, 1fr);
   }

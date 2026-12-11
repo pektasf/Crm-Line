@@ -1,6 +1,6 @@
 import { waitingChats } from "../../domain/follow";
 import { statusLabel } from "../../domain/inbox";
-import { inboxHash } from "../../lib/route";
+import { GUIDE_HASH, inboxHash } from "../../lib/route";
 import type { StateView } from "../../services/api";
 import { EmptyState } from "../ui/EmptyState";
 import { Icon } from "../ui/Icon";
@@ -66,6 +66,9 @@ export function MyLine({
           <div className="cardhead__actions myline__actions">
             <a className="btn btn--primary" href={inboxHash(null)}>
               <Icon name="inbox" /> Gelen kutusuna git
+            </a>
+            <a className="btn" href={GUIDE_HASH}>
+              <Icon name="note" /> Kullanım kılavuzu
             </a>
             <button type="button" className="btn btn--ghost" onClick={onLogout}>
               <Icon name="logout" /> Çıkış

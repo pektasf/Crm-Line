@@ -3,7 +3,18 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { formValues } from "../auth/Login";
 import { lineSummaries, waitingChats } from "../../domain/follow";
 import { lineTone } from "../../domain/inbox";
-import { limitFor, limitTone, ownerLabel, usageText } from "../../domain/lines";
+import {
+  archiveFailure,
+  archiveOutcome,
+  limitFor,
+  limitTone,
+  lineRemovable,
+  MAIN_LINE_REASON,
+  NEW_LINE_BLOCK_TEXT,
+  newLineBlock,
+  ownerLabel,
+  usageText,
+} from "../../domain/lines";
 import {
   filterLines,
   LINES_VIEW_PREF_KEY,
@@ -15,6 +26,7 @@ import { usePoll } from "../../state/use-poll";
 import { navigate } from "../../lib/use-route";
 import {
   api,
+  type ArchivedLineView,
   type LineView,
   type SendingLimitsView,
   type StateView,
@@ -22,6 +34,7 @@ import {
 } from "../../services/api";
 import { useActivity } from "../../state/use-activity";
 import { Badge } from "../ui/Badge";
+import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { BarRow } from "../ui/BarRow";
 import { EmptyState } from "../ui/EmptyState";
 import { PageNotices } from "../ui/FormStatus";
@@ -30,7 +43,9 @@ import { Kpi } from "../ui/Kpi";
 import { LineStatus } from "../ui/LineStatus";
 import { Skeleton } from "../ui/Skeleton";
 import { Wait } from "../ui/Wait";
+import { ArchivedLines } from "./ArchivedLines";
 import { LineGaps } from "./LineGaps";
+import { LinesHelp } from "./LinesHelp";
 
 const ACTIVE = ["WORKING", "STARTING", "SCAN_QR_CODE"];
 
@@ -78,7 +93,17 @@ export function LinesPage({
 }) {
   const [users, setUsers] = useState<User[] | null>(null);
   const [usersFailed, setUsersFailed] = useState(false);
+  /** İşlem hatası (alert) ve başarı bildirimi (status): sayfa altında yapışık, kaymasız. */
+  const [problem, setProblem] = useState("");
   const [note, setNote] = useState("");
+  const [archived, setArchived] = useState<ArchivedLineView[] | null>(null);
+  const [archivedFailed, setArchivedFailed] = useState(false);
+  /** Kaldırma onayı açık hat; busy: istek sürüyor; error: pencere içindeki hata. */
+  const [removing, setRemoving] = useState<{
+    line: LineView;
+    busy: boolean;
+    error: string | null;
+  } | null>(null);
   const [tick, setTick] = useState(0);
   const [chosen, setChosen] = useState(storedView);
   const narrow = useNarrow();
@@ -126,6 +151,21 @@ export function LinesPage({
   useEffect(() => {
     void loadLimits();
   }, [loadLimits]);
+
+  const loadArchived = useCallback(
+    () =>
+      api.archivedLines().then(
+        (next) => {
+          setArchived(next);
+          setArchivedFailed(false);
+        },
+        () => setArchivedFailed(true),
+      ),
+    [],
+  );
+  useEffect(() => {
+    void loadArchived();
+  }, [loadArchived]);
   usePoll(() => void loadLimits(), 30_000);
 
   // Bağlantı sırasında durum ve QR sık yenilenir.
@@ -149,11 +189,39 @@ export function LinesPage({
     }
   };
 
-  const act = async (task: Promise<{ ok: boolean }>) => {
+  /** Her eylem sonucu açıkça yazılır: başarı status, hata alert bölgesinde (PageNotices). */
+  const act = async (task: Promise<{ ok: boolean }>, done: string, failed: string) => {
+    setProblem("");
     setNote("");
     const res = await task.catch(() => null);
-    if (!res?.ok) setNote("İşlem yapılamadı.");
+    if (res?.ok) setNote(done);
+    else setProblem(failed);
     await reload();
+    return res?.ok === true;
+  };
+  const connect = (l: LineView) =>
+    act(
+      api.connectLine(l.id),
+      `${l.name}: bağlantı başlatıldı. QR görününce telefonda WhatsApp → Bağlı cihazlar → Cihaz bağla ile okutun.`,
+      `${l.name}: bağlantı başlatılamadı. WhatsApp sunucusu (WAHA) çalışıyor mu denetleyip yeniden deneyin.`,
+    );
+  const remove = async () => {
+    if (!removing) return;
+    const { line } = removing;
+    setRemoving({ line, busy: true, error: null });
+    const res = await api.archiveLine(line.id).catch(() => ({ ok: false as const }));
+    if (!res.ok) {
+      const code = "code" in res ? res.code : undefined;
+      setRemoving({ line, busy: false, error: archiveFailure(code) });
+      if (code === "not_found") await reload();
+      return;
+    }
+    const outcome = archiveOutcome(line.name, res);
+    setRemoving(null);
+    setProblem(outcome.needsAction ? outcome.text : "");
+    setNote(outcome.needsAction ? "" : outcome.text);
+    if (detailId === line.id) setDetailId(null);
+    await Promise.all([reload(), loadArchived()]);
   };
   const userName = (id: string | null) => users?.find((u) => u.id === id)?.name ?? "";
   const owner = (l: LineView) => ownerLabel(l.userId, userName);
@@ -215,7 +283,7 @@ export function LinesPage({
       <Icon name="chevron" className={detailId === l.id ? "icon--open" : ""} /> Ayrıntı
     </button>
   );
-  const free = (users ?? []).filter((u) => !lines.some((l) => l.userId === u.id));
+  const { free, block } = newLineBlock({ users, usersFailed, lines, offline });
   const online = lines.filter((l) => l.status === "WORKING").length;
   const visible = filterLines(lines, status, query, userName);
   const counts = {
@@ -228,8 +296,17 @@ export function LinesPage({
     navigate("#/inbox");
   };
   const toggleConnection = (l: LineView) => {
-    if (!ACTIVE.includes(l.status)) return void act(api.connectLine(l.id));
-    if (window.confirm(`${l.name} bağlantısı kesilsin mi?`)) void act(api.disconnectLine(l.id));
+    if (!ACTIVE.includes(l.status)) return void connect(l);
+    const ok = window.confirm(
+      `${l.name} bağlantısı kesilsin mi?\n\nWhatsApp oturumu kapanır, yeni mesaj gelmez. Hat ve sohbetler listede kalır; yeniden bağlamak için Bağla deyip QR okutursunuz. Hattı tamamen çıkarmak için Kaldır'ı kullanın.`,
+    );
+    if (ok) {
+      void act(
+        api.disconnectLine(l.id),
+        `${l.name}: bağlantı kesildi. Hat listede kalır; yeniden bağlamak için Bağla.`,
+        `${l.name}: bağlantı kesilemedi. Yeniden deneyin.`,
+      );
+    }
   };
   const qrOpen = (l: LineView) => l.status === "SCAN_QR_CODE" && !hiddenQr.has(l.id);
   const toggleQr = (id: string) =>
@@ -242,6 +319,34 @@ export function LinesPage({
   const failQr = (id: string) => setQrFailed((prev) => new Set(prev).add(id));
   const today = (id: string) => activity?.find((u) => u.lineId === id) ?? null;
 
+  const removeButton = (l: LineView) =>
+    lineRemovable(l) ? (
+      <button
+        type="button"
+        className="btn btn--sm btn--danger"
+        disabled={offline}
+        title={offline ? "Bağlantı yok" : "Hattı listeden çıkarır; sohbetler silinmez"}
+        aria-label={`${l.name} hattını kaldır`}
+        onClick={() => setRemoving({ line: l, busy: false, error: null })}
+      >
+        Kaldır
+      </button>
+    ) : (
+      <button type="button" className="btn btn--sm" disabled title={MAIN_LINE_REASON}>
+        Kaldır<span className="sr-only"> ({MAIN_LINE_REASON})</span>
+      </button>
+    );
+  // Tabloda eylem sütunu dar kalsın diye Kaldır Ayrıntı satırındadır; kartta eylemlerdedir.
+  const removeRow = (l: LineView) => (
+    <div className="lineremove">
+      <p>
+        {lineRemovable(l)
+          ? "Hattı kaldır: WhatsApp oturumu kapatılır, hat listeden çıkar; sohbet ve mesajlar silinmez."
+          : MAIN_LINE_REASON}
+      </p>
+      {removeButton(l)}
+    </div>
+  );
   const actions = (l: LineView) => {
     const active = ACTIVE.includes(l.status);
     return (
@@ -276,6 +381,7 @@ export function LinesPage({
           <Icon name={active ? "close" : "qr"} />
           {active ? "Kes" : "Bağla"}
         </button>
+        {view !== "table" && removeButton(l)}
       </>
     );
   };
@@ -287,11 +393,7 @@ export function LinesPage({
           <div className="qrpanel__fail" role="alert">
             <Icon name="alert" />
             <span>QR alınamadı</span>
-            <button
-              type="button"
-              className="btn btn--sm"
-              onClick={() => void act(api.connectLine(l.id))}
-            >
+            <button type="button" className="btn btn--sm" onClick={() => void connect(l)}>
               <Icon name="refresh" /> Yeniden dene
             </button>
           </div>
@@ -336,46 +438,72 @@ export function LinesPage({
           aria-labelledby="newline-title"
           onSubmit={(e) => {
             const { userId } = formValues(e);
-            if (userId) void act(api.createLine(userId));
+            const name = free.find((u) => u.id === userId)?.name ?? "Kullanıcı";
+            if (userId) {
+              void act(
+                api.createLine(userId),
+                `${name} için hat açıldı. Şimdi satırdaki Bağla'ya basıp QR'ı telefondan okutun.`,
+                "Hat açılamadı: kullanıcının zaten hattı olabilir ya da kullanıcı askıda. Liste yenilendi.",
+              ).then((ok) => ok && void loadUsers());
+            }
           }}
         >
           <div className="kpi__text">
             <span className="kpi__label" id="newline-title">
               Yeni hat aç
             </span>
-            {usersFailed ? (
-              <span className="kpi__note kpi__note--warn">
-                Kullanıcı listesi alınamadı.{" "}
-                <button type="button" className="link" onClick={() => void loadUsers()}>
-                  Yeniden dene
-                </button>
-              </span>
-            ) : users && free.length === 0 ? (
-              <span className="kpi__note">
-                Tüm kullanıcıların hattı var. <a href="#/users">Kullanıcılar</a>
-              </span>
-            ) : (
-              <span className="kpi__row">
-                <select
-                  name="userId"
-                  id="newline-user"
-                  aria-label="Hattı olmayan kullanıcı"
-                  disabled={!users || offline}
-                >
-                  {free.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.name}
-                    </option>
-                  ))}
-                </select>
-                <button className="btn btn--primary" disabled={!users || offline}>
-                  <Icon name="plus" /> Hat aç
-                </button>
-              </span>
-            )}
+            {/* Düğme hiç gizlenmez: açılamıyorsa kapalıdır ve nedeni altında yazar. */}
+            <span className="kpi__row">
+              <select
+                name="userId"
+                id="newline-user"
+                aria-label="Hattı olmayan kullanıcı"
+                aria-describedby="newline-note"
+                disabled={block !== null}
+              >
+                {free.length === 0 && <option value="">Hattı olmayan kullanıcı yok</option>}
+                {free.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                className="btn btn--primary"
+                disabled={block !== null}
+                aria-describedby="newline-note"
+              >
+                <Icon name="plus" /> Hat aç
+              </button>
+            </span>
+            <span
+              id="newline-note"
+              className={block && block !== "loading" ? "kpi__note kpi__note--warn" : "kpi__note"}
+            >
+              {block === null ? (
+                <>Her kullanıcıya en çok bir hat. {free.length} kullanıcıya daha hat açılabilir.</>
+              ) : (
+                <>
+                  {NEW_LINE_BLOCK_TEXT[block]}{" "}
+                  {block === "users_failed" && (
+                    <button type="button" className="link" onClick={() => void loadUsers()}>
+                      Yeniden dene
+                    </button>
+                  )}
+                  {block === "no_free_user" && <a href="#/users">Kullanıcı ekle</a>}
+                </>
+              )}
+            </span>
           </div>
         </form>
       </div>
+
+      <LinesHelp
+        activeUsers={users ? users.length : null}
+        userLines={lines.filter((l) => l.userId !== null).length}
+        freeUsers={users ? free.length : null}
+        defaultOpen={lines.length <= 1}
+      />
 
       <div className="card toolbar">
         <div className="toolbar__tabs" role="group" aria-label="Duruma göre süz">
@@ -430,7 +558,7 @@ export function LinesPage({
             compact
             icon="phone"
             title="Henüz hat yok"
-            description="Her danışmana bir hat açılır; bağlantı QR ile kurulur."
+            description="Her kullanıcıya bir hat açılır: yukarıdaki Yeni hat aç kartında kişiyi seçin, sonra satırdaki Bağla ile QR okutun."
           >
             <button
               type="button"
@@ -515,6 +643,7 @@ export function LinesPage({
                       <tr key={`${l.id}-gaps`} className="qrrow">
                         <td colSpan={6}>
                           <LineGaps lineId={l.id} id={`gaps-${l.id}`} />
+                          {removeRow(l)}
                         </td>
                       </tr>
                     ),
@@ -564,18 +693,44 @@ export function LinesPage({
         </div>
       )}
 
-      {/* İşlem hatası ve sınır verisi uyarısı: sayfa altına yapışık; tablo/kart satırları kaymaz. */}
+      <ArchivedLines rows={archived} failed={archivedFailed} onRetry={() => void loadArchived()} />
+
+      {removing && (
+        <ConfirmDialog
+          title={`${removing.line.name} hattı kaldırılsın mı?`}
+          description="Hat listeden çıkar ve bu hat yeniden açılmaz; gerekirse aynı kişiye yeni hat açarsınız."
+          will={[
+            "WhatsApp oturumu kapatılır; telefondaki Bağlı cihazlar listesinden panel çıkar.",
+            "Hat bu listeden kalkar; bu numaradan yeni mesaj alınmaz.",
+            "Bu hattın sohbetlerinden yanıt gönderilemez; danışman bu sohbetleri artık görmez.",
+            "Kişiye Yeni hat aç ile yeniden hat açılabilir (yeni QR).",
+          ]}
+          wont={[
+            "Sohbetler ve mesajlar silinmez; yönetici Gelen kutusunda ve Kaldırılan hatlar listesinde görür.",
+            "İç notlar, etiketler ve Zoho'daki kayıtlar silinmez.",
+            "Kullanıcı hesabı silinmez ya da askıya alınmaz.",
+          ]}
+          confirmLabel="Hattı kaldır"
+          busyLabel="Kaldırılıyor…"
+          busy={removing.busy}
+          error={removing.error}
+          onConfirm={() => void remove()}
+          onCancel={() => setRemoving(null)}
+        />
+      )}
+
+      {/* İşlem sonucu ve sınır verisi uyarısı: sayfa altına yapışık; tablo/kart satırları kaymaz. */}
       <PageNotices
         alert={
           <>
-            {note && (
+            {problem && (
               <p className="inlinealert">
-                <Icon name="alert" /> {note}
+                <Icon name="alert" /> {problem}
                 <button
                   type="button"
                   className="iconbtn"
                   aria-label="Uyarıyı kapat"
-                  onClick={() => setNote("")}
+                  onClick={() => setProblem("")}
                 >
                   <Icon name="close" />
                 </button>
@@ -590,6 +745,21 @@ export function LinesPage({
               </p>
             )}
           </>
+        }
+        status={
+          note && (
+            <p className="inlinealert inlinealert--ok">
+              <Icon name="check" /> {note}
+              <button
+                type="button"
+                className="iconbtn"
+                aria-label="Bildirimi kapat"
+                onClick={() => setNote("")}
+              >
+                <Icon name="close" />
+              </button>
+            </p>
+          )
         }
       />
     </div>

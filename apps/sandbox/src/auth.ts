@@ -9,8 +9,8 @@ import type { AdminOutcome, AuthStore, Role, User } from "./auth-store.js";
 
 export const SESSION_SECONDS = 12 * 3600;
 export const MIN_PASSWORD = 8;
-const MAX_FAILURES = 5;
-const LOCK_MS = 15 * 60_000;
+export const MAX_FAILURES = 5;
+export const LOCK_MS = 15 * 60_000;
 /**
  * Giriş hız sınırı (B9). Hesap kilidi yalnız (IP, e-posta) çiftine uygulanır: başka IP'den gelen
  * hatalar gerçek kullanıcıyı kilitlemez (hesap kilitleme DoS'u). Parola püskürtmeyi IP sayacı
@@ -83,7 +83,8 @@ export interface Auth {
   ): Promise<{ result: AdminResult; password?: string }>;
   /** Kullanıcı kendi parolasını değiştirir; tüm oturumları kapanır, yeniden giriş gerekir. */
   changePassword(user: User, current: string, next: string): Promise<PasswordChange>;
-  audit(user: User, action: string, chatId?: string): Promise<void>;
+  /** targetId: sohbet dışı hedef (ör. hat kimliği); metin/telefon verilmez. */
+  audit(user: User, action: string, chatId?: string, targetId?: string): Promise<void>;
 }
 
 export function createAuth(store: AuthStore, now: () => number = Date.now): Auth {
@@ -222,6 +223,7 @@ export function createAuth(store: AuthStore, now: () => number = Date.now): Auth
       await store.audit({ userId: user.id, action: "user.password_change", targetId: user.id });
       return "ok";
     },
-    audit: (user, action, chatId) => store.audit({ userId: user.id, action, chatId }),
+    audit: (user, action, chatId, targetId) =>
+      store.audit({ userId: user.id, action, chatId, targetId }),
   };
 }
