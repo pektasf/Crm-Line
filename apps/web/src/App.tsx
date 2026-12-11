@@ -7,7 +7,7 @@ import { navigate } from "./lib/use-route";
 import { Login } from "./components/auth/Login";
 import { Inbox, InboxPlaceholder } from "./components/inbox/Inbox";
 import { LazyPage, PageSkeleton } from "./components/shell/PageBoundary";
-import { FollowPage, LinesPage, MyLine, UsersPage } from "./components/shell/pages";
+import { FollowPage, LinesPage, MyLine, ReportsPage, UsersPage } from "./components/shell/pages";
 import { CommandPalette } from "./components/shell/CommandPalette";
 import { NAV } from "./components/shell/nav";
 import { Rail } from "./components/shell/Rail";
@@ -167,6 +167,10 @@ function AdminPanel({ user, onLogout }: { user: User; onLogout: () => void }) {
         ) : route.view === "users" ? (
           <LazyPage id="users">
             <UsersPage me={user} state={state} />
+          </LazyPage>
+        ) : route.view === "reports" ? (
+          <LazyPage id="reports">
+            <ReportsPage state={state} offline={offline} />
           </LazyPage>
         ) : (
           <Inbox

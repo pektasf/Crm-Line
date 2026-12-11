@@ -7,6 +7,7 @@ export const NAV: readonly { view: View; icon: IconName; label: string }[] = [
   { view: "follow", icon: "clock", label: "Takip" },
   { view: "lines", icon: "phone", label: "Hatlar" },
   { view: "users", icon: "users", label: "Kullanıcılar" },
+  { view: "reports", icon: "chart", label: "Raporlar" },
 ];
 
 export const viewLabel = (view: View) => NAV.find((n) => n.view === view)?.label ?? "";
