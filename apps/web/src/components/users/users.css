@@ -1,14 +1,4 @@
 /* Kullanıcı yönetimi ve takibi (K38). Genel belirteçler styles/tokens.css'ten gelir. */
-.users td {
-  vertical-align: middle;
-}
-
-.users .actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-}
-
 .row--off {
   opacity: 0.6;
 }
@@ -76,4 +66,75 @@
 /* Kapatma anahtarı açık: kartın sol kenarı kritik. */
 .ops-card--killed {
   border-left: 3px solid var(--danger);
+}
+
+/* Satır eylemleri: Düzenle + "Diğer" menüsü (sözleşme §5.2). */
+.rowactions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-1);
+}
+
+.linecell {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.rowmenu {
+  position: relative;
+}
+
+/* Tablo kaydırma alanında kırpılmasın diye sabit konum; --menu-top/--menu-right RowMenu'da yazılır. */
+.rowmenu__panel {
+  position: fixed;
+  top: var(--menu-top, 0);
+  right: var(--menu-right, 0);
+  z-index: var(--z-popover);
+  display: grid;
+  min-width: 200px;
+  padding: var(--space-1);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+  text-align: left;
+  animation: rowmenu-enter var(--dur) var(--ease);
+}
+
+@keyframes rowmenu-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+.rowmenu__item {
+  min-height: 36px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--fs-ui);
+  text-align: left;
+  cursor: pointer;
+}
+
+.rowmenu__item:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.rowmenu__item--danger {
+  color: var(--danger);
+}
+
+.rowmenu__item--danger:hover:not(:disabled) {
+  background: var(--danger-bg);
+}
+
+.rowmenu__item:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
 }

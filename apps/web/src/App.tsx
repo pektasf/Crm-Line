@@ -166,7 +166,7 @@ function AdminPanel({ user, onLogout }: { user: User; onLogout: () => void }) {
           </LazyPage>
         ) : route.view === "users" ? (
           <LazyPage id="users">
-            <UsersPage me={user} state={state} />
+            <UsersPage me={user} state={state} offline={offline} />
           </LazyPage>
         ) : (
           <Inbox
