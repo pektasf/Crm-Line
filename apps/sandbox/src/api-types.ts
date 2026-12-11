@@ -127,3 +127,24 @@ export interface User {
   name: string;
   role: Role;
 }
+
+/** Rapor uçları (ADR-020). Yalnız sayım; kişi, numara, chat_id ve mesaj metni yoktur. */
+export interface VolumeDayView {
+  /** Europe/Istanbul takvim günü, YYYY-MM-DD. */
+  date: string;
+  received: number;
+  sent: number;
+}
+export interface VolumeReportView {
+  /** Boş günler dahil, eskiden yeniye. */
+  days: VolumeDayView[];
+  /** Örgütün en eski mesajının günü; bundan önceki günler "veri yok" gösterilir. Mesaj yoksa null. */
+  since: string | null;
+}
+export interface FirstResponseReportView {
+  windowDays: 7;
+  buckets: { under15m: number; from15to60m: number; over60m: number };
+  total: number;
+  /** Yanıtlanan dönem yoksa null. */
+  medianSec: number | null;
+}

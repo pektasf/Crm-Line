@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import { buildApp, INGEST_PATH } from "./app.js";
 import type { Auth } from "./auth.js";
 import type { ActivityStore } from "./activity.js";
+import type { ReportsStore } from "./reports.js";
 import { createChanges } from "./changes.js";
 import { decryptContent, encryptContent } from "./crypto.js";
 import { createKillSwitch, killable } from "./kill-switch.js";
@@ -115,6 +116,22 @@ function setup(overrides: Partial<SandboxStore> = {}) {
     openChats: async () => new Map(),
     firstResponse: async () => new Map(),
   };
+  const reports: ReportsStore = {
+    volume: vi.fn(async (days: 7 | 30) => ({
+      days: Array.from({ length: days }, (_, i) => ({
+        date: `2026-01-${String(i + 1).padStart(2, "0")}`,
+        received: i,
+        sent: 0,
+      })),
+      since: "2026-01-02",
+    })),
+    firstResponse: vi.fn(async () => ({
+      under15m: 3,
+      from15to60m: 1,
+      over60m: 0,
+      medianSec: 120.4,
+    })),
+  };
   let killed = { on: false, at: null as string | null };
   const kill = createKillSwitch({ load: () => killed, save: (v) => void (killed = v) });
   const ownerSync: OwnerSyncControl = {
@@ -139,6 +156,7 @@ function setup(overrides: Partial<SandboxStore> = {}) {
   });
   const app = buildApp({
     activity,
+    reports,
     kill,
     ownerSync,
     media: { fetch: async () => null, read: async () => Buffer.from("sahte") },
@@ -155,7 +173,7 @@ function setup(overrides: Partial<SandboxStore> = {}) {
     leadUrl: () => null,
     sender: killable(inner, kill),
   });
-  return { app, saved, logError, waha, auth, changes, kill, ownerSync, inner };
+  return { app, reports, saved, logError, waha, auth, changes, kill, ownerSync, inner };
 }
 
 function ingest(app: ReturnType<typeof setup>["app"], body: unknown, key = HMAC_KEY) {
@@ -541,6 +559,43 @@ describe("kullanıcı yönetimi ve işletme uçları (K38)", () => {
     expect(auth.resetPassword).not.toHaveBeenCalled();
     expect(ownerSync.syncNow).not.toHaveBeenCalled();
     expect(kill.active()).toBe(false);
+  });
+
+  it("rapor uçları: danışman 403 (sorgu çalışmaz), anonim 401, yönetici 200", async () => {
+    const { app, reports } = setup();
+    for (const url of [
+      "/api/reports/volume?days=7",
+      "/api/reports/volume?days=30",
+      "/api/reports/first-response",
+    ]) {
+      expect((await call(app, AGENT_COOKIE, url, {}, "GET")).json()).toEqual({ code: "forbidden" });
+      expect((await app.inject({ url, headers: { host: HOST } })).statusCode).toBe(401);
+    }
+    expect(reports.volume).not.toHaveBeenCalled();
+    expect(reports.firstResponse).not.toHaveBeenCalled();
+    const vol = await call(app, ADMIN_COOKIE, "/api/reports/volume?days=7", {}, "GET");
+    expect(vol.statusCode).toBe(200);
+    expect(vol.headers["cache-control"]).toBe("no-store");
+    expect(vol.json()).toMatchObject({ since: "2026-01-02" });
+    expect(vol.json().days).toHaveLength(7);
+    const fr = await call(app, ADMIN_COOKIE, "/api/reports/first-response", {}, "GET");
+    expect(fr.json()).toEqual({
+      windowDays: 7,
+      buckets: { under15m: 3, from15to60m: 1, over60m: 0 },
+      total: 4,
+      medianSec: 120,
+    });
+  });
+
+  it("rapor days beyaz listesi: 1, abc, boş, çift değer 400; sorgu çalışmaz", async () => {
+    const { app, reports } = setup();
+    for (const q of ["days=1", "days=abc", "days=", "", "days=7&days=30", "days=7%20"]) {
+      const res = await call(app, ADMIN_COOKIE, `/api/reports/volume?${q}`, {}, "GET");
+      expect(res.statusCode).toBe(400);
+    }
+    expect(reports.volume).not.toHaveBeenCalled();
+    const ok = await call(app, ADMIN_COOKIE, "/api/reports/volume?days=30&x=1", {}, "GET");
+    expect(ok.statusCode).toBe(200);
   });
 
   it("oturumsuz çağrı 401 alır", async () => {
