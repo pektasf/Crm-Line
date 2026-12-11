@@ -24,9 +24,12 @@
   font-size: var(--fs-sm);
 }
 
-/* Ayrı kart olarak açılan form: dikkat çekmek için yükseltilmiş yüzey. */
+/*
+ * Ayrı kart olarak açılan form: v3 kutusuz ilke (dilim 7) gereği gölgesiz; dikkat, biraz koyu
+ * tek kenar ve giriş canlandırmasıyla (yalnız opacity/transform) çekilir.
+ */
 .card.inlineform {
-  box-shadow: var(--shadow-raised);
+  border-color: var(--border-strong);
   animation: form-enter var(--dur) var(--ease-out);
 }
 

@@ -3,35 +3,7 @@
  * şeridi, hat radarı tablosu. Renkler yalnız anlamsal belirteçten; canlandırma yok.
  */
 
-/* Görünür sayfa başlığı (18px) + alt başlık; sağda özet şeridi. Alt çizgi ince ayırıcı. */
-.pagehead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  padding-bottom: var(--space-5);
-  border-bottom: 1px solid var(--border);
-}
-
-.pagehead__text {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-
-.pagehead__title {
-  color: var(--text);
-  font-size: var(--fs-title);
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  line-height: 1.3;
-}
-
-.pagehead__sub {
-  color: var(--muted);
-  font-size: var(--fs-sm);
-}
+/* Görünür sayfa başlığı (.pagehead) ortak: styles/page.css (dilim 7). */
 
 /* Özet şeridi: kutusuz; öğeler ince dikey çizgiyle ayrılır. */
 .radarstrip {

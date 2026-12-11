@@ -435,7 +435,12 @@ export function LinesPage({
 
   return (
     <div className={offline ? "page page--stale" : "page"}>
-      <h1 className="sr-only">WhatsApp hatları</h1>
+      <header className="pagehead">
+        <div className="pagehead__text">
+          <h1 className="pagehead__title">WhatsApp hatları</h1>
+          <p className="pagehead__sub">Hat bağlantısı, QR ile bağlama ve gönderim kullanımı</p>
+        </div>
+      </header>
 
       <div className="stats stats--3">
         <Kpi

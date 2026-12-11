@@ -212,6 +212,14 @@ const CONTRAST_PAIRS: readonly [string, string, number][] = [
   ["--focus", "--caution-bg", 3],
   // Not bırak düğmesi (--on-caution/--caution-solid) ve kenar/beyaz (--caution-strong/--surface)
   // yukarıdaki çiftlerde; yanıt kitle metni --accent/--surface de öyle.
+  // Tasarım v3 dilim 7: marka karosu nötr zinc-900 (S13), beyaz işaret; karo ray (beyaz) ve
+  // Giriş zemini (gray-50) üstünde bileşen eşiği. Kullanıcılar işlem blokları --surface-2.
+  ["--brand-fg", "--brand-bg", 4.5],
+  ["--brand-bg", "--surface", 3],
+  ["--brand-bg", "--bg", 3],
+  ["--rail-brand-fg", "--rail-brand-bg", 4.5],
+  ["--danger", "--surface-2", 4.5],
+  ["--warn", "--surface-2", 4.5],
 ];
 
 describe("kontrast belirteçleri (WCAG 2.x)", () => {
@@ -479,5 +487,42 @@ describe("düzen kayması (CLS) güvenceleri", () => {
     expect(css("styles/base.css")).toMatch(
       /input:not\(\[type="checkbox"\][^{]*select\s*\{[^}]*min-height:\s*36px/,
     );
+  });
+});
+
+describe("tasarım v3 dilim 7: diğer sayfalar", () => {
+  const css = (p: string) => stripComments(read(join(SRC, p)));
+
+  it("Takip, Hatlar, Kullanıcılar, Raporlar görünür tek h1 (S9)", () => {
+    for (const p of [
+      "components/follow/FollowPage.tsx",
+      "components/lines/LinesPage.tsx",
+      "components/users/UsersPage.tsx",
+      "components/reports/ReportsPage.tsx",
+    ]) {
+      const src = read(join(SRC, p));
+      expect(src.match(/<h1\b/g), p).toHaveLength(1);
+      expect(src, p).toMatch(/<h1 className="pagehead__title">/);
+    }
+    expect(css("styles/page.css")).toMatch(
+      /\.pagehead__title\s*\{[^}]*font-size:\s*var\(--fs-title\);[^}]*letter-spacing:\s*var\(--tracking-tight\)/,
+    );
+  });
+
+  it("tablo başlık satırı --surface-2, satır üzerine gelme --row-hover", () => {
+    const page = css("styles/page.css");
+    expect(page).toMatch(/\.datatable th\s*\{[^}]*background:\s*var\(--surface-2\)/);
+    expect(page).toMatch(
+      /\.datatable tbody tr[^{]*:hover td\s*\{[^}]*background:\s*var\(--row-hover\)/,
+    );
+  });
+
+  it("kartlar gölgesiz: sayfa/form/giriş kartında gölge yok, marka karosu nötr (S13)", () => {
+    expect(css("styles/forms.css")).not.toMatch(/\.card\.inlineform\s*\{[^}]*box-shadow/);
+    expect(css("components/auth/login.css")).not.toMatch(/box-shadow/);
+    const map = tokens();
+    expect(map.get("--shadow-card")).toBe("none");
+    expect(map.get("--brand-bg")).toBe("var(--primary)");
+    expect(map.get("--rail-brand-bg")).toBe("var(--brand-bg)");
   });
 });

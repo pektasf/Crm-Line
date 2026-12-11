@@ -85,8 +85,11 @@
   font-weight: 600;
 }
 
+/* Etkin bölüm: ray ile aynı dil (indigo-50 zemin + 3px indigo şerit; zemin farkı tek başına
+   3:1 vermez). Şerit durum katmanındadır; canlandırılan yalnız opacity. */
 .settings__nav a[aria-current="location"]::after {
   background: var(--accent-weak);
+  box-shadow: inset 3px 0 0 var(--accent);
   opacity: 1;
 }
 

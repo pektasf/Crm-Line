@@ -1,5 +1,5 @@
 /**
- * İZGİ işareti: içinden noktalı "İ" oyulmuş mesaj balonu. Tek renk (currentColor, kutuda beyaz; kutu: mavi→indigo marka geçişi, tokens.css --brand-gradient),
+ * İZGİ işareti: içinden noktalı "İ" oyulmuş mesaj balonu. Tek renk (currentColor, kutuda beyaz; kutu: nötr zinc-900, tokens.css --brand-bg),
  * satır içi SVG (CSP: data: ve dış dosya yok). Boyut CSS'ten gelir (.mark, en az 24px).
  * Taslak çizimdir; son çizim ürün sahibine sorulur (tasarım planı, "Mark").
  */
