@@ -531,6 +531,10 @@
   align-items: center;
 }
 
+.chatrow--skel .chatrow__top,
+.chatrow--skel .chatrow__bottom {
+  height: 18px;
+}
 .picker {
   position: relative;
 }

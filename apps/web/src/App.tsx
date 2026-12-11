@@ -103,6 +103,7 @@ function AdminPanel({ user, onLogout }: { user: User; onLogout: () => void }) {
     offline && !inbox && "Panele ulaşılamıyor; ekrandaki bilgi eski olabilir.",
     state?.zohoNote,
     state?.backfillNote,
+    firstTransferNote(state?.firstTransfer),
   ].filter((n): n is string => !!n);
 
   return (

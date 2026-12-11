@@ -55,6 +55,8 @@ describe("killableZoho (O2)", () => {
       searchByPhone: vi.fn(async () => []),
       createLead: vi.fn(async () => ({ id: "1", name: "Sahte" })),
       updateLead: vi.fn(async () => {}),
+      createNote: vi.fn(async () => "n1"),
+      uploadAttachment: vi.fn(async () => "a1"),
     };
     const zoho = killableZoho(inner, kill);
     await zoho.searchByPhone("+10000000001");
@@ -67,6 +69,12 @@ describe("killableZoho (O2)", () => {
     await expect(zoho.updateLead("1", {})).rejects.toThrow();
     await expect(zoho.leadOwner("1")).rejects.toThrow();
     await expect(zoho.searchByPhone("1")).rejects.toThrow();
+    await expect(zoho.createNote("1", { title: "t", content: "c" })).rejects.toThrow();
+    await expect(
+      zoho.uploadAttachment("1", { name: "a.png", mime: "image/png", data: Buffer.alloc(1) }),
+    ).rejects.toThrow();
+    expect(inner.createNote).not.toHaveBeenCalled();
+    expect(inner.uploadAttachment).not.toHaveBeenCalled();
     expect(inner.createLead).not.toHaveBeenCalled();
     expect(inner.updateLead).not.toHaveBeenCalled();
     expect(inner.leadOwner).not.toHaveBeenCalled();

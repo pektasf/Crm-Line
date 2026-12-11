@@ -48,6 +48,8 @@ export interface SandboxDeps {
   /** Zoho bağlantısı (ADR-014); null: ZOHO_CLIENT_ID/SECRET yok, özellik kapalı. */
   zoho?: ZohoConnection | null;
   backfillNote?: () => string | null;
+  /** K40 ilk aktarım durumu; verilmezse null. */
+  firstTransfer?: () => StateView["firstTransfer"];
   changes?: Changes;
   /** İç not, etiket ve hazır yanıt (ADR-015). Verilmezse uçlar kapalıdır. */
   notes?: NotesStore;
@@ -282,6 +284,7 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
         killed: false,
         zohoNote: null,
         backfillNote: null,
+        firstTransfer: null,
         chats: [],
         messages: [],
         tags: [],
@@ -307,6 +310,7 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
       killed: deps.kill?.active() ?? false,
       zohoNote: deps.zohoNote(null),
       backfillNote: deps.backfillNote?.() ?? null,
+      firstTransfer: deps.firstTransfer?.() ?? null,
       chats: chats.map(({ leadId, syncError, lastAt, waitingSince, ...c }) => ({
         ...c,
         tagIds: tagIds.get(c.id) ?? [],
