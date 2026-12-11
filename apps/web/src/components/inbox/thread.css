@@ -1,4 +1,7 @@
-/* Sohbet: başlık (64px), ortalanmış mesaj sütunu, gün çipi, balonlar, iç not kartı. */
+/*
+ * Sohbet (v3, dilim 3): başlık 56px (--pane-head-h), beyaz tuval, 672px ortalanmış mesaj sütunu
+ * (--thread-max), gün çipi, balonlar (giden zinc-900, gelen zinc-100), iç not kartı (amber).
+ */
 
 .thread {
   display: flex;
@@ -6,7 +9,7 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  background: var(--bg);
+  background: var(--surface);
 }
 
 .thread__head {
@@ -20,14 +23,13 @@
   background: var(--surface);
 }
 
-/* Başlıkta kare avatar (referans); fotoğraf yoksa koyu zemin + beyaz baş harf (17.74:1). */
+/* Başlıkta 32px yuvarlak avatar; fotoğraf yoksa nötr zemin + baş harf (--text-2 / --hover). */
 .thread__head > .avatar {
-  width: 36px;
-  height: 36px;
-  border-radius: var(--radius-md);
-  background: var(--text);
-  color: var(--on-ink);
-  font-size: 12px;
+  width: 32px;
+  height: 32px;
+  background: var(--hover);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
   font-weight: 600;
 }
 
@@ -43,6 +45,7 @@
   overflow: hidden;
   font-size: var(--fs-md);
   font-weight: 600;
+  letter-spacing: var(--tracking-tight);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -55,7 +58,7 @@
 .thread__head p {
   display: flex;
   overflow: hidden;
-  font-size: var(--fs-sm);
+  font-size: var(--fs-xs);
   white-space: nowrap;
 }
 
@@ -68,18 +71,38 @@
   display: none;
 }
 
+/* Ayrıntılar (çekmece) düğmesi: 32px ikonlu, kenarlı; açıkken dolu --primary (aria-pressed). */
+.thread__details {
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--border-strong);
+  color: var(--text-2);
+}
+
+.thread__details[aria-pressed="true"] {
+  --state-layer: var(--primary-hover);
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.thread__details .icon {
+  width: 16px;
+  height: 16px;
+}
+
 .thread__messages {
   flex: 1;
   min-height: 0;
-  padding: var(--space-6);
+  padding: var(--space-5) var(--space-6);
   overflow-y: auto;
 }
 
-/* Mesaj sütunu: en çok 768px, ortada; giriş hareketi yalnız transform + opacity. */
+/* Mesaj sütunu: en çok 672px, ortada; giriş hareketi yalnız transform + opacity. */
 .thread__column {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-4);
   max-width: var(--thread-max);
   margin-inline: auto;
   animation: view-enter var(--dur-slow) var(--ease);
@@ -105,28 +128,33 @@
   border-radius: var(--radius-pill);
   background: var(--surface);
   color: var(--muted);
-  font-size: 11.5px;
+  font-size: var(--fs-xs);
 }
 
-/* Gelen: beyaz kart, sol alt köşe küçük. */
+/*
+ * Gelen: zinc-100 balon (--bubble-in-*), solda, sol alt köşe 2px (--radius-xs). Giden ile ayrım
+ * renk + konum (sol/sağ) + kuyruk köşesiyle verilir.
+ */
 .msg {
   display: flex;
   align-self: flex-start;
   flex-direction: column;
   gap: 4px;
-  max-width: min(64ch, 80%);
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl) var(--radius-xl) var(--radius-xl) 4px;
-  background: var(--surface);
-  line-height: 1.5;
+  max-width: min(64ch, 78%);
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--bubble-in-bg);
+  border-radius: var(--radius-xl) var(--radius-xl) var(--radius-xl) var(--radius-xs);
+  background: var(--bubble-in-bg);
+  color: var(--bubble-in-fg);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-relaxed);
 }
 
-/* Giden: dolu vurgu, beyaz metin; sağ alt köşe küçük. */
+/* Giden: zinc-900 balon (--bubble-out-*), beyaz metin, sağda; sağ alt köşe 2px. */
 .msg--out {
   align-self: flex-end;
   border-color: var(--bubble-out-bg);
-  border-radius: var(--radius-xl) var(--radius-xl) 4px var(--radius-xl);
+  border-radius: var(--radius-xl) var(--radius-xl) var(--radius-xs) var(--radius-xl);
   background: var(--bubble-out-bg);
   color: var(--bubble-out-fg);
 }
@@ -145,11 +173,14 @@
   overflow-wrap: anywhere;
 }
 
+/* Saat: mono 11px, sabit genişlikli rakam (.mono ile aynı değerler). */
 .msg__meta {
   align-self: flex-end;
   color: var(--muted);
-  font-size: 11px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
+  line-height: 1.4;
 }
 
 .msg__image {
@@ -163,7 +194,7 @@
   display: block;
   max-width: 100%;
   max-height: 320px;
-  border-radius: 10px;
+  border-radius: var(--radius-lg);
 }
 
 .msg audio {
@@ -195,7 +226,7 @@
   gap: 4px;
   margin-top: calc(var(--space-2) * -1);
   color: var(--danger);
-  font-size: 12px;
+  font-size: var(--fs-sm);
   font-weight: 600;
 }
 
@@ -224,14 +255,18 @@
   font-weight: 700;
 }
 
-/* İç not kartı: tam genişlik amber; WhatsApp'a giden balondan bir bakışta ayrışır. */
+/*
+ * İç not kartı: tam genişlik amber-50/80 zemin + amber-200/80 kenar, kilit ikonu ve görünürlük
+ * metni; WhatsApp'a giden balondan renk + biçim (kart, ortada) + ikon/metinle ayrışır.
+ * Saydamlık beyaz tuval üzerinde zemini açar; metin kontrastı (--note-text) yükselir.
+ */
 .notecard {
   display: grid;
   gap: 4px;
   padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--caution-line);
+  border: 1px solid color-mix(in srgb, var(--caution-line) 80%, transparent);
   border-radius: var(--radius-lg);
-  background: var(--caution-bg);
+  background: color-mix(in srgb, var(--caution-bg) 80%, transparent);
 }
 
 .notecard__head {
@@ -240,9 +275,7 @@
   gap: 6px;
   color: var(--caution);
   font-size: var(--fs-xs);
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
+  font-weight: 500;
 }
 
 .notecard__head .icon {
@@ -252,14 +285,12 @@
 
 .notecard__head time {
   margin-left: auto;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0;
 }
 
 .notecard__text {
-  color: var(--text);
-  font-size: 13.5px;
-  line-height: 1.5;
+  color: var(--note-text);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-relaxed);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

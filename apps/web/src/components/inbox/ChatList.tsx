@@ -13,19 +13,23 @@ import { ago, listTime } from "../../domain/format";
 import { DENSITY_PREF_KEY, readDensity, type Density } from "../../domain/shell";
 import {
   activeFilterCount,
+  ASSIGNS,
   chatTitle,
   emptyCopy,
   filterChats,
   lineTone,
   NO_OWNER,
   ownersOf,
+  pillCounts,
+  pillFilters,
+  PILLS,
   rowLabel,
   STATUSES,
-  tabCounts,
-  TABS,
+  WAIT_ALERT_MINUTES,
+  type Assign,
   type ChatFilters,
+  type Pill,
   type Status,
-  type Tab,
 } from "../../domain/inbox";
 import { globalKeyAction, listKeyAction, stepIndex } from "../../domain/shortcuts";
 import { tagsOf } from "../../domain/tags";
@@ -45,6 +49,21 @@ import { LinePicker } from "./LinePicker";
 /** Satırda en çok bu kadar etiket noktası; fazlası "+N". */
 const MAX_TAG_DOTS = 3;
 const HINT_ID = "chatlist-hint";
+const ALERT_HINT_ID = "chatlist-alert-hint";
+const STATUS_HINT_ID = "chatlist-status-hint";
+const ALERT_HINT = `${WAIT_ALERT_MINUTES} dk ve daha uzun süredir yanıt bekleyen sohbetler`;
+
+/** Liste süzgeçlerinin görünüm durumu (Inbox): haplar ve süzgeç penceresi. */
+export interface ListFilters {
+  query: string;
+  lineId: string;
+  pill: Pill;
+  /** Süzgeç penceresinde: Bana atanan / Atanmamış (S3). */
+  assign: Assign;
+  status: Status;
+  owner: string;
+  tagId: string;
+}
 
 const prefersReducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -63,7 +82,8 @@ export function ChatList({
   filters,
   onQuery,
   onLine,
-  onTab,
+  onPill,
+  onAssign,
   onStatus,
   onTag,
   onOwner,
@@ -79,10 +99,11 @@ export function ChatList({
   /** Panel kullanıcısının adı ("Bana atanan"). */
   me: string;
   selected: string | null;
-  filters: Required<Omit<ChatFilters, "me">>;
+  filters: ListFilters;
   onQuery: (value: string) => void;
   onLine: (id: string) => void;
-  onTab: (tab: Tab) => void;
+  onPill: (pill: Pill) => void;
+  onAssign: (assign: Assign) => void;
   onStatus: (status: Status) => void;
   onTag: (id: string) => void;
   onOwner: (owner: string) => void;
@@ -92,13 +113,28 @@ export function ChatList({
   onRetry: () => Promise<void>;
 }) {
   const { chats, lines, tags } = state;
-  const { query, lineId, tab, status, owner, tagId } = filters;
-  const visible = useMemo(
-    () => filterChats(chats, { ...filters, me }),
-    // filters nesnesi her çizimde yenidir; alanları tek tek izlenir.
-    [chats, me, query, lineId, tab, status, owner, tagId],
+  const { query, lineId, pill, assign, status, owner, tagId } = filters;
+  // Bekleme rozetleri, bekleme uyarısı ve "x sn önce" için saat; kopuklukta saniyelik, yoksa
+  // yarım dakikalık. Süzgeç ve sayaç dakikaya yuvarlanmış anı kullanır.
+  const now = useNow(offline ? 1_000 : 30_000);
+  const minuteNow = Math.floor(now / 60_000) * 60_000;
+  const alertNow = pill === "alert" ? minuteNow : 0;
+  const chatFilters: ChatFilters = useMemo(
+    () => ({
+      query,
+      lineId,
+      ...pillFilters(pill),
+      assign,
+      status,
+      owner,
+      tagId,
+      me,
+      now: alertNow,
+    }),
+    [query, lineId, pill, assign, status, owner, tagId, me, alertNow],
   );
-  const counts = useMemo(() => tabCounts(chats, lineId, me), [chats, lineId, me]);
+  const visible = useMemo(() => filterChats(chats, chatFilters), [chats, chatFilters]);
+  const counts = useMemo(() => pillCounts(chats, lineId, minuteNow), [chats, lineId, minuteNow]);
   const [density, setDensity] = useState(storedDensity);
   const chooseDensity = (next: Density) => {
     setDensity(next);
@@ -108,10 +144,6 @@ export function ChatList({
       // Depolama kapalıysa tercih yalnız bu oturumda geçerlidir.
     }
   };
-  // Bekleme rozetleri ve "x sn önce" için saat; kopuklukta saniyelik, yoksa yarım dakikalık.
-  const now = useNow(offline ? 1_000 : 30_000);
-  const minuteNow = Math.floor(now / 60_000) * 60_000;
-
   const listRef = useRef<HTMLUListElement>(null);
   const rows = useRef(new Map<string, HTMLLIElement>());
   const register = useCallback((id: string, el: HTMLLIElement | null) => {
@@ -195,7 +227,7 @@ export function ChatList({
     el.scrollIntoView({ block: "nearest", behavior: prefersReducedMotion() ? "auto" : "smooth" });
   }, [selected]);
 
-  const empty = visible.length === 0 ? emptyCopy(chats.length, { ...filters, me }) : null;
+  const empty = visible.length === 0 ? emptyCopy(chats.length, chatFilters) : null;
 
   return (
     <section className="list" aria-labelledby="chatlist-title">
@@ -217,13 +249,15 @@ export function ChatList({
           </label>
           {isAdmin && <LinePicker lines={lines} chats={chats} value={lineId} onChange={onLine} />}
           <FilterMenu
+            assign={assign}
             status={status}
             owner={owner}
             tagId={tagId}
             owners={ownersOf(chats)}
             tags={tags}
-            active={[status, owner, tagId].filter(Boolean).length}
+            active={[assign, status, owner, tagId].filter(Boolean).length}
             density={density}
+            onAssign={onAssign}
             onStatus={onStatus}
             onOwner={onOwner}
             onTag={onTag}
@@ -232,40 +266,50 @@ export function ChatList({
           />
         </div>
         {isAdmin && <OwnerSyncBar offline={offline} now={now} />}
-        <div className="seg" role="group" aria-label="Sahipliğe göre süz">
-          {TABS.map(([key, label]) => {
-            // Dar listede yalnız ilk sözcük görünür ("Bana"); kalan görsel olarak gizlenir.
-            const cut = label.indexOf(" ");
-            const short = cut < 0 ? label : label.slice(0, cut);
-            const rest = cut < 0 ? "" : label.slice(cut);
-            return (
-              <button
-                key={key}
-                type="button"
-                className="seg__btn"
-                aria-pressed={tab === key}
-                onClick={() => onTab(key)}
-              >
-                <span className="seg__count">{counts[key]}</span>
-                <span className="seg__label">
-                  {short}
-                  {rest && <span className="seg__rest">{rest}</span>}
-                </span>
-              </button>
-            );
-          })}
+        <p id={ALERT_HINT_ID} className="sr-only">
+          {ALERT_HINT}
+        </p>
+        <div className="list__pills">
+          <div className="seg" role="group" aria-label="Sohbetleri süz">
+            {PILLS.map(([key, label]) => {
+              // Dar listede yalnız ilk sözcük görünür ("Bekleme"); kalan görsel olarak gizlenir.
+              const cut = label.indexOf(" ");
+              const short = cut < 0 ? label : label.slice(0, cut);
+              const rest = cut < 0 ? "" : label.slice(cut);
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  className="seg__btn"
+                  aria-pressed={pill === key}
+                  aria-describedby={key === "alert" ? ALERT_HINT_ID : undefined}
+                  title={key === "alert" ? ALERT_HINT : undefined}
+                  onClick={() => onPill(key)}
+                >
+                  <span className="seg__count">{counts[key]}</span>
+                  <span className="seg__label">
+                    {short}
+                    {rest && <span className="seg__rest">{rest}</span>}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <span className="list__count mono">{visible.length} sohbet</span>
         </div>
         <FilterChips
           line={lines.find((l) => l.id === lineId)?.name ?? null}
+          assign={ASSIGNS.find(([key]) => key === assign && key !== "")?.[1] ?? null}
           status={STATUSES.find(([key]) => key === status && key !== "")?.[1] ?? null}
           owner={owner ? (owner === NO_OWNER ? "Sahibi yok" : owner) : null}
           tag={tags.find((t) => t.id === tagId)?.name ?? null}
           onLine={() => onLine("")}
+          onAssign={() => onAssign("")}
           onStatus={() => onStatus("")}
           onOwner={() => onOwner("")}
           onTag={() => onTag("")}
           onClear={onClear}
-          count={activeFilterCount({ ...filters, query: "", me })}
+          count={activeFilterCount({ ...chatFilters, query: "" })}
         />
       </header>
 
@@ -455,13 +499,14 @@ const ChatRow = memo(function ChatRow(p: RowProps) {
     >
       <div className="chatrow__body">
         <div className="chatrow__top">
+          {p.unread > 0 && <span className="chatrow__dot" />}
           <span className="chatrow__name">{p.title}</span>
           {p.zohoError && (
             <span className="chatrow__zoho" title={p.zohoError}>
               <Icon name="alert" />
             </span>
           )}
-          <time className="chatrow__time" dateTime={p.lastAt}>
+          <time className="chatrow__time mono" dateTime={p.lastAt}>
             {p.time}
           </time>
         </div>
@@ -471,9 +516,9 @@ const ChatRow = memo(function ChatRow(p: RowProps) {
         </p>
         <div className="chatrow__bottom">
           {p.showLine && (
-            <span className={`linepill line-tone-${p.tone}`} title={`Hat: ${p.lineName}`}>
-              <span className="linepill__dot" />
-              <span className="linepill__name">{p.lineName}</span>
+            <span className={`chatrow__line line-tone-${p.tone}`} title={`Hat: ${p.lineName}`}>
+              <span className="chatrow__linedot" />
+              <span className="chatrow__linename">{p.lineName}</span>
             </span>
           )}
           {p.waitingSince && <Wait since={p.waitingSince} now={p.now} compact />}
@@ -563,8 +608,12 @@ export function ChatListPlaceholder({
   );
 }
 
-/** Süzgeç penceresi: durum, sahip, etiket ve satır yoğunluğu. Esc kapatır, odak düğmeye döner. */
+/**
+ * Süzgeç penceresi: atama (Bana atanan / Atanmamış, S3), durum, sahip, etiket ve satır yoğunluğu.
+ * Esc kapatır, odak düğmeye döner.
+ */
 function FilterMenu(p: {
+  assign: Assign;
   status: Status;
   owner: string;
   tagId: string;
@@ -572,6 +621,7 @@ function FilterMenu(p: {
   tags: TagView[];
   active: number;
   density: Density;
+  onAssign: (assign: Assign) => void;
   onStatus: (status: Status) => void;
   onOwner: (owner: string) => void;
   onTag: (id: string) => void;
@@ -623,14 +673,32 @@ function FilterMenu(p: {
       {open && (
         <div className="picker__panel card filtermenu" id="chatlist-filters">
           <label>
+            Atama
+            <select value={p.assign} onChange={(e) => p.onAssign(e.target.value as Assign)}>
+              {ASSIGNS.map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
             Durum
-            <select value={p.status} onChange={(e) => p.onStatus(e.target.value as Status)}>
+            <select
+              value={p.status}
+              aria-describedby={STATUS_HINT_ID}
+              onChange={(e) => p.onStatus(e.target.value as Status)}
+            >
               {STATUSES.map(([key, label]) => (
                 <option key={key} value={key}>
                   {key === "" ? "Tümü" : label}
                 </option>
               ))}
             </select>
+            <small id={STATUS_HINT_ID} className="filtermenu__hint">
+              “Yanıt bekliyor” süresine bakmadan bekleyen tüm sohbetleri gösterir; “Bekleme uyarısı”
+              hapı yalnız {WAIT_ALERT_MINUTES} dk ve üzerini.
+            </small>
           </label>
           <label>
             Zoho sahibi
@@ -690,10 +758,12 @@ function FilterMenu(p: {
 /** Etkin süzgeçler: tek tek kaldırılabilir çipler + hepsini temizle. */
 function FilterChips(p: {
   line: string | null;
+  assign: string | null;
   status: string | null;
   owner: string | null;
   tag: string | null;
   onLine: () => void;
+  onAssign: () => void;
   onStatus: () => void;
   onOwner: () => void;
   onTag: () => void;
@@ -703,6 +773,7 @@ function FilterChips(p: {
   if (p.count === 0) return null;
   const chips = [
     p.line && (["Hat", p.line, p.onLine, "Hat"] as const),
+    p.assign && (["Atama", p.assign, p.onAssign, "Atama"] as const),
     p.status && (["Durum", p.status, p.onStatus, "Durum"] as const),
     p.owner && (["Sahip", p.owner, p.onOwner, "Sahip"] as const),
     p.tag && (["Etiket", p.tag, p.onTag, "Etiket"] as const),

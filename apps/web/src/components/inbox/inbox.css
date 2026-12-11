@@ -58,6 +58,7 @@
   color: var(--warn);
 }
 
+/* Sohbet listesi (v3): 330px, ikincil panel zemini (--surface-2); seçili satır beyaz. */
 .list {
   display: flex;
   flex-direction: column;
@@ -65,13 +66,13 @@
   flex: none;
   min-height: 0;
   border-right: 1px solid var(--border);
-  background: var(--surface);
+  background: var(--surface-2);
 }
 
 .list__head {
   display: grid;
-  gap: var(--space-3);
-  padding: var(--space-4) var(--space-4) var(--space-3);
+  gap: var(--space-2);
+  padding: var(--space-3);
   border-bottom: 1px solid var(--border);
 }
 
@@ -118,12 +119,13 @@
   color: var(--muted);
 }
 
-/* Arama: bileşen ikon + yer tutucuyla tanınır; kenar açık ton kalır (aşama 1 §3.8). */
+/* Arama: bileşen ikon + yer tutucuyla tanınır; kenar açık ton kalır (aşama 1 §3.8). Beyaz
+   zemin ikincil panelden ayrışır. */
 .search input {
   min-height: 36px;
   padding-left: 32px;
   border-color: var(--border);
-  background: var(--bg);
+  background: var(--surface);
   font-size: var(--fs-sm);
 }
 
@@ -172,6 +174,13 @@
   font-size: var(--fs-ui);
 }
 
+/* "Yanıt bekliyor" ile "Bekleme uyarısı" hapı arasındaki fark (S3). */
+.filtermenu__hint {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+}
+
 .filtermenu .segmented {
   justify-self: start;
 }
@@ -181,9 +190,28 @@
   font-size: var(--fs-sm);
 }
 
+/* Hap satırı: haplar solda, görünür "N sohbet" sayacı sağda (mono 11px). */
+.list__pills {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.list__pills .seg {
+  flex: 1;
+  min-width: 0;
+}
+
+.list__count {
+  flex: none;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
 /*
- * Sahiplik sekmeleri: küçük haplar; etkin dolu vurgu. Sığmazsa (büyük yazı, %200
- * yakınlaştırma) satır yatay kayar, etiket kesilmez.
+ * Liste hapları (Tümü, Okunmamış, Bekleme uyarısı): küçük haplar; etkin dolu --primary.
+ * Sığmazsa (büyük yazı, %200 yakınlaştırma) satır yatay kayar, etiket kesilmez.
  */
 .seg {
   display: flex;
@@ -192,8 +220,8 @@
   scrollbar-width: none;
   /* Kaydırma ipucu: taşarsa kenarda gölge belirir (yalnız CSS; kaydırınca kaybolur). */
   background:
-    linear-gradient(to right, var(--surface) 30%, transparent) left / 24px 100% no-repeat local,
-    linear-gradient(to left, var(--surface) 30%, transparent) right / 24px 100% no-repeat local,
+    linear-gradient(to right, var(--surface-2) 30%, transparent) left / 24px 100% no-repeat local,
+    linear-gradient(to left, var(--surface-2) 30%, transparent) right / 24px 100% no-repeat local,
     radial-gradient(farthest-side at 0 50%, rgb(17 24 39 / 18%), transparent) left / 10px 100%
       no-repeat scroll,
     radial-gradient(farthest-side at 100% 50%, rgb(17 24 39 / 18%), transparent) right / 10px 100%
@@ -211,8 +239,8 @@
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-2);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--fs-sm);
+  font-weight: 500;
   white-space: nowrap;
 }
 
@@ -340,7 +368,7 @@
 
 /* Soluk son veri: renk kimliği çekilir, metin kontrastı korunur (saydamlık kullanılmaz). */
 .list__rows--stale .chatrow {
-  background: var(--bg);
+  background: var(--surface-2);
   filter: grayscale(0.85);
 }
 
@@ -349,13 +377,15 @@
 }
 
 /*
- * Sohbet satırı (aşama 2): avatarsız. Üst: ad, Zoho işareti, saat. Orta: önizleme (sıkı: 1
- * satır, 86px; rahat: 2 satır, 104px). Alt: hat çipi, bekleme, etiket noktaları, okunmamış.
- * Yükseklik sabittir: J/K kaydırması ve content-visibility ölçüsü kaymaz.
+ * Sohbet satırı (v3, dilim 3): avatarsız. Üst: okunmamış noktası, ad, Zoho işareti, saat (mono).
+ * Orta: önizleme (12px, --lh-relaxed; sıkı 1 satır, rahat 2 satır). Alt: hat (ton noktası + ad),
+ * bekleme, etiket noktaları, okunmamış sayacı. Yükseklik sabittir (--chatrow-h /
+ * --chatrow-h-comfy): J/K kaydırması, iskelet ve content-visibility ölçüsü aynı değeri kullanır.
  */
 .chatrow {
   --row-h: var(--chatrow-h);
   --preview-lines: 1;
+  --preview-line: calc(var(--fs-sm) * var(--lh-relaxed));
 
   position: relative;
   display: flex;
@@ -380,15 +410,17 @@
   outline-offset: -2px;
 }
 
+/* Seçili: beyaz zemin + solda 3px indigo şerit (renk tek başına değil; aria-selected). */
 .chatrow--selected,
 .chatrow--selected:hover {
-  background: var(--accent-weak);
+  background: var(--surface);
 }
 
 .chatrow--selected::before {
   position: absolute;
-  inset: 0 auto 0 0;
+  inset: var(--space-2) auto var(--space-2) 0;
   width: 3px;
+  border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
   background: var(--chatrow-selected);
   content: "";
 }
@@ -409,11 +441,21 @@
   min-width: 0;
 }
 
+/* Okunmamış: indigo nokta + kalın ad + saat vurgusu + sayaç (renk tek başına anlam taşımaz). */
+.chatrow__dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
 .chatrow__name {
   min-width: 0;
   overflow: hidden;
-  font-size: var(--fs-ui);
-  font-weight: 600;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -454,8 +496,6 @@
   flex: none;
   margin-left: auto;
   color: var(--muted);
-  font-size: var(--fs-xs);
-  font-variant-numeric: tabular-nums;
 }
 
 .chatrow--unread .chatrow__time {
@@ -465,11 +505,11 @@
 
 .chatrow__preview {
   display: -webkit-box;
-  height: calc(18px * var(--preview-lines));
+  height: calc(var(--preview-line) * var(--preview-lines));
   overflow: hidden;
   color: var(--muted);
   font-size: var(--fs-sm);
-  line-height: 18px;
+  line-height: var(--preview-line);
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: var(--preview-lines);
@@ -487,7 +527,34 @@
   margin-left: auto;
 }
 
-/* Hat çipi: zemin ve metin hat tonundan; renk yalnız kimliktir, adı metin taşır. */
+/* Satırda hat: ton noktası + ad (hat "kodu" verisi yok, S14). Renk yalnız kimlik; adı metin taşır. */
+.chatrow__line {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 55%;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+
+.chatrow__linedot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--line, var(--muted));
+}
+
+.chatrow__linename {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Hat çipi (başlık, Takip): zemin ve metin hat tonundan; renk yalnız kimliktir, adı metin taşır. */
 .linepill {
   display: inline-flex;
   flex: none;
@@ -538,7 +605,7 @@
 
 .chatrow--skel .chatrow__top,
 .chatrow--skel .chatrow__bottom {
-  height: 18px;
+  height: 20px;
 }
 .picker {
   position: relative;

@@ -6,10 +6,13 @@ import {
   chatTitle,
   emptyCopy,
   filterChats,
+  inWaitAlert,
   isMine,
   lineTone,
   NO_OWNER,
   ownersOf,
+  pillCounts,
+  pillFilters,
   rowLabel,
   tabCounts,
 } from "./inbox";
@@ -134,5 +137,80 @@ describe("gelen kutusu", () => {
     const lines = ["a", "b"].map((id) => ({ id }) as LineView);
     expect(lineTone(lines, "b")).toBe(1);
     expect(lineTone(lines, "yok")).toBe(0);
+  });
+
+  describe("bekleme uyarısı hapı (S3, K38: 15 dk)", () => {
+    const now = Date.parse("2026-01-01T12:00:00Z");
+    const ago = (min: number) => new Date(now - min * 60_000).toISOString();
+
+    it("sınır: 14 dk hayır, 15 dk evet, bekleme yoksa hayır", () => {
+      expect(inWaitAlert({ waitingSince: ago(14) }, now)).toBe(false);
+      expect(inWaitAlert({ waitingSince: ago(15) }, now)).toBe(true);
+      expect(inWaitAlert({ waitingSince: ago(90) }, now)).toBe(true);
+      expect(inWaitAlert({ waitingSince: null }, now)).toBe(false);
+    });
+
+    const list = [
+      chat("1", { waitingSince: ago(14) }),
+      chat("2", { waitingSince: ago(15), unread: 1 }),
+      chat("3", { waitingSince: null, unread: 3 }),
+      chat("4", { lineId: "b", waitingSince: ago(60) }),
+    ];
+
+    it("hap süzgeci yalnız ≥15 dk bekleyenleri; durum süzgeci tüm bekleyenleri verir", () => {
+      const all = { query: "", lineId: "", now } as const;
+      expect(ids(filterChats(list, { ...all, ...pillFilters("alert") }))).toEqual(["2", "4"]);
+      expect(ids(filterChats(list, { ...all, tab: "all", status: "waiting" }))).toEqual([
+        "1",
+        "2",
+        "4",
+      ]);
+      expect(ids(filterChats(list, { ...all, ...pillFilters("unread") }))).toEqual(["2", "3"]);
+      expect(ids(filterChats(list, { ...all, ...pillFilters("all") }))).toEqual([
+        "1",
+        "2",
+        "3",
+        "4",
+      ]);
+    });
+
+    it("hap sayaçları seçili hatta göre", () => {
+      expect(pillCounts(list, "", now)).toEqual({ all: 4, unread: 2, alert: 2 });
+      expect(pillCounts(list, "a", now)).toEqual({ all: 3, unread: 2, alert: 1 });
+    });
+
+    it("boş liste metni bekleme uyarısını adlandırır", () => {
+      const f = { query: "", lineId: "", tab: "all", alert: true } as const;
+      expect(emptyCopy(5, f).title).toBe("Bekleme uyarısı yok");
+      expect(emptyCopy(5, { ...f, tagId: "t" }).description).toBe(
+        "2 süzgeç etkin. Temizleyerek tüm sohbetleri görün.",
+      );
+    });
+  });
+
+  describe("atama süzgeci penceresinde (Bana atanan / Atanmamış)", () => {
+    const owned = [
+      chat("1", { owner: "Sahte Ayşe", unread: 1 }),
+      chat("2", { owner: null, unread: 1 }),
+      chat("3", { owner: "Sahte Ali" }),
+    ];
+    const base = { query: "", lineId: "", tab: "all", me: "Sahte Ayşe" } as const;
+
+    it("hapla birlikte uygulanır ve etkin süzgeç sayılır", () => {
+      expect(ids(filterChats(owned, { ...base, assign: "mine" }))).toEqual(["1"]);
+      expect(ids(filterChats(owned, { ...base, assign: "unassigned" }))).toEqual(["2"]);
+      expect(ids(filterChats(owned, { ...base, tab: "unread", assign: "unassigned" }))).toEqual([
+        "2",
+      ]);
+      expect(ids(filterChats(owned, { ...base, assign: "" }))).toEqual(["1", "2", "3"]);
+      expect(activeFilterCount({ ...base, assign: "mine" })).toBe(1);
+    });
+
+    it("yalnız Bana atanan seçiliyse boş liste metni değişmez", () => {
+      expect(emptyCopy(5, { ...base, assign: "mine" }).title).toBe("Size atanmış sohbet yok");
+      expect(emptyCopy(5, { ...base, assign: "mine", tab: "unread" }).title).toBe(
+        "Bu süzgeçlere uyan sohbet yok",
+      );
+    });
   });
 });
