@@ -133,7 +133,10 @@ describe("gelen kutusu", () => {
   });
 
   it("adı olmayan sohbeti kimlikle adlandırır ve hat rengini sıradan seçer", () => {
-    expect(chatTitle(chat("9"))).toBe("9");
+    expect(chatTitle(chat("9", { ref: "905321112233@c.us" }))).toBe("905321112233");
+    // Gizli kimlik (@lid) numara değildir: numara gibi görünmez.
+    expect(chatTitle(chat("48786667749553"))).toBe("Adsız kişi …9553");
+    expect(chatTitle(chat("48786667749553", { name: "Ayşe" }))).toBe("Ayşe");
     const lines = ["a", "b"].map((id) => ({ id }) as LineView);
     expect(lineTone(lines, "b")).toBe(1);
     expect(lineTone(lines, "yok")).toBe(0);

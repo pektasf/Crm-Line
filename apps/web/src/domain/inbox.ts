@@ -84,7 +84,17 @@ export const ownersOf = (chats: ChatView[]): string[] =>
     a.localeCompare(b, "tr"),
   );
 
-export const chatTitle = (chat: ChatView) => chat.name ?? chat.ref.split("@")[0]!;
+/**
+ * Sohbet başlığı: WhatsApp adı; yoksa numara (`@c.us` kimliği numaranın kendisidir). `@lid` gizli
+ * kimliktir, telefon numarası DEĞİLDİR (rastgele uzun sayı); numarayı göstermiş gibi görünmesin
+ * diye "Adsız kişi" + kimliğin son 4 hanesi (sohbetleri ayırt etmek için) yazılır. Gerçek numara
+ * yalnız çekmecede (`api.info`, denetim kaydıyla) görünür.
+ */
+export const chatTitle = (chat: ChatView) => {
+  if (chat.name) return chat.name;
+  const [id = "", kind = ""] = chat.ref.split("@");
+  return kind === "lid" ? `Adsız kişi …${id.slice(-4)}` : id;
+};
 
 export interface ChatFilters {
   query: string;
