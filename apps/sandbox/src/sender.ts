@@ -20,8 +20,23 @@ export const SEND_RESULTS = {
 
 export type SendResult = keyof typeof SEND_RESULTS;
 
+/** Bir hattın kapı sayaçlarından türetilen salt okunur özet (ADR-019). */
+export interface LineUsage {
+  sentLastHour: number;
+  sentLast24h: number;
+  remainingHour: number;
+  remainingDay: number;
+  /** Sınır doluysa en eski kaydın düşeceği an (ISO); aksi halde null. */
+  nextSlotAt: string | null;
+}
+
 export interface Sender {
   enabled(): boolean;
+  /**
+   * Salt okunur: sayaçları budamaz, kaydetmez, kapıyı etkilemez. Anahtar, sayaç anahtarıdır
+   * (`lineOf` çıktısı = WAHA oturum adı), hat kimliği değil. Sayacı olmayan anahtar sıfır döner.
+   */
+  usage(line: string): LineUsage;
   setEnabled(value: boolean): void;
   send(chatId: string, text: string): Promise<SendResult>;
   /** Dosya ve ses; metinle aynı kapı ve aynı sayaçlar. */
@@ -87,6 +102,27 @@ export function createSender<T = string>(deps: {
 
   return {
     enabled: () => enabled,
+    usage(line) {
+      const t = now();
+      const day = (counters.get(line) ?? [])
+        .filter((x) => t - x < 86_400_000)
+        .sort((a, b) => a - b);
+      const hour = day.filter((x) => t - x < 3_600_000);
+      // Pencerede (count - limit)'inci en eski kayıt düşünce bir yer açılır.
+      const opensAt = (list: number[], limit: number, windowMs: number) =>
+        list.length >= limit ? list[list.length - limit]! + windowMs : null;
+      const slots = [
+        opensAt(hour, LIMITS.perHour, 3_600_000),
+        opensAt(day, LIMITS.perDay, 86_400_000),
+      ].filter((x): x is number => x !== null);
+      return {
+        sentLastHour: hour.length,
+        sentLast24h: day.length,
+        remainingHour: Math.max(0, LIMITS.perHour - hour.length),
+        remainingDay: Math.max(0, LIMITS.perDay - day.length),
+        nextSlotAt: slots.length ? new Date(Math.max(...slots)).toISOString() : null,
+      };
+    },
     setEnabled: (value) => {
       enabled = value;
     },
