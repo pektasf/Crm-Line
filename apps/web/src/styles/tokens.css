@@ -302,11 +302,12 @@
   --page-max: 1280px;
 
   /*
-   * Sohbet listesi satırı: sıkı (varsayılan, tek satır önizleme) 86px, rahat (iki satır) 104px.
-   * İskelet ve content-visibility aynı ölçüyü kullanır.
+   * Sohbet listesi satırı (v3, dilim 3): 12px dolgu + 20px üst satır + önizleme (12px ×
+   * --lh-relaxed = 19.5px/satır) + 20px alt satır + nefes payı. Sıkı (tek satır önizleme) 88px,
+   * rahat (iki satır) 108px. İskelet ve content-visibility aynı ölçüyü kullanır.
    */
-  --chatrow-h: 86px;
-  --chatrow-h-comfy: 104px;
+  --chatrow-h: 88px;
+  --chatrow-h-comfy: 108px;
   --chatrow-selected: var(--accent);
 
   color-scheme: light;

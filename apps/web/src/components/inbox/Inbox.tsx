@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import type { Status, Tab } from "../../domain/inbox";
+import type { Assign, Pill, Status } from "../../domain/inbox";
 import type { StateView } from "../../services/api";
 import { readOwnerFilter, writeOwnerFilter } from "../../state/use-line-filter";
 import { useNotes } from "../../state/use-notes";
@@ -29,7 +29,7 @@ export function Inbox({
   /** Danışmanda hat süzgeci ve "Müdahale et" yoktur (ADR-021). */
   isAdmin: boolean;
   state: StateView;
-  /** Panel kullanıcısının adı ("Bana atanan" sekmesi). */
+  /** Panel kullanıcısının adı ("Bana atanan" süzgeci). */
   me: string;
   offline: boolean;
   updatedAt: number | null;
@@ -37,7 +37,9 @@ export function Inbox({
   reload: () => Promise<void>;
 }) {
   const [query, setQuery] = useState("");
-  const [tab, setTab] = useState<Tab>("all");
+  // Görünür haplar (Tümü, Okunmamış, Bekleme uyarısı); atama süzgeç penceresinde (S3).
+  const [pill, setPill] = useState<Pill>("all");
+  const [assign, setAssign] = useState<Assign>("");
   const [status, setStatus] = useState<Status>("");
   const [tagId, setTagId] = useState("");
   // Kullanıcı kartındaki "sahibi olduğu sohbetler" buraya taşır (yalnız yönetici ekranı).
@@ -51,7 +53,8 @@ export function Inbox({
   };
   const clear = () => {
     setQuery("");
-    setTab("all");
+    setPill("all");
+    setAssign("");
     setStatus("");
     setTagId("");
     onLine("");
@@ -68,14 +71,16 @@ export function Inbox({
         filters={{
           query,
           lineId,
-          tab,
+          pill,
+          assign,
           status,
           tagId: state.tags.some((t) => t.id === tagId) ? tagId : "",
           owner,
         }}
         onQuery={setQuery}
         onLine={onLine}
-        onTab={setTab}
+        onPill={setPill}
+        onAssign={setAssign}
         onStatus={setStatus}
         onTag={setTagId}
         onOwner={selectOwner}

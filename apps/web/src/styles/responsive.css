@@ -13,6 +13,20 @@
   }
 }
 
+/*
+ * 761–1279px (ör. 1024px, ray açık 232 + liste 330 → tuval ~462px): tuval ve başlık yan dolgusu
+ * daralır; mesaj sütunu (--thread-max) zaten tuvalden dardır, balonlar %78'de kalır.
+ */
+@media (min-width: 761px) and (max-width: 1279px) {
+  .thread__head {
+    padding-inline: var(--space-4);
+  }
+
+  .thread__messages {
+    padding-inline: var(--space-4);
+  }
+}
+
 @keyframes drawer-enter {
   from {
     opacity: 0;
@@ -39,12 +53,11 @@
     padding-inline: var(--space-2);
   }
 
-  /* Dar ekranda başlıkta geri, ad, hat ve Ayrıntılar düğmesi kalır. */
+  /* Dar ekranda başlıkta geri, ad, hat ve Ayrıntılar (ikon) düğmesi kalır. */
   .thread__head > .avatar,
   .thread__head > .wait,
   .thread__head p,
-  .thread__title .badge,
-  .thread__details-label {
+  .thread__title .badge {
     display: none;
   }
 

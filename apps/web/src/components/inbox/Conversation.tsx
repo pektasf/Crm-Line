@@ -103,6 +103,7 @@ export function Conversation({
               </Badge>
             )}
           </div>
+          {/* Telefon başlıkta gösterilmez (S7): api.info + audit chat.info üretirdi (K44). */}
           <p>
             <span className="muted">
               {chat.owner ? `Sahip: ${chat.owner}` : "Sahip yok"} ·{" "}
@@ -113,13 +114,14 @@ export function Conversation({
         {chat.waitingSince && <Wait since={chat.waitingSince} />}
         <button
           type="button"
-          className="btn"
+          className="iconbtn thread__details"
           aria-label="Ayrıntılar"
+          title="Ayrıntılar"
           aria-pressed={detailsOpen}
           aria-controls="chat-details"
           onClick={onDetails}
         >
-          <Icon name="panel" /> <span className="thread__details-label">Ayrıntılar</span>
+          <Icon name="panel" />
         </button>
       </header>
 
@@ -155,7 +157,10 @@ export function Conversation({
   );
 }
 
-/** Tuvalde iç not: tam genişlik amber kart; WhatsApp'a gitmez. Metin düz metindir. */
+/**
+ * Tuvalde iç not: tam genişlik amber kart, kilit ikonu ve görünürlük metni ("Yalnız ekip /
+ * Yalnız yönetici"); WhatsApp'a gitmez. Metin düz metindir.
+ */
 function NoteCard({ note }: { note: NoteView }) {
   return (
     <article className="notecard" aria-label={`İç not, ${note.author}`}>
@@ -164,7 +169,9 @@ function NoteCard({ note }: { note: NoteView }) {
         <span>
           İç not · {note.visibility === "admin" ? "Yalnız yönetici" : "Yalnız ekip"} · {note.author}
         </span>
-        <time dateTime={note.createdAt}>{clock(note.createdAt)}</time>
+        <time className="mono" dateTime={note.createdAt}>
+          {clock(note.createdAt)}
+        </time>
       </header>
       <p className="notecard__text">{note.text}</p>
     </article>
