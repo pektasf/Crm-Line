@@ -1,4 +1,4 @@
-# İnceleme istemi: Codex (son, entegre dal `feat/tasarim-8-cila`, PR #60)
+# İnceleme istemi: Codex (son, entegre sürüm: `release/mvp-son` (PR #62) + dilim 9 (PR #63))
 
 Aşağıdaki bloğu Codex'e yapıştır. Doldurulacak alan yok.
 
@@ -6,7 +6,7 @@ Aşağıdaki bloğu Codex'e yapıştır. Doldurulacak alan yok.
 
 Rol: test ve inceleme (K36). **Ürün kodunu değiştirme**; testleri koş, bulguları listele. Kural kaynağı `AGENTS.md`; `.env*` okuma; gerçek veri yok.
 
-Kapsam: `git fetch`, sonra `git diff origin/main...origin/feat/tasarim-8-cila`. Dal, şu PR'ların birleşimidir: #51 (tasarım aşama 1–2), #52 (sözleşme), #53 (Takip+Kullanıcılar), #54 (Ayarlar), #56 (rapor uçları), #57 (Hatlar + gönderim sınırı ucu), #58 (Raporlar), #59 (danışman erişimi), #60 (cila + entegrasyon çakışma çözümleri). Bağlam: `docs/design/tasarim-sozlesmesi.md`, ADR-017, ADR-019, ADR-020, ADR-021, `docs/karar-kaydi.md` K36–K43, `docs/devir/tasarim-dilim*-notlar.md`.
+Kapsam: `git fetch`, sonra `git diff origin/main...origin/feat/tasarim-9-tasarim-dili`. Dal, şu PR'ların birleşimidir (hepsi #62 içinde, üstüne #63): #51 (tasarım aşama 1–2), #52 (sözleşme), #53 (Takip+Kullanıcılar), #54 (Ayarlar), #56 (rapor uçları), #57 (Hatlar + gönderim sınırı ucu), #58 (Raporlar), #59 (danışman erişimi), #60 (cila + entegrasyon çakışma çözümleri), #61 (kabuk kaydırma/menü), #63 (tasarım dili v2, dilim 9). Bağlam: `docs/design/tasarim-sozlesmesi.md`, ADR-017, ADR-019, ADR-020, ADR-021, `docs/karar-kaydi.md` K36–K43, `docs/devir/tasarim-dilim*-notlar.md`.
 
 Koş ve sonucu yaz (çıktıyı kısalt, hata varsa tam ver):
 `npx --yes pnpm@12.25.1 typecheck`, `... exec eslint apps packages`, `... exec prettier --check apps docs`, `... test`, `... --filter @izgi/web build`.
@@ -23,4 +23,4 @@ Koş ve sonucu yaz (çıktıyı kısalt, hata varsa tam ver):
 8. **Kural 1 ve 2:** gerçek ad/numara/mesaj; `messages`/`audit_logs` UPDATE/DELETE yolu yok; not silinmez (0007).
 9. **Boyut:** ana paket ≈105 kB gzip (hedef 85 kB, bilinen açık nokta); build boyutunu notlarla karşılaştır.
 
-Çıktı: her bulgu için `BLOCK | ORTA | DÜŞÜK`, `dosya:satır`, somut senaryo, öneri. Bulgu yoksa neyi nasıl denetlediğini yaz. Sonucu **PR #60'a yorum** olarak bırak.
+Çıktı: her bulgu için `BLOCK | ORTA | DÜŞÜK`, `dosya:satır`, somut senaryo, öneri. Bulgu yoksa neyi nasıl denetlediğini yaz. Sonucu **PR #62'ye yorum** olarak bırak.
