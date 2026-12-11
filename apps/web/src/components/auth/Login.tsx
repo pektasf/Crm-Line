@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 
 import { api, type Me } from "../../services/api";
+import { Mark } from "../ui/Mark";
 
 export const formValues = (event: FormEvent<HTMLFormElement>) => {
   event.preventDefault();
@@ -29,7 +30,7 @@ export function Login({ me, onDone }: { me: Me; onDone: () => Promise<void> }) {
         onSubmit={(e) => void submit(formValues(e))}
       >
         <span className="logo" aria-hidden="true">
-          i
+          <Mark />
         </span>
         <h1>{me.needsSetup ? "İlk yöneticiyi oluşturun" : "izgi girişi"}</h1>
         {me.needsSetup && (

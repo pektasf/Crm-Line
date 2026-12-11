@@ -1,0 +1,456 @@
+/* Gelen kutusu: liste, arama, sekmeler, sohbet satırı, hat seçici. */
+
+.inbox {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.inbox__empty {
+  display: grid;
+  flex: 1;
+  place-items: center;
+}
+
+.empty__inner {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  max-width: 340px;
+  text-align: center;
+}
+
+.empty__icon {
+  color: var(--accent);
+}
+
+.empty__text {
+  color: var(--muted);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  width: 360px;
+  flex: none;
+  min-height: 0;
+  border-right: 1px solid var(--border-strong);
+  background: var(--surface);
+}
+
+.list__head {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-3) var(--space-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.list__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.list__sub {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.search {
+  position: relative;
+}
+
+.search .icon {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  color: var(--muted);
+}
+
+.search input {
+  padding-left: 34px;
+  background: var(--bg);
+}
+
+/*
+ * Sahiplik sekmeleri: sayı üstte, etiket altta; dört sekme 340px'te tek satıra sığar ve hiçbir
+ * etiket kesilmez. Sığmazsa (büyük yazı, %200 yakınlaştırma) satır yatay kayar, yine kesilmez.
+ */
+.seg {
+  display: flex;
+  gap: 2px;
+  margin-inline: calc(var(--space-1) * -1);
+  overflow-x: auto;
+  scrollbar-width: none;
+  /* Kaydırma ipucu: taşarsa kenarda gölge belirir (yalnız CSS; kaydırınca kaybolur). */
+  background:
+    linear-gradient(to right, var(--surface) 30%, transparent) left / 24px 100% no-repeat local,
+    linear-gradient(to left, var(--surface) 30%, transparent) right / 24px 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, rgb(17 24 39 / 18%), transparent) left / 10px 100%
+      no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, rgb(17 24 39 / 18%), transparent) right / 10px 100%
+      no-repeat scroll;
+}
+
+.seg__btn {
+  display: grid;
+  flex: 1 0 auto;
+  justify-items: center;
+  gap: 1px;
+  min-height: 44px;
+  padding: var(--space-1) var(--space-2) 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-2);
+}
+
+.seg__btn:hover {
+  background: var(--hover);
+}
+
+.seg__btn:focus-visible {
+  outline-offset: -2px;
+}
+
+.seg__count {
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.seg__label {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.seg__btn[aria-pressed="true"] {
+  color: var(--accent);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+.list__filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: 6px;
+}
+
+.list__filters select {
+  min-height: 32px;
+  padding: 4px 6px;
+  font-size: var(--fs-sm);
+  text-overflow: ellipsis;
+}
+
+/* Bağlantı koptu: uyarı + son güncelleme + yeniden dene; satırlar soluk kalır. */
+.list__stale {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--warn-line);
+  background: var(--warn-bg);
+  color: var(--warn);
+  font-size: var(--fs-sm);
+}
+
+.list__stale p {
+  display: flex;
+  flex-basis: 100%;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.list__stale .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.list__ago {
+  flex: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.list__rows {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* Soluk son veri: renk kimliği çekilir, metin kontrastı korunur (saydamlık kullanılmaz). */
+.list__rows--stale .chatrow {
+  background: var(--bg);
+  filter: grayscale(0.85);
+}
+
+.list .empty {
+  padding: var(--space-8) var(--space-4);
+}
+
+.empty--alert .empty__icon {
+  color: var(--warn);
+}
+
+/*
+ * Sohbet satırı (rahat yoğunluk, ~60px). Üst: ad, etiket noktaları, saat. Alt: hat pili,
+ * önizleme, bekleme ve okunmamış rozetleri. Seçili satır: açık yeşil zemin + solda 3px çizgi.
+ * content-visibility: ekran dışındaki satırlar çizilmez (sanallaştırma yerine).
+ */
+.chatrow {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--chatrow-h);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+  content-visibility: auto;
+  contain-intrinsic-size: auto var(--chatrow-h);
+}
+
+.chatrow:hover {
+  background: var(--hover);
+}
+
+.chatrow:focus-visible {
+  outline-offset: -2px;
+}
+
+.chatrow--selected,
+.chatrow--selected:hover {
+  background: var(--accent-weak);
+}
+
+.chatrow--selected::before {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: var(--chatrow-selected);
+  content: "";
+}
+
+.chatrow__body {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.chatrow__top,
+.chatrow__bottom {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.chatrow__name {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chatrow--unread .chatrow__name {
+  font-weight: 750;
+}
+
+.chatrow__tags {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+}
+
+.chatrow__tags .tagdot {
+  width: 8px;
+  height: 8px;
+}
+
+.chatrow__more {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+.chatrow__zoho {
+  display: inline-flex;
+  flex: none;
+  color: var(--warn);
+}
+
+.chatrow__zoho .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.chatrow__time {
+  flex: none;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.chatrow--unread .chatrow__time {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.chatrow__preview {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chatrow--unread .chatrow__preview {
+  color: var(--text-2);
+}
+
+.chatrow__out {
+  font-weight: 600;
+}
+
+/*
+ * Seçili (açık yeşil, 4.15:1) ve üzerine gelinen (--hover, 4.10:1) zeminde --muted AA altında
+ * kalır; soluk metin bir ton koyulaşır.
+ */
+.chatrow:hover .chatrow__preview,
+.chatrow:hover:not(.chatrow--unread) .chatrow__time,
+.chatrow:hover .chatrow__more,
+.chatrow--selected .chatrow__preview,
+.chatrow--selected:not(.chatrow--unread) .chatrow__time,
+.chatrow--selected .chatrow__more {
+  color: var(--text-2);
+}
+
+/* Hat pili: renk yalnız kimliktir (nokta); metin nötr. */
+.linepill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  max-width: min(112px, 40%);
+  padding: 0 6px 0 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.linepill__dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--line);
+}
+
+.linepill__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chatrow .badge {
+  flex: none;
+}
+
+.chatrow--skel {
+  cursor: default;
+}
+
+.chatrow--skel:hover {
+  background: transparent;
+}
+
+.chatrow--skel .chatrow__top,
+.chatrow--skel .chatrow__bottom {
+  height: 18px;
+}
+.picker {
+  position: relative;
+}
+
+.picker__label {
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.picker__panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: var(--z-popover);
+  width: 280px;
+  padding: 8px;
+  box-shadow: var(--shadow);
+}
+
+.picker__panel ul {
+  max-height: 320px;
+  margin-top: 6px;
+  overflow-y: auto;
+}
+
+.picker__panel li button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+}
+
+.picker__panel li button:hover,
+.picker__panel li button[aria-pressed="true"] {
+  background: var(--hover);
+}
+
+.picker__panel small {
+  display: block;
+  color: var(--muted);
+}
+/* Dar liste (telefon): sekme etiketi kısalır ("Bana"); erişilebilir ad tam kalır. */
+@media (max-width: 420px) {
+  .seg__btn {
+    padding-inline: var(--space-1);
+  }
+
+  /* Hat pili yalnız renk noktasına iner; hat adı ipucunda ve satırın erişilebilir adında. */
+  .linepill {
+    gap: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  .linepill__name,
+  .seg__rest {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

@@ -2,10 +2,11 @@ import { useCallback, useEffect, useState } from "react";
 
 import { Login } from "./components/auth/Login";
 import { FollowPage } from "./components/follow/FollowPage";
-import { Inbox } from "./components/inbox/Inbox";
+import { Inbox, InboxPlaceholder } from "./components/inbox/Inbox";
 import { LinesPage } from "./components/lines/LinesPage";
 import { MyLine } from "./components/lines/MyLine";
 import { Rail } from "./components/shell/Rail";
+import { TopBar } from "./components/shell/TopBar";
 import { UsersPage } from "./components/users/UsersPage";
 import { firstTransferNote } from "./domain/zoho";
 import { useHashRoute } from "./lib/use-route";
@@ -43,10 +44,12 @@ export function App() {
 
 function AdminPanel({ user, onLogout }: { user: User; onLogout: () => void }) {
   const route = useHashRoute();
-  const { state, offline, reload } = useLiveState(route.chatId);
+  const { state, offline, updatedAt, reload } = useLiveState(route.chatId);
+  const inbox = route.view === "inbox";
   const waiting = state?.chats.filter((c) => c.waitingSince !== null).length ?? 0;
   const notices = [
-    offline && "Panele ulaşılamıyor; ekrandaki bilgi eski olabilir.",
+    // Gelen kutusunda kopukluk listede (role=alert, yeniden dene) gösterilir; çift duyuru olmasın.
+    offline && !inbox && "Panele ulaşılamıyor; ekrandaki bilgi eski olabilir.",
     state?.killed && "Kapatma anahtarı açık: gönderim ve Zoho yazımı durduruldu.",
     state?.zohoNote,
     state?.backfillNote,
@@ -57,13 +60,18 @@ function AdminPanel({ user, onLogout }: { user: User; onLogout: () => void }) {
     <div className="app">
       <Rail view={route.view} waiting={waiting} name={user.name} onLogout={onLogout} />
       <div className="app__main">
+        <TopBar view={route.view} lines={state?.lines ?? null} offline={offline} />
         {notices.length > 0 && (
           <div className="banner" role="status">
             {notices.join(" · ")}
           </div>
         )}
         {!state ? (
-          <p className="boot">Yükleniyor…</p>
+          inbox ? (
+            <InboxPlaceholder offline={offline} reload={reload} />
+          ) : (
+            <p className="boot">Yükleniyor…</p>
+          )
         ) : route.view === "follow" ? (
           <FollowPage state={state} />
         ) : route.view === "lines" ? (
@@ -71,7 +79,14 @@ function AdminPanel({ user, onLogout }: { user: User; onLogout: () => void }) {
         ) : route.view === "users" ? (
           <UsersPage me={user} state={state} />
         ) : (
-          <Inbox state={state} offline={offline} chatId={route.chatId} reload={reload} />
+          <Inbox
+            state={state}
+            me={user.name}
+            offline={offline}
+            updatedAt={updatedAt}
+            chatId={route.chatId}
+            reload={reload}
+          />
         )}
       </div>
     </div>

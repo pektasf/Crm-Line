@@ -1,0 +1,65 @@
+/* Dar ekran ve hareket tercihi. Bileşen dosyalarından SONRA yüklenir (kaskad). */
+
+@media (max-width: 1200px) {
+  .details {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: var(--z-drawer);
+    box-shadow: var(--shadow);
+  }
+}
+
+@media (max-width: 760px) {
+  .list {
+    width: 100%;
+  }
+
+  .inbox--open .list,
+  .inbox__empty {
+    display: none;
+  }
+
+  .thread__back {
+    display: inline-grid;
+  }
+
+  .thread__head {
+    gap: 6px;
+    padding-inline: 8px;
+  }
+
+  /* Dar ekranda başlıkta yalnız ad, hat ve Zoho düğmesi kalır. */
+  .thread__head > .avatar,
+  .thread__head > .wait,
+  .thread__head p .muted {
+    display: none;
+  }
+
+  .thread__head {
+    gap: 6px;
+    padding-inline: 8px;
+  }
+
+  .thread__head > .avatar,
+  .thread__head > .wait,
+  .thread__head p > .muted {
+    display: none;
+  }
+
+  .details {
+    width: min(340px, 100%);
+  }
+}
+
+/* Hareket azaltma: tüm geçiş ve animasyonlar kapanır (yeni eklenenler dahil). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition: none !important;
+    animation: none !important;
+  }
+}

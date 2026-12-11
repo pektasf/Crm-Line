@@ -1,0 +1,158 @@
+/*
+ * İZGİ tasarım belirteçleri (ADR-017). Görsel dil: sıcak krem zemin, koyu yeşil vurgu,
+ * obsidiyen yan menü. CSP gereği dış yazı tipi ve data: görsel yok.
+ *
+ * Üç katman:
+ *   1) Ham (--p-*): renk paletinin kendisi. YALNIZ bu dosyada kullanılır.
+ *   2) Anlamsal (--bg, --text, --accent, --warn, --on-accent …): anlam taşır; bileşenler
+ *      bunları kullanır. İleride tema (ör. koyu) yalnız bu katmanı yeniden tanımlar.
+ *   3) Bileşen (--rail-*, --topbar-*): tek bileşene özgü; anlamsal katmana bağlanır.
+ * Ölçekler (boşluk, yarıçap, z-index, hareket, yazı) temadan bağımsızdır.
+ * Hat tonu (.line-tone-*) ve etiket rengi (.tag--*) anlam taşıyan ayrı paletlerdir; korunur.
+ */
+:root {
+  /* ---- 1) ham palet ---- */
+  --p-sand-50: #f8f7f4;
+  --p-sand-150: #efece6;
+  --p-sand-200: #e4e1d8;
+  --p-sand-300: #d4d1c8;
+  --p-white: #ffffff;
+  --p-black: #000000;
+
+  --p-ink-900: #111827;
+  --p-ink-700: #374151;
+  --p-ink-500: #6b7280;
+
+  --p-green-950: #0e1512; /* obsidiyen */
+  --p-green-900: #143326;
+  --p-green-850: #1f3a2d;
+  --p-green-800: #1b4332;
+  --p-green-600: #2f855a;
+  --p-green-500: #2d6a4f;
+  --p-green-300: #b7d4c7;
+  --p-green-200: #95d5b2;
+  --p-green-100: #e6f0ec;
+  --p-mist-300: #c9d3cd;
+  --p-mist-500: #8fa39a;
+
+  --p-rust-800: #9a3412;
+  --p-rust-500: #c86d51;
+  --p-rust-200: #f4c7b8;
+  --p-rust-50: #fdf0ec;
+  --p-amber-50: #fdf4dc;
+  --p-amber-200: #ecd193;
+  --p-amber-300: #f2c46d;
+  --p-amber-800: #7a4b00;
+  --p-red-700: #b91c1c;
+  --p-red-50: #fef2f2;
+  --p-blue-800: #1d4e89;
+  --p-blue-600: #1d6fd1;
+
+  /* ---- 2) anlamsal ---- */
+  --bg: var(--p-sand-50);
+  --surface: var(--p-white);
+  --hover: var(--p-sand-150);
+  --border: var(--p-sand-200);
+  --border-strong: var(--p-sand-300);
+
+  --text: var(--p-ink-900);
+  --text-2: var(--p-ink-700);
+  --muted: var(--p-ink-500);
+
+  --accent: var(--p-green-800);
+  --accent-hover: var(--p-green-900);
+  --accent-mid: var(--p-green-500);
+  --accent-weak: var(--p-green-100);
+  --accent-line: var(--p-green-300);
+  --on-accent: var(--p-white);
+
+  --warn: var(--p-rust-800);
+  --warn-bg: var(--p-rust-50);
+  --warn-line: var(--p-rust-200);
+  --on-warn: var(--p-white);
+  --danger: var(--p-red-700);
+  --danger-bg: var(--p-red-50);
+  --on-danger: var(--p-white);
+  --info: var(--p-blue-800);
+  /* Dikkat (bekleme ≥15 dk): amber; uyarı (--warn, pas) ve kritikten (--danger) ayrıdır. */
+  --caution: var(--p-amber-800);
+  --caution-bg: var(--p-amber-50);
+  --caution-line: var(--p-amber-200);
+
+  --status-ok: var(--p-green-600);
+  --status-off: var(--p-rust-500);
+  --tick-read: var(--p-blue-600);
+  --media-bg: var(--p-black);
+  --skeleton: var(--p-sand-150);
+  --scrim: rgb(17 24 39 / 75%);
+  --shadow: 0 8px 24px rgb(17 24 39 / 12%);
+
+  --focus: var(--accent);
+  --focus-on-dark: var(--p-green-200);
+
+  /* ---- ölçekler ---- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+  --radius: var(--radius-md);
+
+  --z-raised: 1;
+  --z-drawer: 10;
+  --z-popover: 20;
+  --z-overlay: 30;
+  --z-modal: 40;
+  --z-toast: 50;
+
+  --dur-fast: 120ms;
+  --dur: 200ms;
+  --dur-slow: 240ms;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --font-sans: system-ui, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --fs-xs: 11px;
+  --fs-sm: 12.5px;
+  --fs-md: 14px;
+  --fs-lg: 16px;
+  --fs-xl: 20px;
+  --fs-2xl: 28px;
+
+  /* ---- 3) bileşen ---- */
+  --rail-bg: var(--p-green-950);
+  --rail-fg: var(--p-mist-300);
+  --rail-fg-strong: var(--p-white);
+  --rail-fg-muted: var(--p-mist-500);
+  --rail-line: rgb(255 255 255 / 8%);
+  --rail-hover-bg: rgb(255 255 255 / 6%);
+  --rail-active-bg: var(--p-green-850);
+  --rail-indicator: var(--p-green-200);
+  --rail-badge-bg: var(--p-amber-300);
+  --rail-badge-fg: var(--p-green-950);
+  --rail-w: 64px;
+  --rail-w-open: 216px;
+  --rail-w-narrow: 56px;
+
+  --topbar-h: 48px;
+
+  /* Sohbet listesi satırı (rahat yoğunluk); iskelet ve content-visibility aynı ölçüyü kullanır. */
+  --chatrow-h: 60px;
+  --chatrow-selected: var(--accent);
+
+  color-scheme: light;
+  font-family: var(--font-sans);
+  font-size: var(--fs-md);
+  line-height: 1.45;
+  color: var(--text);
+  background: var(--bg);
+}

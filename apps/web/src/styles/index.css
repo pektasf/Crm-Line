@@ -1,0 +1,19 @@
+/*
+ * Stil giriş noktası. Sıra kaskadın parçasıdır: eski tek styles.css'teki kural sırasını
+ * birebir korur. Yeni dosya eklerken sırayı bilinçli seç; dar ekran kuralları en sonda kalır.
+ */
+@import "./tokens.css";
+@import "./base.css";
+@import "./ui.css";
+@import "./shell.css";
+@import "../components/inbox/inbox.css";
+@import "../components/inbox/thread.css";
+@import "../components/inbox/composer.css";
+@import "../components/inbox/viewer.css";
+@import "../components/inbox/details.css";
+@import "./page.css";
+@import "../components/lines/lines.css";
+@import "./forms.css";
+@import "../components/auth/login.css";
+@import "./responsive.css";
+@import "../components/inbox/notes.css";

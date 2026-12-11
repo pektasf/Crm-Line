@@ -1,0 +1,152 @@
+/* Sohbet: başlık, mesaj akışı, gün çipi, mesaj balonu, teslim işareti. */
+
+.thread {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.thread__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 72px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border-strong);
+  background: var(--surface);
+}
+
+.thread__head h2,
+.thread__head p {
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.thread__head h2 {
+  text-overflow: ellipsis;
+}
+
+.thread__head p {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 12px;
+}
+
+.thread__back {
+  display: none;
+}
+
+.thread__head h2,
+.thread__head p > .muted {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.thread__head p > .linetag {
+  flex: none;
+}
+
+.thread__messages {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px 24px;
+  overflow-y: auto;
+}
+
+.thread__item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.daychip {
+  align-self: center;
+  margin: 8px 0;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--hover);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.msg {
+  display: flex;
+  align-self: flex-start;
+  flex-direction: column;
+  gap: 4px;
+  max-width: min(65ch, 85%);
+  padding: 8px 11px;
+  border: 1px solid var(--border);
+  border-radius: 4px 14px 14px;
+  background: var(--surface);
+}
+
+.msg--out {
+  align-self: flex-end;
+  border-color: var(--accent-line);
+  border-radius: 14px 4px 14px 14px;
+  background: var(--accent-weak);
+}
+
+.msg__text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.msg__meta {
+  align-self: flex-end;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.msg__image {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.msg img,
+.msg video {
+  display: block;
+  max-width: 100%;
+  max-height: 320px;
+  border-radius: 8px;
+}
+
+.msg audio {
+  width: 260px;
+  max-width: 100%;
+}
+
+.msg__file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+
+.msg__missing {
+  display: flex;
+  gap: 6px;
+  color: var(--warn);
+}
+
+.tick {
+  margin-left: 5px;
+}
+
+.tick--read,
+.tick--played {
+  color: var(--tick-read);
+}
+
+.tick--failed {
+  color: var(--danger);
+  font-weight: 700;
+}

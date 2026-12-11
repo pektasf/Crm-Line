@@ -1,26 +1,32 @@
 import { useState } from "react";
 
-import type { Tab } from "../../domain/inbox";
+import type { Status, Tab } from "../../domain/inbox";
 import type { StateView } from "../../services/api";
 import { EmptyState } from "../ui/EmptyState";
-import { ChatList } from "./ChatList";
+import { ChatList, ChatListPlaceholder } from "./ChatList";
 import { Conversation } from "./Conversation";
 import { DetailsPanel } from "./DetailsPanel";
 
 export function Inbox({
   state,
+  me,
   offline,
+  updatedAt,
   chatId,
   reload,
 }: {
   state: StateView;
+  /** Panel kullanıcısının adı ("Bana atanan" sekmesi). */
+  me: string;
   offline: boolean;
+  updatedAt: number | null;
   chatId: string | null;
   reload: () => Promise<void>;
 }) {
   const [query, setQuery] = useState("");
   const [lineId, setLineId] = useState(() => sessionStorage.getItem("izgi-hat") ?? "");
   const [tab, setTab] = useState<Tab>("all");
+  const [status, setStatus] = useState<Status>("");
   const [tagId, setTagId] = useState("");
   // Kullanıcı kartındaki "sahibi olduğu sohbetler" buraya taşır (yalnız yönetici ekranı).
   const [owner, setOwner] = useState(() => sessionStorage.getItem("izgi-sahip") ?? "");
@@ -30,25 +36,43 @@ export function Inbox({
     sessionStorage.setItem("izgi-hat", id);
     setLineId(id);
   };
+  const selectOwner = (next: string) => {
+    sessionStorage.setItem("izgi-sahip", next);
+    setOwner(next);
+  };
+  const clear = () => {
+    setQuery("");
+    setTab("all");
+    setStatus("");
+    setTagId("");
+    selectLine("");
+    selectOwner("");
+  };
 
   return (
     <div className={chat ? "inbox inbox--open" : "inbox"}>
       <ChatList
         state={state}
+        me={me}
         selected={chatId}
-        query={query}
-        onQuery={setQuery}
-        lineId={state.lines.some((l) => l.id === lineId) ? lineId : ""}
-        onLine={selectLine}
-        tab={tab}
-        onTab={setTab}
-        tagId={state.tags.some((t) => t.id === tagId) ? tagId : ""}
-        onTag={setTagId}
-        owner={owner}
-        onOwner={(next) => {
-          sessionStorage.setItem("izgi-sahip", next);
-          setOwner(next);
+        filters={{
+          query,
+          lineId: state.lines.some((l) => l.id === lineId) ? lineId : "",
+          tab,
+          status,
+          tagId: state.tags.some((t) => t.id === tagId) ? tagId : "",
+          owner,
         }}
+        onQuery={setQuery}
+        onLine={selectLine}
+        onTab={setTab}
+        onStatus={setStatus}
+        onTag={setTagId}
+        onOwner={selectOwner}
+        onClear={clear}
+        offline={offline}
+        updatedAt={updatedAt}
+        onRetry={reload}
       />
       {chat ? (
         <Conversation
@@ -79,6 +103,22 @@ export function Inbox({
           onClose={() => setDetails(false)}
         />
       )}
+    </div>
+  );
+}
+
+/** Veri henüz yokken gelen kutusu yerleşimi: liste iskeleti ya da bağlantı hatası. */
+export function InboxPlaceholder({
+  offline,
+  reload,
+}: {
+  offline: boolean;
+  reload: () => Promise<void>;
+}) {
+  return (
+    <div className="inbox">
+      <ChatListPlaceholder offline={offline} onRetry={reload} />
+      <div className="inbox__empty" />
     </div>
   );
 }

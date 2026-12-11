@@ -1,0 +1,45 @@
+/* Yanıt kutusu. */
+
+.composer {
+  display: grid;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--border-strong);
+  background: var(--surface);
+}
+
+.composer--idle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.composer--idle span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.composer--active {
+  border-top: 3px solid var(--warn);
+}
+
+.composer__bar {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--warn);
+}
+
+.composer__row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.composer textarea {
+  flex: 1;
+  resize: none;
+}

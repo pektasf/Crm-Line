@@ -13,10 +13,22 @@ sandbox API'sine bağlandı. Canlı/pilot veri ve dağıtım Faz D kararına ba�
 - JSON sözleşmesi `apps/sandbox/src/api-types.ts`'tedir. Arayüz bu dosyadan **yalnızca tür**
   içe aktarır; çalışma zamanında uygulamalar birbirine bağlanmaz.
 - Yönlendirme bağımlılıksız ve hash tabanlıdır: `#/inbox/:id`, `#/follow`, `#/lines`, `#/users`.
-- Stil tek `src/styles.css`'tedir (sıcak zemin, koyu yeşil). Tailwind ve UI kütüphanesi yoktur.
+- Stil `src/styles/index.css` giriş noktasından `@import` sırasıyla yüklenir: `styles/{tokens,base,ui,shell,page,forms,responsive}.css`
+  ve bileşen CSS'i (`components/inbox/*.css`, `lines/`, `auth/`, `users/`). Belirteçler üç katmanlıdır
+  (ham → anlamsal → bileşen, ADR-017). Tailwind ve UI kütüphanesi yoktur.
 - Hesaplar `src/domain/` altında saf TypeScript'tir ve Vitest ile test edilir.
 - Yönetici varsayılan olarak izler; yazma kutusu "Müdahale et" ile açılır. Sunucudaki gönderim
   kapısı müdahaleyle açılır, "İzlemeye dön" veya sohbetten çıkışla kapanır.
+
+## Tasarım dilimi 1 (K39, 2026-12-11)
+
+- `styles.css` mekanik olarak bölündü; derleme çıktısı bölme öncesiyle bayt bayt aynıdır
+  (kanıt: `docs/devir/tasarim-dilim1-notlar.md`).
+- Kabuk: koyu obsidiyen yan menü (daralmış 64px / genişlemiş 216px, tercih `localStorage`
+  `izgi.rail.open`; 760px altında hep 56px) ve 48px üst çubuk (konum, "x/y hat çevrimiçi", canlı/kopuk).
+  Uyarı bandı üst çubuğun altında korunur.
+- İZGİ işareti `components/ui/Mark.tsx` (tek renk satır içi SVG); giriş ve danışman kartı aynı işareti kullanır.
+- **Rotalar değişmedi.** `#/reports` ve `#/settings` ile ⌘K ve `?` düğmeleri sonraki dilimlerde eklenir.
 
 ## Neden
 
