@@ -2,15 +2,14 @@
 
 .topbar__search {
   display: inline-flex;
-  flex: 0 1 280px;
   align-items: center;
   gap: var(--space-2);
+  width: 100%;
   min-width: 0;
-  min-height: 32px;
-  margin-left: auto;
-  padding: 0 var(--space-3);
+  min-height: 34px;
+  padding: 0 6px 0 var(--space-3);
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-md);
   background: var(--bg);
   color: var(--muted);
   font-size: var(--fs-sm);
@@ -31,8 +30,8 @@
 }
 
 .topbar__search svg {
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
 }
 
 kbd {
@@ -57,10 +56,10 @@ kbd {
 .help {
   padding: 0;
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-xl);
   background: var(--surface);
   color: var(--text);
-  box-shadow: 0 16px 48px rgb(17 24 39 / 28%);
+  box-shadow: var(--shadow-lg);
 }
 
 .palette::backdrop,
@@ -244,9 +243,17 @@ kbd {
   text-decoration: line-through;
 }
 
+/* J/K ipucu yalnız geniş ekranda (bilgi kısayol yardımında da var). */
+@media (max-width: 1279px) {
+  .topbar__keys {
+    display: none;
+  }
+}
+
 @media (max-width: 760px) {
   .topbar__search {
-    flex: 0 0 auto;
+    width: auto;
+    padding: 0 var(--space-2);
   }
 
   .topbar__search-text,

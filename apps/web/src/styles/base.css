@@ -38,10 +38,9 @@ h2 {
 }
 
 h3 {
-  font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--muted);
+  color: var(--text);
+  font-size: var(--fs-ui);
+  font-weight: 600;
 }
 
 a {
@@ -78,8 +77,8 @@ select,
 textarea {
   width: 100%;
   padding: 8px 10px;
-  border: 1px solid var(--border-strong);
-  border-radius: 8px;
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-md);
   background: var(--surface);
 }
 

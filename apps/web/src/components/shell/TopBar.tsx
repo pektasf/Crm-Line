@@ -1,12 +1,12 @@
 import { lineHealth } from "../../domain/shell";
 import type { View } from "../../lib/route";
 import type { LineView } from "../../services/api";
-import { isMac } from "../../lib/key-target";
+import { isMac, shortcutsOn } from "../../lib/key-target";
 import { modKeyLabel } from "../../domain/shortcuts";
 import { Icon } from "../ui/Icon";
 import { viewLabel } from "./nav";
 
-/** Üst çubuk (48px): konum, hat sağlığı ve canlı bağlantı göstergesi. */
+/** Üst çubuk (52px): konum, ortada komut paleti araması, hat sağlığı ve canlı bağlantı. */
 export function TopBar({
   view,
   lines,
@@ -31,23 +31,31 @@ export function TopBar({
       </nav>
       <button type="button" className="topbar__search" onClick={onPalette}>
         <Icon name="search" />
-        <span className="topbar__search-text">Ara ve git</span>
+        <span className="topbar__search-text">Sohbet, hat veya kullanıcı ara…</span>
         <kbd aria-hidden="true">{modKeyLabel(isMac())} K</kbd>
         <span className="sr-only">(komut paleti)</span>
       </button>
       <div className="topbar__status">
+        {view === "inbox" && shortcutsOn() && (
+          <span className="topbar__keys" aria-hidden="true">
+            <kbd>J</kbd>
+            <kbd>K</kbd> Gezin
+          </span>
+        )}
         {health && (
-          <span className={`pill pill--${health.level === "ok" ? "ok" : "warn"}`}>
+          <a href="#/lines" className={`pill pill--${health.level === "ok" ? "ok" : "warn"}`}>
             <Icon name={health.level === "ok" ? "phone" : "alert"} />
             {health.level === "none" ? (
               "Hat yok"
             ) : (
               <span>
-                {health.online}/{health.total}
-                <span className="pill__more"> hat çevrimiçi</span>
+                <b>
+                  {health.online}/{health.total}
+                </b>
+                <span className="pill__more"> hat bağlı</span>
               </span>
             )}
-          </span>
+          </a>
         )}
         <span className={offline ? "pill pill--warn" : "pill pill--live"}>
           {offline ? <Icon name="alert" /> : <span className="livedot" aria-hidden="true" />}

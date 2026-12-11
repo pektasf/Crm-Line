@@ -1,4 +1,4 @@
-import type { LineView } from "../services/api";
+import type { ChatView, LineView } from "../services/api";
 
 export type LineHealth = {
   online: number;
@@ -18,3 +18,65 @@ export function lineHealth(lines: readonly LineView[]): LineHealth {
 /** Yan menü genişlik tercihi (localStorage). Bilinmeyen değer daralmış sayılır. */
 export const RAIL_PREF_KEY = "izgi.rail.open";
 export const readRailOpen = (stored: string | null) => stored === "1";
+
+/** Yan menü rozetleri: okunmamış sohbet, yanıt bekleyen sohbet, bağlı olmayan hat sayısı. */
+export function railBadges(
+  chats: readonly Pick<ChatView, "unread" | "waitingSince">[],
+  lines: readonly LineView[],
+) {
+  return {
+    unread: chats.filter((c) => c.unread > 0).length,
+    waiting: chats.filter((c) => c.waitingSince !== null).length,
+    lineAlerts: lines.filter((l) => l.status !== "WORKING").length,
+  };
+}
+
+export type StatusTone = "ok" | "caution" | "info" | "neutral" | "warn";
+
+/**
+ * Hat durumu → rozet tonu ve ikon (tasarım aşama 1 §3.7). Etiket metni `statusLabel`'dan gelir;
+ * renk tek başına anlam taşımaz. Bilinmeyen/hata durumları uyarı sayılır.
+ */
+export function lineStatusTone(status: string): {
+  tone: StatusTone;
+  icon: "check" | "qr" | "refresh" | "pause" | "alert";
+} {
+  if (status === "WORKING") return { tone: "ok", icon: "check" };
+  if (status === "SCAN_QR_CODE") return { tone: "caution", icon: "qr" };
+  if (status === "STARTING") return { tone: "info", icon: "refresh" };
+  if (status === "STOPPED" || status === "NONE") return { tone: "neutral", icon: "pause" };
+  return { tone: "warn", icon: "alert" };
+}
+
+/** Sohbet listesi satır yoğunluğu (localStorage). Varsayılan sıkı; yalnız "comfy" rahat sayılır. */
+export const DENSITY_PREF_KEY = "izgi.list.density";
+export type Density = "compact" | "comfy";
+export const readDensity = (stored: string | null): Density =>
+  stored === "comfy" ? "comfy" : "compact";
+
+/** Hatlar görünüm tercihi (localStorage). Varsayılan tablo. */
+export const LINES_VIEW_PREF_KEY = "izgi.lines.view";
+export type LinesView = "table" | "cards";
+export const readLinesView = (stored: string | null): LinesView =>
+  stored === "cards" ? "cards" : "table";
+
+export type LineStatusFilter = "all" | "ok" | "attention";
+
+/** Hatlar süzgeci: durum (bağlı / dikkat) ve hat ya da kullanıcı adında arama (Türkçe küçük harf). */
+export function filterLines<T extends LineView>(
+  lines: readonly T[],
+  status: LineStatusFilter,
+  query: string,
+  userName: (userId: string | null) => string,
+): T[] {
+  const q = query.trim().toLocaleLowerCase("tr");
+  return lines.filter((l) => {
+    if (status === "ok" && l.status !== "WORKING") return false;
+    if (status === "attention" && l.status === "WORKING") return false;
+    if (!q) return true;
+    return (
+      l.name.toLocaleLowerCase("tr").includes(q) ||
+      userName(l.userId).toLocaleLowerCase("tr").includes(q)
+    );
+  });
+}

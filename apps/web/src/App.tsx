@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { PaletteItem, PaletteSource } from "./domain/palette";
+import { railBadges } from "./domain/shell";
 import { navigate } from "./lib/use-route";
 
 import { Login } from "./components/auth/Login";
@@ -13,6 +14,8 @@ import { Rail } from "./components/shell/Rail";
 import { ShortcutHelp } from "./components/shell/ShortcutHelp";
 import { requestComposer, useAppKeys } from "./components/shell/use-app-keys";
 import { TopBar } from "./components/shell/TopBar";
+import { EmptyState } from "./components/ui/EmptyState";
+import { Icon } from "./components/ui/Icon";
 import { useHashRoute } from "./lib/use-route";
 import { api, type Me, type User } from "./services/api";
 import { useLiveState } from "./state/use-live-state";
@@ -94,18 +97,23 @@ function AdminPanel({ user, onLogout }: { user: User; onLogout: () => void }) {
     else if (id === "help") setOverlay("help");
     else if (id === "logout") onLogout();
   };
-  const waiting = state?.chats.filter((c) => c.waitingSince !== null).length ?? 0;
+  const counts = useMemo(() => railBadges(chats ?? [], lines ?? []), [chats, lines]);
   const notices = [
     // Gelen kutusunda kopukluk listede (role=alert, yeniden dene) gösterilir; çift duyuru olmasın.
     offline && !inbox && "Panele ulaşılamıyor; ekrandaki bilgi eski olabilir.",
-    state?.killed && "Kapatma anahtarı açık: gönderim ve Zoho yazımı durduruldu.",
     state?.zohoNote,
     state?.backfillNote,
   ].filter((n): n is string => !!n);
 
   return (
     <div className="app">
-      <Rail view={route.view} waiting={waiting} name={user.name} onLogout={onLogout} />
+      <Rail
+        view={route.view}
+        counts={counts}
+        name={user.name}
+        role={user.role}
+        onLogout={onLogout}
+      />
       <div className="app__main">
         <TopBar
           view={route.view}
@@ -114,14 +122,35 @@ function AdminPanel({ user, onLogout }: { user: User; onLogout: () => void }) {
           onPalette={() => setOverlay("palette")}
           onHelp={() => setOverlay("help")}
         />
+        {state?.killed && (
+          <div className="banner banner--danger" role="status">
+            <Icon name="shield" />
+            Kapatma anahtarı açık: gönderim ve Zoho yazımı durduruldu.
+            {route.view !== "follow" && <a href="#/follow">İşletme'ye git</a>}
+          </div>
+        )}
         {notices.length > 0 && (
           <div className="banner" role="status">
+            <Icon name="alert" />
             {notices.join(" · ")}
           </div>
         )}
         {!state ? (
           inbox ? (
             <InboxPlaceholder offline={offline} reload={reload} />
+          ) : offline ? (
+            <div className="page page--center">
+              <EmptyState
+                alert
+                icon="alert"
+                title="Bilgi yüklenemedi"
+                description="Panel sunucusuna ulaşılamıyor. Bağlantınızı denetleyip yeniden deneyin."
+              >
+                <button type="button" className="btn" onClick={() => void reload()}>
+                  <Icon name="refresh" /> Yeniden dene
+                </button>
+              </EmptyState>
+            </div>
           ) : (
             <PageSkeleton />
           )

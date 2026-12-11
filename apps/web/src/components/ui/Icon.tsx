@@ -4,6 +4,7 @@ export type IconName =
   | "inbox"
   | "phone"
   | "grid"
+  | "list"
   | "users"
   | "chart"
   | "search"
@@ -54,6 +55,12 @@ const PATHS: Record<IconName, ReactNode> = {
       <rect x="13.5" y="3.5" width="7" height="7" rx="1.5" />
       <rect x="3.5" y="13.5" width="7" height="7" rx="1.5" />
       <rect x="13.5" y="13.5" width="7" height="7" rx="1.5" />
+    </>
+  ),
+  list: (
+    <>
+      <path d="M8.5 6h12M8.5 12h12M8.5 18h12" />
+      <path d="M3.5 6h1M3.5 12h1M3.5 18h1" />
     </>
   ),
   users: (

@@ -13,23 +13,47 @@
   min-height: 0;
 }
 
+/* Üst çubuk altı bant: uyarı (bağlantı, Zoho, geri yükleme) ve kritik (kapatma anahtarı). */
 .banner {
-  padding: 8px 16px;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 36px;
+  padding: var(--space-2) var(--space-6);
   border-bottom: 1px solid var(--warn-line);
   background: var(--warn-bg);
   color: var(--warn);
+  font-size: var(--fs-ui);
 }
 
-/* ---- üst çubuk (48px) ---- */
+.banner .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.banner--danger {
+  border-bottom-color: var(--danger);
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.banner a {
+  margin-left: auto;
+  font-weight: 600;
+  text-underline-offset: 2px;
+}
+
+/* ---- üst çubuk (52px): konum | ortada arama | durum ---- */
 
 .topbar {
-  display: flex;
+  display: grid;
   flex: none;
+  grid-template-columns: 1fr minmax(240px, 420px) 1fr;
   align-items: center;
-  justify-content: space-between;
   gap: var(--space-4);
   height: var(--topbar-h);
-  padding: 0 var(--space-4) 0 var(--space-6);
+  padding: 0 var(--space-6);
   border-bottom: 1px solid var(--border);
   background: var(--surface);
 }
@@ -42,25 +66,24 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  font-size: 13px;
+  font-size: var(--fs-ui);
   white-space: nowrap;
 }
 
-/* Ayraç süstür: ekran okuyucuya metin vermesin diye çizgiyle çizilir. */
+/* Ayraç süstür: CSS ile çizilir, ekran okuyucuya metin vermez. */
 .crumbs li + li::before {
   content: "";
   display: inline-block;
-  width: 6px;
-  height: 6px;
+  width: 1.5px;
+  height: 14px;
   margin-right: var(--space-2);
-  border-top: 1.5px solid var(--border-strong);
-  border-right: 1.5px solid var(--border-strong);
-  transform: translateY(-1px) rotate(45deg);
+  background: var(--border-strong);
+  transform: translateY(2px) rotate(20deg);
 }
 
 .crumbs__root {
-  color: var(--muted);
-  font-weight: 600;
+  color: var(--text);
+  font-weight: 700;
   letter-spacing: 0.02em;
 }
 
@@ -73,25 +96,45 @@
 
 .topbar__status {
   display: flex;
-  flex: none;
   align-items: center;
-  gap: var(--space-2);
+  justify-content: flex-end;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.topbar__keys {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
 }
 
 .pill {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 26px;
+  min-height: 30px;
   padding: 0 var(--space-3) 0 10px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  background: var(--bg);
+  border-radius: var(--radius-md);
+  background: var(--surface);
   color: var(--text-2);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
+  text-decoration: none;
   white-space: nowrap;
+}
+
+a.pill:hover {
+  border-color: var(--border-strong);
+  background: var(--bg);
+}
+
+.pill b {
+  font-weight: 600;
 }
 
 .pill .icon {
@@ -119,15 +162,14 @@
   background: var(--status-ok);
 }
 
-/* ---- yan menü: koyu obsidiyen, daralmış 64px / genişlemiş 216px ---- */
+/* ---- yan menü: koyu obsidiyen, daralmış 68px / genişlemiş 224px ---- */
 
 .rail {
   display: flex;
   flex: none;
   flex-direction: column;
-  gap: var(--space-1);
   width: var(--rail-w);
-  padding: var(--space-3) var(--space-2);
+  padding: var(--space-4) var(--space-3);
   overflow: hidden auto;
   background: var(--rail-bg);
   color: var(--rail-fg);
@@ -143,25 +185,67 @@
 
 .rail__brand {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  min-height: 40px;
-  padding-inline: 12px;
-  color: var(--rail-indicator);
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+.rail__tile {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: var(--radius-lg);
+  background: var(--rail-brand-bg);
+  color: var(--rail-brand-fg);
+}
+
+.rail__tile .mark {
+  width: 22px;
+  height: 22px;
 }
 
 .rail__word {
   display: none;
+  flex: 1;
   color: var(--rail-fg-strong);
-  font-size: var(--fs-lg);
+  font-size: 15px;
   font-weight: 700;
   letter-spacing: 0.04em;
 }
 
+.rail__toggle,
+.rail__logout {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--rail-hover-bg);
+  color: var(--rail-fg);
+}
+
+.rail__toggle:hover,
+.rail__logout:hover {
+  color: var(--rail-fg-strong);
+}
+
+.rail__toggle .icon {
+  width: 16px;
+  height: 16px;
+  transform: rotate(-90deg);
+  transition: transform var(--dur) var(--ease);
+}
+
 .rail__items {
   display: grid;
-  gap: var(--space-1);
-  margin-top: var(--space-4);
+  gap: 6px;
+  margin-top: var(--space-5);
 }
 
 .rail__btn {
@@ -171,12 +255,12 @@
   gap: var(--space-3);
   width: 100%;
   min-height: 40px;
-  padding: 0 15px;
+  padding: 0 13px;
   border: 0;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   background: transparent;
   color: var(--rail-fg);
-  font-size: 13px;
+  font-size: var(--fs-ui);
   font-weight: 500;
   text-align: left;
   text-decoration: none;
@@ -188,22 +272,12 @@
   color: var(--rail-fg-strong);
 }
 
-.rail__btn[aria-current="page"] {
+/* Etkin bölüm: dolu yeşil hap (rail'e karşı 3.53:1, beyaz metin 5.25:1) + kalın yazı. */
+.rail__btn[aria-current="page"],
+.rail__btn[aria-current="page"]:hover {
   background: var(--rail-active-bg);
   color: var(--rail-fg-strong);
   font-weight: 600;
-}
-
-/* Etkin bölüm: menü kenarında 3px yeşil şerit (renk tek başına değil, zemin de değişir). */
-.rail__btn[aria-current="page"]::before {
-  content: "";
-  position: absolute;
-  top: 9px;
-  bottom: 9px;
-  left: calc(-1 * var(--space-2));
-  width: 3px;
-  border-radius: 0 3px 3px 0;
-  background: var(--rail-indicator);
 }
 
 /* Daralmışken ad görünmez ama bağlantının erişilebilir adı olarak kalır. */
@@ -218,14 +292,14 @@
 
 .rail__badge {
   position: absolute;
-  top: 3px;
-  right: 3px;
+  top: 2px;
+  right: 2px;
   display: inline-grid;
   place-items: center;
-  min-width: 18px;
+  min-width: 20px;
   height: 18px;
-  padding: 0 5px;
-  border-radius: var(--radius-pill);
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
   background: var(--rail-badge-bg);
   box-shadow: 0 0 0 2px var(--rail-bg);
   color: var(--rail-badge-fg);
@@ -234,30 +308,103 @@
   font-variant-numeric: tabular-nums;
 }
 
+.rail__badge--wait {
+  background: var(--rail-badge-wait-bg);
+  color: var(--rail-badge-wait-fg);
+}
+
+.rail__badge--warn {
+  background: var(--rail-badge-warn-bg);
+  color: var(--rail-badge-warn-fg);
+}
+
+/* Daralmışta nötr rozet koyu kalır; seçilebilsin diye açık zemin alır. */
+.rail:not(.rail--open) .rail__badge:not(.rail__badge--wait, .rail__badge--warn) {
+  background: var(--rail-fg);
+  color: var(--rail-bg);
+}
+
+[aria-current="page"] > .rail__badge:not(.rail__badge--wait, .rail__badge--warn) {
+  background: var(--rail-badge-active-bg);
+  color: var(--rail-fg-strong);
+}
+
 .rail__spacer {
   flex: 1;
 }
 
-.rail__toggle .icon {
-  transform: rotate(-90deg);
-  transition: transform var(--dur) var(--ease);
+.rail__foot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--rail-line);
+}
+
+.rail__avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 50%;
+  background: var(--rail-badge-bg);
+  color: var(--rail-fg);
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .rail__user {
   display: none;
+  flex: 1;
+  min-width: 0;
+}
+
+.rail__name,
+.rail__role {
+  display: block;
   overflow: hidden;
-  padding: var(--space-2) 15px var(--space-1);
-  border-top: 1px solid var(--rail-line);
-  color: var(--rail-fg-muted);
-  font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.rail__name {
+  color: var(--rail-fg-strong);
+  font-size: var(--fs-ui);
+  font-weight: 600;
+}
+
+.rail__role {
+  color: var(--rail-fg-muted);
+  font-size: var(--fs-xs);
+}
+
+.rail__logout {
+  width: 32px;
+  height: 32px;
+  background: transparent;
+}
+
+.rail__logout:hover {
+  background: var(--rail-hover-bg);
+}
+
+.rail--open .rail__brand {
+  flex-wrap: nowrap;
+  justify-content: flex-start;
 }
 
 .rail--open .rail__word,
 .rail--open .rail__user {
   display: block;
   animation: rail-fade var(--dur) var(--ease);
+}
+
+.rail--open .rail__foot {
+  flex-direction: row;
+  gap: 10px;
 }
 
 .rail--open .rail__label {
@@ -295,10 +442,6 @@
     padding-inline: var(--space-1);
   }
 
-  .rail__btn[aria-current="page"]::before {
-    left: calc(-1 * var(--space-1));
-  }
-
   .rail--open .rail__label {
     position: absolute;
     width: 1px;
@@ -311,6 +454,10 @@
     box-shadow: 0 0 0 2px var(--rail-bg);
   }
 
+  .rail--open .rail__foot {
+    flex-direction: column;
+  }
+
   .rail--open .rail__word,
   .rail--open .rail__user,
   .rail__toggle {
@@ -318,7 +465,9 @@
   }
 
   .topbar {
+    grid-template-columns: 1fr auto auto;
     padding-inline: var(--space-3);
+    gap: var(--space-2);
   }
 
   .crumbs__root {
