@@ -165,6 +165,54 @@
   text-overflow: ellipsis;
 }
 
+/* Hat çipi (yönetici, gelen kutusu): hat adı + × ile süzgeç kalkar (liste süzgeç çipiyle aynı). */
+.crumbs__chip[aria-current="page"] {
+  font-weight: 600;
+}
+
+.crumbchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  max-width: 240px;
+  min-height: 24px;
+  padding: 0 2px 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--accent-weak);
+  color: var(--accent);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.crumbchip__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.crumbchip__x {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+}
+
+.crumbchip__x:hover {
+  background: var(--accent-line);
+}
+
+.crumbchip__x .icon {
+  width: 12px;
+  height: 12px;
+}
+
 .topbar__status {
   display: flex;
   flex: none;
@@ -252,12 +300,19 @@ a.pill:hover {
 
 /* ---- yan menü (ray): beyaz, daralmış 64px / genişlemiş 232px / ≤760px 56px ---- */
 
+/*
+ * Ray kaydırması öğe listesine alınır (dilim 2b): ray yatayda yalnız kırpar (genişlik geçişinde
+ * metin taşmasın), hat seçicisi açıkken kırpmaz; açılır panel ray dışına (sağa) taşabilir.
+ * z-index: panel içerik alanının üstünde, örtülerin (palet, yardım) altında kalır.
+ */
 .rail {
+  position: relative;
+  z-index: var(--z-popover);
   display: flex;
   flex: none;
   flex-direction: column;
   width: var(--rail-w);
-  overflow: hidden auto;
+  overflow: clip visible;
   /* #61 istisnası: genişlik geçişi; simetrik eğriyle açılma/daralma yumuşak. */
   transition: width var(--dur-slow) var(--ease-in-out);
   border-right: 1px solid var(--rail-edge);
@@ -267,6 +322,10 @@ a.pill:hover {
 
 .rail--open {
   width: var(--rail-w-open);
+}
+
+.rail:has(.railpick__btn[aria-expanded="true"]) {
+  overflow: visible;
 }
 
 /*
@@ -353,8 +412,169 @@ a.pill:hover {
 
 .rail__items {
   display: grid;
+  flex: 0 1 auto;
+  align-content: start;
   gap: var(--space-1);
+  min-height: 0;
   padding: var(--space-2) var(--space-3);
+  overflow: hidden auto;
+}
+
+/*
+ * Hat seçicisi (yalnız yönetici): daralmışken yalnız durum noktası (ad title + sr-only metinde),
+ * genişlemişken "Tüm hatlar (N)" ya da hat adı + durum ve altında hat sağlığı bağlantısı.
+ */
+.rail__lines {
+  display: grid;
+  flex: none;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3) 0;
+}
+
+.railpick__btn {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: var(--rail-item-h);
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: var(--rail-item-radius);
+  background: transparent;
+  color: var(--rail-fg-strong);
+  text-align: left;
+}
+
+.railpick__btn::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--rail-hover-bg);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.railpick__btn:hover::before,
+.railpick__btn[aria-expanded="true"]::before {
+  opacity: 1;
+}
+
+.railpick__text,
+.railpick__btn > .icon,
+.rail__health {
+  display: none;
+}
+
+.railpick__text {
+  flex: 1;
+  min-width: 0;
+}
+
+.railpick__name,
+.railpick__meta {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.railpick__name {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.railpick__meta {
+  color: var(--rail-fg-muted);
+  font-size: var(--fs-xs);
+}
+
+.railpick__btn > .icon {
+  width: var(--rail-icon);
+  height: var(--rail-icon);
+  flex: none;
+  color: var(--rail-fg-muted);
+}
+
+/* Açılır panel: daralmış rayda düğmenin sağına, genişlemişte altına açılır (konum yalnız CSS). */
+.railpick > .picker__panel {
+  top: 0;
+  right: auto;
+  left: calc(100% + var(--space-4));
+}
+
+.rail--open .railpick > .picker__panel {
+  top: calc(100% + var(--space-1));
+  left: 0;
+}
+
+.rail--open .rail__lines {
+  padding-top: var(--space-3);
+}
+
+.rail--open .railpick__btn {
+  justify-content: flex-start;
+  min-height: 40px;
+  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
+  border-color: var(--rail-line);
+}
+
+.rail--open .railpick__text {
+  display: block;
+  animation: rail-fade var(--dur-slow) var(--ease-out);
+}
+
+.rail--open .railpick__btn > .icon {
+  display: block;
+}
+
+/* Hat sağlığı (x/y bağlı): yöneticide üst çubuktaki hap yerine burada (≥761px, genişlemiş ray). */
+.rail--open .rail__health {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 24px;
+  padding: 0 var(--space-3);
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  color: var(--rail-fg-muted);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.rail__health b {
+  font-weight: 600;
+}
+
+.rail__health .icon {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+
+.rail__health:hover {
+  color: var(--rail-fg-strong);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.rail__health--warn,
+.rail__health--warn:hover {
+  color: var(--warn);
+}
+
+@media (min-width: 761px) {
+  .app:has(.rail--open .rail__health) .topbar__health--admin {
+    display: none;
+  }
 }
 
 /*
@@ -549,8 +769,14 @@ a.pill:hover {
   animation: rail-fade var(--dur-slow) var(--ease-out);
 }
 
+/* Öğe listesi kendi kaydırıcısıdır: ilk öğenin odak halkası (2px + 2px) kırpılmasın diye 4px üst
+   dolgu; bölüm etiketinin alt dolgusu bunu karşılar (görünür aralık aynı). */
 .rail--open .rail__items {
-  padding-top: 0;
+  padding-top: var(--space-1);
+}
+
+.rail--open .rail__section {
+  padding-bottom: 0;
 }
 
 .rail--open .rail__foot {
@@ -602,6 +828,12 @@ a.pill:hover {
   .rail__items,
   .rail--open .rail__items {
     padding: var(--space-2);
+  }
+
+  /* Dar ekranda hat seçicisi liste başındadır (LinePicker "list"); kırıntıda yalnız bölüm adı. */
+  .rail__lines,
+  .crumbs__chip {
+    display: none;
   }
 
   .rail__btn {

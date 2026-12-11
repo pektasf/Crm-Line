@@ -24,7 +24,7 @@ import {
 } from "../../domain/shell";
 import { usePoll } from "../../state/use-poll";
 import { NEW_LINE_SECTION, linesSection, viewHash } from "../../lib/route";
-import { navigate, replaceHash } from "../../lib/use-route";
+import { replaceHash } from "../../lib/use-route";
 import {
   api,
   type ArchivedLineView,
@@ -87,10 +87,13 @@ export function LinesPage({
   state,
   reload,
   offline = false,
+  onWatchLine,
 }: {
   state: StateView;
   reload: () => Promise<void>;
   offline?: boolean;
+  /** Gelen kutusunu bu hatta süzer (Panel'deki ortak kurucu; sohbet açılmaz). */
+  onWatchLine: (id: string) => void;
 }) {
   const [users, setUsers] = useState<User[] | null>(null);
   const [usersFailed, setUsersFailed] = useState(false);
@@ -309,10 +312,7 @@ export function LinesPage({
     ok: online,
     attention: lines.length - online,
   } satisfies Record<LineStatusFilter, number>;
-  const watch = (id: string) => {
-    sessionStorage.setItem("izgi-hat", id);
-    navigate("#/inbox");
-  };
+  const watch = onWatchLine;
   const toggleConnection = (l: LineView) => {
     if (!ACTIVE.includes(l.status)) return void connect(l);
     const ok = window.confirm(

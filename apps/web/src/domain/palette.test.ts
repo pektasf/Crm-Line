@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ChatView, LineView, User } from "../../../sandbox/src/api-types.js";
 import {
+  ALL_LINES_ACTION,
   foldTr,
   groupPalette,
   paletteItems,
@@ -87,6 +88,36 @@ describe("paletteItems", () => {
 
   it("kullanıcı listesi yoksa kullanıcı öğesi yok", () => {
     expect(paletteItems(src({ users: null })).some((i) => i.kind === "user")).toBe(false);
+  });
+
+  it("hat süzgeci yokken (danışman) hat öğesi hat sayfasına gider, 'Tüm hatlar' yok", () => {
+    const items = paletteItems(src());
+    expect(items.find((i) => i.id === "line-l1")?.target).toEqual({
+      type: "hash",
+      hash: "#/lines",
+    });
+    expect(items.some((i) => i.id === ALL_LINES_ACTION.id)).toBe(false);
+  });
+
+  it("yöneticide hat öğesi gelen kutusunu o hatta süzer; 'Tüm hatlar' süzgeci kaldırır", () => {
+    const items = paletteItems(src({ lineFilter: true }));
+    expect(items.find((i) => i.id === "line-l2")?.target).toEqual({ type: "line", id: "l2" });
+    const all = items.find((i) => i.id === "action-all-lines");
+    expect(all).toMatchObject({ kind: "action", label: "Tüm hatlar" });
+    expect(all?.target).toEqual({ type: "line", id: "" });
+    // Eylemler grubunda, sabit eylemlerden sonra.
+    expect(items.map((i) => i.id).slice(2, 4)).toEqual(["action-help", "action-all-lines"]);
+  });
+
+  it("hat yoksa 'Tüm hatlar' eylemi çıkmaz", () => {
+    const items = paletteItems(src({ lineFilter: true, lines: [] }));
+    expect(items.some((i) => i.id === "action-all-lines")).toBe(false);
+  });
+
+  it("'Tüm hatlar' boş aramada eylemlerle görünür, 'hat' aramasında bulunur", () => {
+    const items = paletteItems(src({ lineFilter: true }));
+    expect(searchPalette(items, "").some((r) => r.id === "action-all-lines")).toBe(true);
+    expect(searchPalette(items, "tum hat").map((r) => r.id)).toEqual(["action-all-lines"]);
   });
 });
 

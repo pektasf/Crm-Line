@@ -9,7 +9,12 @@ import { chatTitle } from "./inbox";
 
 export type PaletteKind = "page" | "action" | "chat" | "line" | "user";
 
-export type PaletteTarget = { type: "hash"; hash: string } | { type: "action"; id: string };
+/**
+ * `line`: gelen kutusunu o hatta süzer ("" = tüm hatlar); Takip "Hattı izle" ile aynı davranış
+ * (süzgeç + diğer süzgeçler temizlenir + #/inbox; sohbet otomatik açılmaz, K44).
+ */
+export type PaletteTarget =
+  { type: "hash"; hash: string } | { type: "action"; id: string } | { type: "line"; id: string };
 
 export interface PaletteItem {
   /** Liste içinde benzersiz (DOM kimliğinde de kullanılır). */
@@ -52,7 +57,21 @@ export interface PaletteSource {
   users: readonly User[] | null;
   pages: readonly { view: View; label: string }[];
   actions: readonly { id: string; label: string; hint?: string }[];
+  /**
+   * Hat süzgeci var mı (yalnız yönetici, ADR-021). true ise hat öğesi gelen kutusunu süzer ve
+   * "Tüm hatlar" eylemi eklenir; değilse hat öğesi bugünkü gibi hat sayfasına gider.
+   */
+  lineFilter?: boolean;
 }
+
+/** "Tüm hatlar" eylemi: hat süzgecini kaldırır ve gelen kutusuna gider. */
+export const ALL_LINES_ACTION: PaletteItem = {
+  id: "action-all-lines",
+  kind: "action",
+  label: "Tüm hatlar",
+  hint: "Hat süzgecini kaldır",
+  target: { type: "line", id: "" },
+};
 
 export function paletteItems(src: PaletteSource): PaletteItem[] {
   const lineName = new Map(src.lines.map((l) => [l.id, l.name]));
@@ -71,6 +90,7 @@ export function paletteItems(src: PaletteSource): PaletteItem[] {
       ...(a.hint && { hint: a.hint }),
       target: { type: "action", id: a.id },
     })),
+    ...(src.lineFilter && src.lines.length > 0 ? [ALL_LINES_ACTION] : []),
     ...chats.map((c): PaletteItem => ({
       id: `chat-${c.id}`,
       kind: "chat",
@@ -83,7 +103,9 @@ export function paletteItems(src: PaletteSource): PaletteItem[] {
       kind: "line",
       label: l.name,
       hint: l.status === "WORKING" ? "Çevrimiçi" : "Çevrimdışı",
-      target: { type: "hash", hash: viewHash("lines") },
+      target: src.lineFilter
+        ? { type: "line", id: l.id }
+        : { type: "hash", hash: viewHash("lines") },
     })),
     ...(src.users ?? []).map((u): PaletteItem => ({
       id: `user-${u.id}`,

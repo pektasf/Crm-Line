@@ -4,7 +4,6 @@ import { chatTitle, lineTone } from "../../domain/inbox";
 import { limitStaff } from "../../domain/users";
 import { Avatar } from "../ui/Avatar";
 import { inboxHash, viewHash } from "../../lib/route";
-import { navigate } from "../../lib/use-route";
 import type { StateView } from "../../services/api";
 import { useActivity } from "../../state/use-activity";
 import { EmptyState } from "../ui/EmptyState";
@@ -20,7 +19,19 @@ const LEVEL_TONE: Record<string, KpiTone> = {
 };
 
 /** Yönetici: hangi hatta kim, ne kadardır yanıt bekliyor (aşama 2 yerleşimi). */
-export function FollowPage({ state, offline = false }: { state: StateView; offline?: boolean }) {
+export function FollowPage({
+  state,
+  offline = false,
+  onWatchLine,
+}: {
+  state: StateView;
+  offline?: boolean;
+  /**
+   * "Hattı izle": Panel'deki ortak kurucu (hat süzgeci + diğer süzgeçleri temizle + #/inbox).
+   * Sohbet otomatik açılmaz (K44).
+   */
+  onWatchLine: (id: string) => void;
+}) {
   const { lines, chats } = state;
   const { rows: people, failed, reload } = useActivity(state);
   const waiting = waitingChats(chats);
@@ -28,10 +39,6 @@ export function FollowPage({ state, offline = false }: { state: StateView; offli
   const longest = waiting[0] ? waited(waiting[0].waitingSince) : null;
   const online = lines.filter((l) => l.status === "WORKING").length;
   const lineName = (id: string) => lines.find((l) => l.id === id)?.name ?? "Hat";
-  const openLine = (id: string) => {
-    sessionStorage.setItem("izgi-hat", id);
-    navigate("#/inbox");
-  };
   const staff = people ? sortActivity(people).filter((u) => !u.suspended && u.lineId) : null;
   const { shown: staffShown, hidden: staffHidden } = limitStaff(staff ?? []);
 
@@ -171,7 +178,7 @@ export function FollowPage({ state, offline = false }: { state: StateView; offli
                           type="button"
                           className={`linepill linepill--btn line-tone-${lineTone(lines, l.id)}`}
                           title={`${l.name} sohbetlerini gelen kutusunda göster`}
-                          onClick={() => openLine(l.id)}
+                          onClick={() => onWatchLine(l.id)}
                         >
                           <span className="linepill__name">{l.name}</span>
                         </button>
