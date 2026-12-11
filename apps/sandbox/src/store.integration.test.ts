@@ -436,7 +436,14 @@ describe.skipIf(!url)("sandbox store (gerçek PostgreSQL)", () => {
     expect(await store.createLine(id)).toBe(true);
     const line = (await store.lines()).find((l) => l.userId === id)!;
     const who = `9${ref}`;
-    const now = Date.now();
+    // Mesajlar Türkiye gününün BAŞLANGICINDAN en az 10 dk sonraya sabitlenir: gece yarısından hemen
+    // sonra koşan CI'da (UTC 21:00) -240 sn önceki güne düşüp sayıyı bozmasın. Alt sınırlı "bugün"
+    // sorgusu için gelecekteki zaman sorun değildir.
+    const dayStart = await sql<{ t: Date }>`
+      SELECT (date_trunc('day', now() AT TIME ZONE 'Europe/Istanbul') AT TIME ZONE 'Europe/Istanbul') AS t`.execute(
+      db,
+    );
+    const now = Math.max(Date.now(), dayStart.rows[0]!.t.getTime() + 600_000);
     const at = (n: string, direction: "in" | "out", secondsAgo: number): ChatMessage => ({
       ...message(n, 0),
       messageId: `waha:takip:${n}${ref}`,
