@@ -168,6 +168,11 @@
   color: var(--bubble-out-fg);
 }
 
+/* Koyu balonda odak halkası: indigo-600 zinc-900'e 3:1 vermez; açık indigo (--focus-on-dark). */
+.msg--out :focus-visible {
+  outline-color: var(--focus-on-dark);
+}
+
 .msg__text {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

@@ -177,7 +177,7 @@
   min-width: 0;
   max-width: 240px;
   min-height: 24px;
-  padding: 0 2px 0 var(--space-2);
+  padding: 0 0 0 var(--space-2);
   border-radius: var(--radius-sm);
   background: var(--accent-weak);
   color: var(--accent);
@@ -191,11 +191,12 @@
   text-overflow: ellipsis;
 }
 
+/* Dokunma hedefi 24px (WCAG 2.5.8); çipin en az yüksekliğiyle aynı. */
 .crumbchip__x {
   display: inline-grid;
   place-items: center;
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
   flex: none;
   padding: 0;
   border: 0;

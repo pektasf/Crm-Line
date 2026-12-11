@@ -37,7 +37,7 @@
   align-items: center;
   gap: 6px;
   min-height: 24px;
-  padding: 0 4px 0 8px;
+  padding: 0 0 0 8px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   color: var(--text-2);
@@ -55,12 +55,18 @@
   content: "";
 }
 
+/* Dokunma hedefi 24px (WCAG 2.5.8); eskiden ~12×14px idi. */
 .tagchip__x {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  min-height: 24px;
   border: 0;
+  border-radius: var(--radius-xs);
   background: none;
   color: inherit;
   cursor: pointer;
-  padding: 0 2px;
+  padding: 0;
   font-size: 14px;
   line-height: 1;
 }

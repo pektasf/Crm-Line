@@ -55,7 +55,7 @@
   color: var(--danger);
 }
 
-/* Radar tablosu: beyaz kart, ince kenar, başlık satırı --surface-2. */
+/* Radar tablosu: beyaz kart, ince kenar; başlık satırı --surface-2 ortak .datatable th'den. */
 .radar {
   border-radius: var(--radius-lg);
 }
@@ -67,10 +67,6 @@
 
 .radar__table {
   min-width: 720px;
-}
-
-.radar__table thead th {
-  background: var(--surface-2);
 }
 
 /* Satır başlığı (th scope=row): gövde hücresi gibi görünür. */

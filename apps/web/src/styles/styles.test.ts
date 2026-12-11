@@ -38,9 +38,28 @@ describe("tutarlılık", () => {
     expect(bad).toEqual([]);
   });
 
-  it("kaldırılan sınıflar geri gelmez: badge--bad, warnmark, notes__form", () => {
+  it("kaldırılan sınıflar geri gelmez: badge--bad, warnmark, notes__form, linepill__dot, btn--lg", () => {
     const all = [...cssFiles, ...codeFiles].map((f) => stripComments(read(f))).join("\n");
-    expect(all).not.toMatch(/badge--bad|warnmark|notes__form/);
+    expect(all).not.toMatch(/badge--bad|warnmark|notes__form|linepill__dot|btn--lg\b/);
+  });
+
+  it("tokens.css'teki her belirteç kullanılır (tam tutulan ölçek basamakları hariç)", () => {
+    // Dilim 8: kum/yeşil/mürekkep/sis/eski amber ham renkleri ve sahipsiz anlamsal belirteçler
+    // silindi. Ölçekler (zinc ham ölçeği, boşluk, z-index) bilerek tam tutulur.
+    const keep = new Set([
+      "--p-zinc-500",
+      "--p-zinc-700",
+      "--p-zinc-950",
+      "--space-10",
+      "--space-12",
+      "--z-overlay",
+      "--z-modal",
+    ]);
+    const all = files.map((f) => stripComments(read(f))).join("\n");
+    const unused = [...tokens().keys()].filter(
+      (t) => !keep.has(t) && !new RegExp(`var\\(${t}[),]`).test(all),
+    );
+    expect(unused).toEqual([]);
   });
 
   it("CSP: JSX'te style= yok, bileşen CSS'inde ham palet yok", () => {
@@ -171,6 +190,9 @@ const CONTRAST_PAIRS: readonly [string, string, number][] = [
   ["--focus", "--bg", 3],
   // v3 (ADR-022): koyu zemin artık obsidiyen ray değil, zinc-900 birincil (giden balon).
   ["--focus-on-dark", "--primary", 3],
+  // Dilim 8: koyu balon ve medya görüntüleyicide (siyah) odak halkası --focus-on-dark.
+  ["--focus-on-dark", "--bubble-out-bg", 3],
+  ["--focus-on-dark", "--media-bg", 3],
   // Dilim 9 ray çiftleri; v3'te ray beyaz, etkin öğe indigo-50 + indigo-700 + indigo şerit.
   ["--rail-fg", "--rail-bg", 4.5],
   ["--rail-fg-muted", "--rail-bg", 4.5],
@@ -272,7 +294,7 @@ describe("tasarım dili v2 (dilim 9)", () => {
       "--on-primary",
       "--border-soft",
       "--selection-bg",
-      "--scrim-soft",
+      // --scrim-soft dilim 8'de silindi: hiçbir kural kullanmıyordu (örtüler --scrim).
       "--lh-relaxed",
       "--fs-title",
       "--tracking-tight",
@@ -487,6 +509,38 @@ describe("düzen kayması (CLS) güvenceleri", () => {
     expect(css("styles/base.css")).toMatch(
       /input:not\(\[type="checkbox"\][^{]*select\s*\{[^}]*min-height:\s*36px/,
     );
+  });
+});
+
+describe("tasarım v3 dilim 8: erişilebilirlik cilası", () => {
+  const css = (p: string) => stripComments(read(join(SRC, p)));
+
+  it("koyu zeminde (giden balon, medya görüntüleyici) odak halkası --focus-on-dark", () => {
+    expect(css("components/inbox/thread.css")).toMatch(
+      /\.msg--out :focus-visible\s*\{[^}]*outline-color:\s*var\(--focus-on-dark\)/,
+    );
+    expect(css("components/inbox/viewer.css")).toMatch(
+      /\.viewer :focus-visible\s*\{[^}]*outline-color:\s*var\(--focus-on-dark\)/,
+    );
+  });
+
+  it("çip kapatma düğmeleri en az 24px dokunma hedefi (WCAG 2.5.8)", () => {
+    const rule = (p: string, sel: string) =>
+      new RegExp(`(?:^|\\n)${sel.replace(".", "\\.")}\\s*\\{([^}]*)\\}`).exec(css(p))?.[1] ?? "";
+    for (const [p, sel] of [
+      ["components/inbox/inbox.css", ".fchip__x"],
+      ["styles/shell.css", ".crumbchip__x"],
+      ["components/inbox/notes.css", ".tagchip__x"],
+    ] as const) {
+      const body = rule(p, sel);
+      const sizes = [...body.matchAll(/(?:^|;)\s*(?:min-)?(width|height):\s*(\d+)px/g)];
+      expect(sizes.length, sel).toBeGreaterThanOrEqual(2);
+      for (const s of sizes) expect(Number(s[2]), `${sel} ${s[1]}`).toBeGreaterThanOrEqual(24);
+    }
+  });
+
+  it("radar tablosu başlık zemini ortak .datatable th'den (yinelenen kural yok)", () => {
+    expect(css("components/follow/follow.css")).not.toMatch(/\.radar__table thead th\s*\{/);
   });
 });
 
