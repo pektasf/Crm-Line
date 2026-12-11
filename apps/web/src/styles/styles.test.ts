@@ -179,3 +179,21 @@ describe("kontrast belirteçleri (WCAG 2.x)", () => {
     expect(contrast(rgbOf(fg, map, back), back)).toBeGreaterThanOrEqual(min);
   });
 });
+
+describe("kabuk: kaydırma ve yan menü geçişi", () => {
+  const shell = stripComments(read(join(__dirname, "shell.css")));
+  const rule = (sel: string) => {
+    const m = shell.match(new RegExp(`(?:^|\\n)${sel.replace(".", "\\.")}\\s*\\{([^}]*)\\}`));
+    return m?.[1] ?? "";
+  };
+
+  it(".app belgeyi kaydırılabilir yapmaz: sr-only gibi mutlak öğeler kırpılır", () => {
+    const body = rule(".app");
+    expect(body).toMatch(/position:\s*relative/);
+    expect(body).toMatch(/overflow:\s*hidden/);
+  });
+
+  it(".rail genişliği geçişle değişir (zıplamaz)", () => {
+    expect(rule(".rail")).toMatch(/transition:[^;]*width/);
+  });
+});
