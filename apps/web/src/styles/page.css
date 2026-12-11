@@ -1,4 +1,8 @@
-/* Sayfa iskeleti, istatistik kartı ve tablo (Takip, Hatlar, Kullanıcılar). */
+/*
+ * Sayfa iskeleti, sayfa başlığı, istatistik kartı ve tablo (Takip, Hatlar, Kullanıcılar,
+ * Raporlar). v3 (ADR-022 dilim 7): kartlar gölgesiz tek ince kenar; tablolar beyaz, başlık
+ * satırı --surface-2, satır üzerine gelme --row-hover.
+ */
 
 .page {
   display: flex;
@@ -22,6 +26,39 @@
 
 .page--center {
   justify-content: center;
+}
+
+/*
+ * Görünür sayfa başlığı (S9, dilim 6-7): 18px semibold, sıkı harf aralığı + kısa alt başlık;
+ * sağda isteğe bağlı özet (Takip radar şeridi). Sayfa başına tek h1. Alt çizgi ince ayırıcı.
+ */
+.pagehead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding-bottom: var(--space-5);
+  border-bottom: 1px solid var(--border);
+}
+
+.pagehead__text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pagehead__title {
+  color: var(--text);
+  font-size: var(--fs-title);
+  font-weight: 600;
+  letter-spacing: var(--tracking-tight);
+  line-height: 1.3;
+}
+
+.pagehead__sub {
+  color: var(--muted);
+  font-size: var(--fs-sm);
 }
 
 /* Çevrimdışı: son veri gri tonda kalır, metin rengi korunur (saydamlık yok). */
@@ -138,7 +175,7 @@
 }
 
 .tablecard h2 {
-  padding: 12px var(--space-4) 4px;
+  padding: var(--space-3) var(--space-4) var(--space-1);
 }
 
 /*
@@ -225,7 +262,7 @@ td {
 
 th {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-sm);
   font-weight: 600;
 }
 
@@ -233,15 +270,16 @@ tr:last-child td {
   border-bottom: 0;
 }
 
-/* Aşama 2 tablo görünümü (.datatable): büyük harf başlık, gri başlık satırı, 48px satır. */
+/* Tablo görünümü (.datatable): büyük harf başlık, --surface-2 başlık satırı, 48px satır. */
 .datatable {
+  background: var(--surface);
   font-size: var(--fs-ui);
 }
 
 .datatable th {
   height: 36px;
   padding: 0 var(--space-4);
-  background: var(--bg);
+  background: var(--surface-2);
   color: var(--muted);
   font-size: var(--fs-xs);
   font-weight: 600;
@@ -315,7 +353,7 @@ tr:last-child td {
 .person {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .tablecard .empty {

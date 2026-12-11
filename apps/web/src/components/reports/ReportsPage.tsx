@@ -94,8 +94,14 @@ export function ReportsPage({ state, offline = false }: { state: StateView; offl
 
   return (
     <div className={offline ? "page page--stale" : "page"}>
-      <h1 className="sr-only">Raporlar</h1>
-      <p className="muted">Raporlar anlık durumu gösterir; geçmiş dönem kıyası yoktur.</p>
+      <header className="pagehead">
+        <div className="pagehead__text">
+          <h1 className="pagehead__title">Raporlar</h1>
+          <p className="pagehead__sub">
+            Raporlar anlık durumu gösterir; geçmiş dönem kıyası yoktur.
+          </p>
+        </div>
+      </header>
 
       <div className="stats">
         <Kpi label="Yanıt bekleyen" value={kpis.waiting} icon="clock" />

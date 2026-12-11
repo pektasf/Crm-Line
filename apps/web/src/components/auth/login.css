@@ -1,16 +1,26 @@
-/* Giriş ve danışman kartı. */
+/*
+ * Giriş kartı (v3 dilim 7): koyu panel yok; gray-50 zemin üstünde gölgesiz beyaz kart, tek ince
+ * kenar (.card). Marka karosu nötr zinc-900 (--brand-bg, S13), işaret beyaz.
+ */
 
 .login {
   display: grid;
   min-height: 100%;
   place-items: center;
-  padding: 16px;
+  padding: var(--space-4);
 }
 
 .login__card {
   display: grid;
-  gap: 12px;
+  gap: var(--space-3);
   width: min(360px, 100%);
-  padding: 24px;
-  box-shadow: var(--shadow);
+  padding: var(--space-6);
+}
+
+.login__card h1 {
+  color: var(--text);
+  font-size: var(--fs-title);
+  font-weight: 600;
+  letter-spacing: var(--tracking-tight);
+  line-height: 1.3;
 }

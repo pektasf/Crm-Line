@@ -193,7 +193,12 @@ export function UsersPage({
 
   return (
     <div className={offline ? "page page--stale" : "page"}>
-      <h1 className="sr-only">Kullanıcılar</h1>
+      <header className="pagehead">
+        <div className="pagehead__text">
+          <h1 className="pagehead__title">Kullanıcılar</h1>
+          <p className="pagehead__sub">Hesaplar, roller, hatlar ve yanıt bekleyen sohbetler</p>
+        </div>
+      </header>
 
       <div className="stats stats--3">
         <Kpi label="Etkin kullanıcı" value={people ? summary.active : "—"} icon="users" />

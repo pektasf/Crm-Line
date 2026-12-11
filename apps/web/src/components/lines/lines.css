@@ -1,4 +1,7 @@
-/* Hatlar (aşama 2): yeni hat kartı, araç çubuğu, tablo QR satırı, kart görünümü. */
+/*
+ * Hatlar (aşama 2; v3 dilim 7): yeni hat kartı, araç çubuğu, tablo QR satırı, kart görünümü.
+ * Kartlar gölgesiz ince kenar (.card); QR satırı ikincil panel tonu (--surface-2).
+ */
 
 /* "Yeni hat aç" KPI kartı biçiminde form. */
 .kpi--form .kpi__text {
@@ -85,7 +88,7 @@
   height: 16px;
 }
 
-/* Olumlu sonuç (ör. "Zoho'ya bağlandı."): aynı biçim, vurgu tonu (9.52:1). */
+/* Olumlu sonuç (ör. "Zoho'ya bağlandı."): aynı biçim, vurgu tonu (indigo-600 / indigo-50 ≥4.5). */
 .inlinealert--ok {
   border-color: var(--accent-line);
   background: var(--accent-weak);
@@ -105,7 +108,7 @@
 
 /* QR satırı / kart içi QR. */
 .qrrow td {
-  background: var(--bg);
+  background: var(--surface-2);
 }
 
 .qrpanel {

@@ -276,11 +276,14 @@
   --rail-icon: 16px;
   --rail-brand-h: 52px;
   --rail-tile: 28px;
-  /* Marka kutusu (logo): mavi→indigo geçiş, beyaz işaret (S13 açık; mevcut işaret kalır). */
-  --brand-gradient: linear-gradient(135deg, var(--p-brand-blue), var(--p-brand-indigo));
-  --brand-shadow: 0 4px 12px rgb(37 99 235 / 30%);
-  --brand-fg: var(--p-white);
-  --rail-brand-bg: var(--brand-gradient);
+  /*
+   * Marka kutusu (ray ve Giriş logosu, S13 dilim 7): nötr zinc-900 (--primary), beyaz işaret
+   * (17.7:1); kutu beyaz zemine 17.7:1, gray-50'ye 16.9:1. Gölgesiz (kutusuz ilke).
+   */
+  --brand-bg: var(--primary);
+  --brand-shadow: none;
+  --brand-fg: var(--on-primary);
+  --rail-brand-bg: var(--brand-bg);
   --rail-brand-fg: var(--brand-fg);
   --rail-badge-bg: var(--hover);
   --rail-badge-fg: var(--text-2);
