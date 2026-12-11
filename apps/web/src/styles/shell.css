@@ -1,8 +1,12 @@
 /* Kabuk: uygulama yerleşimi, uyarı bandı, yan menü (rail). */
 
 .app {
+  position: relative;
   display: flex;
   height: 100%;
+  /* Mutlak konumlu gizli öğeler (sr-only) kaydırılan sayfanın dışına taşıp belgeyi kaydırılabilir
+     yapmasın; yoksa uzun sayfada tüm uygulama yukarı kayar ve yan menü kesilir. */
+  overflow: hidden;
 }
 
 .app__main {
@@ -171,6 +175,7 @@ a.pill:hover {
   width: var(--rail-w);
   padding: var(--space-4) var(--space-3);
   overflow: hidden auto;
+  transition: width var(--dur-slow) var(--ease);
   background: var(--rail-bg);
   color: var(--rail-fg);
 }
