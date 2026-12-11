@@ -165,6 +165,13 @@ describe("readMediaConfig", () => {
   it.each([
     "*.com",
     "*.co.uk",
+    // T-19 D3: paylaşımlı barındırma alanları (PSL özel bölümü): joker tüm kiracılara token verir.
+    "*.github.io",
+    "*.cloudfront.net",
+    "*.amazonaws.com",
+    "*.vercel.app",
+    "*.herokuapp.com",
+    "*.blogspot.com",
     "10.0.0.5",
     "169.254.169.254",
     "192.168.1.10",

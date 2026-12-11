@@ -176,7 +176,7 @@ function zohoAccountsBase(env: NodeJS.ProcessEnv, key: string): string {
   return url.origin;
 }
 
-/** Joker tabanı olamayacak yaygın genel son ekler (tam liste değildir; Public Suffix List kapsam dışı). */
+/** Joker tabanı olamayacak yaygın genel son ekler (tam liste değildir; tam Public Suffix List için karar bekliyor). */
 const PUBLIC_SUFFIXES: ReadonlySet<string> = new Set([
   "co.uk",
   "org.uk",
@@ -200,6 +200,27 @@ const PUBLIC_SUFFIXES: ReadonlySet<string> = new Set([
   "com.br",
   "com.mx",
   "co.nz",
+  // Paylaşımlı barındırma/bulut alanları (PSL özel bölümü): joker, alanın tüm kiracılarına
+  // token gönderirdi. Liste tam değildir; tam PSL için karar bekliyor (docs/takip.md T-19).
+  "github.io",
+  "githubusercontent.com",
+  "cloudfront.net",
+  "amazonaws.com",
+  "s3.amazonaws.com",
+  "elasticbeanstalk.com",
+  "azurewebsites.net",
+  "blob.core.windows.net",
+  "appspot.com",
+  "web.app",
+  "firebaseapp.com",
+  "vercel.app",
+  "netlify.app",
+  "pages.dev",
+  "workers.dev",
+  "herokuapp.com",
+  "blogspot.com",
+  "wordpress.com",
+  "myshopify.com",
 ]);
 
 /** Virgülle ayrılmış host listesi: "host" veya "*.alanadi"; şema/yol/port yok. */
