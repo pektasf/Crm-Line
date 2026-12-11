@@ -92,6 +92,12 @@ describe("erişilebilirlik (statik)", () => {
     expect(bad).toEqual([]);
   });
 
+  it("kabukta <main> bölgesi ve içeriğe geç düğmesi var", () => {
+    const app = read(join(SRC, "App.tsx"));
+    expect(app).toMatch(/<main id="main"/);
+    expect(app).toMatch(/className="skiplink"/);
+  });
+
   it("img öğelerinin alt metni var", () => {
     const bad: string[] = [];
     for (const f of codeFiles.filter((x) => x.endsWith(".tsx"))) {
