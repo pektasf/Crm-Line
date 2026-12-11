@@ -127,3 +127,22 @@ export interface User {
   name: string;
   role: Role;
 }
+
+/** GET /api/sending/limits (ADR-019, yalnız yönetici). Telefon, chat_id ve metin içermez. */
+export interface SendingLineLimitView {
+  /** Hat kimliği (LineView.id); sayaç anahtarı olan oturum adı değildir. */
+  lineId: string;
+  /** Kayan 24 saat ve yalnız panelden gönderilenler; takvim günü (sentToday) değildir. */
+  sentLastHour: number;
+  sentLast24h: number;
+  remainingHour: number;
+  remainingDay: number;
+  nextSlotAt: string | null;
+}
+
+export interface SendingLimitsView {
+  limits: { perHour: number; perDay: number; minGapMs: number; maxLength: number };
+  /** Gönderim kapısı açık mı; kapatma anahtarı açıkken false. */
+  enabled: boolean;
+  lines: SendingLineLimitView[];
+}
