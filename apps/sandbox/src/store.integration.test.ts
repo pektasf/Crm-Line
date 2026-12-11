@@ -183,10 +183,20 @@ describe.skipIf(!url)("sandbox store (gerçek PostgreSQL)", () => {
   });
 
   it("giriş, oturum, askı, zincirli işlem kaydı; Zoho sahibi e-postayla eşleşir", async () => {
-    const auth = createAuth(createAuthStore(db));
+    const authStore = createAuthStore(db);
+    const auth = createAuth(authStore);
     const email = `${Date.now()}@example.invalid`;
     const password = "sahte-parola";
-    await auth.setup({ email, name: "Sahte Yönetici", password });
+    // auth.setup yalnız hiç kimlik bilgisi yokken çalışır; test tekrar çalıştırılabilir ve sıradan
+    // bağımsız olsun diye yönetici doğrudan oluşturulur (setup akışı auth.test.ts'te sınanır).
+    expect(
+      await authStore.createUser({
+        email,
+        name: "Sahte Yönetici",
+        role: "admin",
+        passwordHash: await hashPassword(password),
+      }),
+    ).not.toBeNull();
     const me = (await auth.user((await auth.login(email, password))!))!;
     expect(me).toMatchObject({ email, role: "admin" });
 
@@ -478,7 +488,10 @@ describe.skipIf(!url)("sandbox store (gerçek PostgreSQL)", () => {
     expect(name).toBe("Sahte Kişi");
     expect(messages.map((m) => m.text)).toEqual(["sahte 1", "sahte 2"]);
     expect(messages[0]!.media).toBeNull();
-    expect((await store.firstInbound(chat.id, new Date(), 1)).messages).toHaveLength(1);
+    // Sınır DB saatinden alınır: kayıtlar DB saatiyle yazılır, Docker VM saati ana makineden
+    // saniyenin altında kayabilir (aralıklı kırılmanın nedeni).
+    const after = await sql<{ t: Date }>`SELECT clock_timestamp() AS t`.execute(db);
+    expect((await store.firstInbound(chat.id, after.rows[0]!.t, 1)).messages).toHaveLength(1);
   });
 
   it("izgi_app mesajı güncelleyemez ve silemez", async () => {
