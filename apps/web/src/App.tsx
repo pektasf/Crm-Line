@@ -2,17 +2,18 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { PaletteItem, PaletteSource } from "./domain/palette";
 import { railBadges } from "./domain/shell";
+import { settingsHash } from "./lib/route";
 import { navigate } from "./lib/use-route";
 
 import { Login } from "./components/auth/Login";
 import { Inbox, InboxPlaceholder } from "./components/inbox/Inbox";
 import { LazyPage, PageSkeleton } from "./components/shell/PageBoundary";
-import { FollowPage, LinesPage, MyLine, UsersPage } from "./components/shell/pages";
+import { FollowPage, LinesPage, MyLine, SettingsPage, UsersPage } from "./components/shell/pages";
 import { CommandPalette } from "./components/shell/CommandPalette";
 import { NAV } from "./components/shell/nav";
 import { Rail } from "./components/shell/Rail";
 import { ShortcutHelp } from "./components/shell/ShortcutHelp";
-import { firstTransferNote } from "./domain/zoho";
+import { firstTransferNote, parseZohoReturn } from "./domain/zoho";
 import { requestComposer, useAppKeys } from "./components/shell/use-app-keys";
 import { TopBar } from "./components/shell/TopBar";
 import { EmptyState } from "./components/ui/EmptyState";
@@ -63,6 +64,13 @@ function AdminPanel({ user, onLogout }: { user: User; onLogout: () => void }) {
     onPalette: () => setOverlay("palette"),
     onHelp: () => setOverlay("help"),
   });
+  // Zoho'dan dönüş sunucuda hâlâ #/lines'a gider (sunucu sabiti); kart Ayarlar'a taşındığı için
+  // dönüş sorgusu varsa Ayarlar'ın Zoho bölümüne yönlendirilir.
+  useEffect(() => {
+    if (route.view === "lines" && parseZohoReturn(window.location.search)) {
+      navigate(settingsHash("zoho"));
+    }
+  }, [route.view]);
   // Kullanıcı listesi palet ilk açıldığında bir kez alınır (yeni uç yok).
   useEffect(() => {
     if (overlay !== "palette" || users) return;
@@ -128,7 +136,7 @@ function AdminPanel({ user, onLogout }: { user: User; onLogout: () => void }) {
           <div className="banner banner--danger" role="status">
             <Icon name="shield" />
             Kapatma anahtarı açık: gönderim ve Zoho yazımı durduruldu.
-            {route.view !== "follow" && <a href="#/follow">İşletme'ye git</a>}
+            {route.view !== "settings" && <a href={settingsHash("ops")}>İşletme'ye git</a>}
           </div>
         )}
         {notices.length > 0 && (
@@ -164,9 +172,13 @@ function AdminPanel({ user, onLogout }: { user: User; onLogout: () => void }) {
           <LazyPage id="lines">
             <LinesPage state={state} reload={reload} offline={offline} />
           </LazyPage>
+        ) : route.view === "settings" ? (
+          <LazyPage id="settings">
+            <SettingsPage state={state} offline={offline} onHelp={() => setOverlay("help")} />
+          </LazyPage>
         ) : route.view === "users" ? (
           <LazyPage id="users">
-            <UsersPage me={user} state={state} />
+            <UsersPage me={user} state={state} offline={offline} />
           </LazyPage>
         ) : (
           <Inbox

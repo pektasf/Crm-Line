@@ -4,10 +4,10 @@ import { api } from "../../services/api";
 import { formValues } from "../auth/Login";
 
 /** Kullanıcı kendi parolasını değiştirir; başarıda oturum kapanır ve giriş ekranına dönülür. */
-export function ChangePassword() {
+export function ChangePassword({ bare = false }: { bare?: boolean }) {
   const [note, setNote] = useState("");
   return (
-    <details className="card pwchange">
+    <details className={bare ? "pwchange pwchange--bare" : "card pwchange"}>
       <summary>Parolamı değiştir</summary>
       <form
         className="inlineform"
