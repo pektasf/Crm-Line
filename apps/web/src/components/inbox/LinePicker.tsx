@@ -23,6 +23,7 @@ export function LinePicker({
   variant = "list",
   compact = false,
   triggerId,
+  userName = noUser,
 }: {
   lines: LineView[];
   chats: ChatView[];
@@ -32,6 +33,8 @@ export function LinePicker({
   /** Daralmış ray: yalnız nokta; ad `title` ve ekran okuyucu metninde. */
   compact?: boolean;
   triggerId?: string;
+  /** Hat sahibinin adı: satırda gösterilir, aramada eşleşir (kullanıcıya göre hat bulma). */
+  userName?: (userId: string | null) => string;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -69,7 +72,7 @@ export function LinePicker({
     setQuery("");
     button.current?.focus();
   };
-  const visible = filterLines(lines, "all", query, noUser);
+  const visible = filterLines(lines, "all", query, userName);
   const current = lines.find((l) => l.id === value);
 
   // ↑/↓: arama kutusu ve seçenekler arasında; Enter arama kutusunda ilk sonucu seçer.
@@ -95,8 +98,9 @@ export function LinePicker({
   const health = lineHealth(lines);
   const ok = current ? lineStatusTone(current.status).tone === "ok" : health.level === "ok";
   // Seçili hatta durum metni; tüm hatlarda sağlık (görünür satırı rayda ayrı bağlantıdır).
+  const owner = (userId: string | null) => userName(userId);
   const meta = current
-    ? statusLabel(current.status)
+    ? [owner(current.userId), statusLabel(current.status)].filter(Boolean).join(" · ")
     : health.level === "none"
       ? "Hat yok"
       : `${health.online}/${health.total} bağlı`;
@@ -156,8 +160,8 @@ export function LinePicker({
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Hat ara"
-            aria-label="Hat ara"
+            placeholder="Hat veya kişi ara"
+            aria-label="Hat veya kişi ara"
           />
           <ul className="linepick__list">
             <li>
@@ -181,7 +185,9 @@ export function LinePicker({
                     <span className={lineOk ? "dot dot--ok" : "dot"} aria-hidden="true" />
                     <span className="grow">
                       {l.name}
-                      <small>{statusLabel(l.status)}</small>
+                      <small>
+                        {[owner(l.userId), statusLabel(l.status)].filter(Boolean).join(" · ")}
+                      </small>
                     </span>
                     {count > 0 && <span className="count count--warn">{count} bekleyen</span>}
                   </button>
@@ -190,7 +196,7 @@ export function LinePicker({
             })}
           </ul>
           {query.trim() && visible.length === 0 && (
-            <p className="linepick__empty">Eşleşen hat yok.</p>
+            <p className="linepick__empty">Eşleşen hat ya da kişi yok.</p>
           )}
         </div>
       )}

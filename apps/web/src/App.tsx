@@ -90,11 +90,16 @@ function Panel({ user, onLogout }: { user: User; onLogout: () => void }) {
       navigate(settingsHash("zoho"));
     }
   }, [isAdmin, route.view]);
-  // Kullanıcı listesi palet ilk açıldığında bir kez alınır (yeni uç yok).
+  // Kullanıcı listesi (yalnız yönetici) açılışta bir kez alınır; hat seçici ve palet kişi adını
+  // gösterir/arar. Yeni uç yok (mevcut GET /api/users).
   useEffect(() => {
-    if (!isAdmin || overlay !== "palette" || users) return;
+    if (!isAdmin || users) return;
     api.users().then(setUsers, () => undefined);
-  }, [overlay, users, isAdmin]);
+  }, [users, isAdmin]);
+  const userName = useCallback(
+    (id: string | null) => users?.find((u) => u.id === id)?.name ?? "",
+    [users],
+  );
   const chats = state?.chats;
   const lines = state?.lines;
   const lineId = useMemo(
@@ -185,7 +190,13 @@ function Panel({ user, onLogout }: { user: User; onLogout: () => void }) {
         onLogout={onLogout}
         lineFilter={
           isAdmin && state
-            ? { lines: state.lines, chats: state.chats, value: lineId, onChange: setLineId }
+            ? {
+                lines: state.lines,
+                chats: state.chats,
+                value: lineId,
+                onChange: setLineId,
+                userName,
+              }
             : null
         }
       />
@@ -294,6 +305,7 @@ function Panel({ user, onLogout }: { user: User; onLogout: () => void }) {
             <Inbox
               key={inboxEpoch}
               isAdmin={isAdmin}
+              userName={userName}
               state={state}
               me={user.name}
               offline={offline}

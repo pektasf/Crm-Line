@@ -27,6 +27,8 @@ export type RailLineFilter = {
   chats: ChatView[];
   value: string;
   onChange: (id: string) => void;
+  /** Hat sahibinin adı (seçicide gösterilir ve aranır); kullanıcı listesi gelene kadar boş döner. */
+  userName?: (userId: string | null) => string;
 };
 
 export type RailCounts = { unread: number; waiting: number; lineAlerts: number };
@@ -167,6 +169,7 @@ function RailLines({ filter, compact }: { filter: RailLineFilter; compact: boole
         chats={filter.chats}
         value={filter.value}
         onChange={filter.onChange}
+        {...(filter.userName ? { userName: filter.userName } : {})}
       />
       <a
         href="#/lines"
