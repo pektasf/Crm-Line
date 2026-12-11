@@ -4,7 +4,7 @@ import { NoteItem } from "./NoteItem";
 
 /**
  * İç notlar (liste). WhatsApp'a ve Zoho'ya gitmez. Metin her zaman düz metin olarak çizilir
- * (React kaçışlar; HTML yorumlanmaz). Not, yazma kutusunun "İç Not" modunda yazılır (dilim 3);
+ * (React kaçışlar; HTML yorumlanmaz). Not, yazma kutusunun "İç not" sekmesinde yazılır (dilim 3);
  * çekmece yalnız listeler. Veri gelen kutusundaki tek abonelikten gelir (`useNotes`).
  */
 export function NotesSection({ notes, canWrite }: { notes: NoteView[] | null; canWrite: boolean }) {
@@ -28,7 +28,8 @@ export function NotesSection({ notes, canWrite }: { notes: NoteView[] | null; ca
       <p className="muted small" role="note">
         {canWrite ? (
           <>
-            Not eklemek için alttaki yazma kutusunda <b>İç Not</b> modunu kullanın (<kbd>N</kbd>).
+            Not eklemek için alttaki yazma kutusunda <b>İç not</b> sekmesini kullanın (<kbd>N</kbd>
+            ).
           </>
         ) : (
           NOTE_BLOCKED

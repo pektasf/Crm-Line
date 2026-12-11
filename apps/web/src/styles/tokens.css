@@ -152,7 +152,7 @@
   --caution-line: var(--p-amber-t200);
   /* Not modu çerçevesi: bileşen kontrastı (≥3:1, beyazda 3.18) için amber-600. */
   --caution-strong: var(--p-amber-t600);
-  /* Dolu "Notu kaydet" düğmesi: amber-700, beyaz metin 5.0 (amber-600 beyazla 3.18, AA altı). */
+  /* Dolu "Not bırak" düğmesi: amber-700, beyaz metin 5.0 (amber-600 beyazla 3.18, AA altı). */
   --caution-solid: var(--p-amber-t700);
   --on-caution: var(--p-white);
   --note-text: var(--p-amber-t950);

@@ -151,6 +151,7 @@ export function Conversation({
         offline={offline}
         reload={reload}
         isAdmin={isAdmin}
+        lineName={line?.name ?? "Hat"}
       />
       {image && <MediaViewer src={image} onClose={() => setImage(null)} />}
     </section>

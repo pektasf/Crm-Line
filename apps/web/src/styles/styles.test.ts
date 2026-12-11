@@ -204,6 +204,14 @@ const CONTRAST_PAIRS: readonly [string, string, number][] = [
   ["--bubble-in-fg", "--bubble-in-bg", 4.5],
   ["--selection-fg", "--selection-bg", 4.5],
   ["--focus", "--surface-2", 3],
+  // Tasarım v3 dilim 4: not kabı amber-50 zemin; içindeki sekme, sayaç, kenar ve seçim kutusu.
+  ["--text-2", "--caution-bg", 4.5],
+  ["--muted", "--caution-bg", 4.5],
+  ["--caution-strong", "--caution-bg", 3],
+  ["--border-input", "--caution-bg", 3],
+  ["--focus", "--caution-bg", 3],
+  // Not bırak düğmesi (--on-caution/--caution-solid) ve kenar/beyaz (--caution-strong/--surface)
+  // yukarıdaki çiftlerde; yanıt kitle metni --accent/--surface de öyle.
 ];
 
 describe("kontrast belirteçleri (WCAG 2.x)", () => {

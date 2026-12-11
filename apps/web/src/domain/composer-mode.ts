@@ -1,8 +1,9 @@
 /**
  * Yazma kutusunun kalıcı mod çubuğu (tasarım dilimi 3). Saf fonksiyonlar; DOM'a dokunmaz.
  *
- * - İki mod: İç Not (varsayılan) ve WhatsApp Yanıtı. Sohbet değişince Not'a dönülür (bileşen
- *   sohbet başına yeniden kurulur; başlangıç modu DEFAULT_MODE).
+ * - İki mod: İç not (varsayılan; yöneticide "Temsilciye fısıltı") ve "Müşteriye yaz" (WhatsApp
+ *   yanıtı). Sohbet değişince Not'a dönülür (bileşen sohbet başına yeniden kurulur; başlangıç
+ *   modu DEFAULT_MODE). Yönetici de danışman da her sohbette Not ile başlar (S5).
  * - Her modun kendi taslağı vardır; taslaklar sohbet başına yalnız bellekte tutulur (sayfa
  *   yenilenince silinir; tarayıcı deposuna hasta metni yazılmaz).
  * - Hazır yanıt, ses ve dosya yalnız Yanıt modundadır. Not ne WhatsApp'a ne Zoho'ya gider.
@@ -18,34 +19,46 @@ export const NOTE_MAX = 2000;
 export const REPLY_MAX = 2000;
 
 export interface ModeCopy {
-  /** Mod çubuğundaki ad. */
+  /** Mod çubuğundaki (sekme) ad. */
   label: string;
-  /** Kimin göreceği: mod çubuğunda kalıcı yazı. */
+  /** Kimin göreceği: yazma kutusunun altında kalıcı yazı. */
   audience: string;
   /** Birincil düğme. */
   action: string;
   placeholder: string;
-  /** Görsel ton: not amber (dikkat), yanıt yeşil (vurgu). */
+  /** Görsel ton: not amber (dikkat), yanıt nötr birincil (vurgu). */
   tone: "caution" | "accent";
   icon: "lock" | "whatsapp";
 }
 
-export function modeCopy(mode: ComposerMode, visibility: NoteVisibility = "team"): ModeCopy {
+/** Rol: yalnız sekme adını etkiler (ürün sahibi kararı S4, tasarım v3 dilim 4). */
+export type ComposerRole = "admin" | "agent";
+
+/**
+ * Sekme metinleri. Rol verilmezse danışman adı ("İç not") kullanılır; yönetici için not sekmesi
+ * "Temsilciye fısıltı (iç not)" adını alır (yönetici danışmana koçluk notu bırakır). Yanıt sekmesi
+ * herkes için "Müşteriye yaz"dır.
+ */
+export function modeCopy(
+  mode: ComposerMode,
+  visibility: NoteVisibility = "team",
+  role: ComposerRole = "agent",
+): ModeCopy {
   if (mode === "reply") {
     return {
-      label: "WhatsApp Yanıtı",
-      audience: "Hastaya gider",
+      label: "Müşteriye yaz",
+      audience: "Müşteriye gider",
       action: "WhatsApp'ta gönder",
-      placeholder: "Yanıt yazın (Enter: gönder, Shift+Enter: satır)",
+      placeholder: "Müşteriye yazın (Enter: gönder, Shift+Enter: satır, /: hazır yanıt)",
       tone: "accent",
       icon: "whatsapp",
     };
   }
   return {
-    label: "İç Not",
-    audience: visibility === "admin" ? "Yalnız yönetici" : "Yalnız ekip görür",
-    action: "Notu kaydet",
-    placeholder: "İç not yazın (Ctrl+Enter: kaydet). WhatsApp'a ve Zoho'ya gitmez.",
+    label: role === "admin" ? "Temsilciye fısıltı (iç not)" : "İç not",
+    audience: visibility === "admin" ? "Yalnız yönetici görür" : "Yalnız ekip görür",
+    action: "Not bırak",
+    placeholder: "İç not yazın (Ctrl+Enter: not bırak). Müşteriye ve Zoho'ya gitmez.",
     tone: "caution",
     icon: "lock",
   };
@@ -54,8 +67,8 @@ export function modeCopy(mode: ComposerMode, visibility: NoteVisibility = "team"
 /** Mod değişince aria-live ile okunan cümle. */
 export function modeAnnouncement(mode: ComposerMode, visibility: NoteVisibility = "team"): string {
   return mode === "reply"
-    ? "WhatsApp yanıtı modu: yazdığınız hastaya gider."
-    : `İç not modu: ${visibility === "admin" ? "yalnız yönetici görür" : "yalnız ekip görür"}, hastaya gitmez.`;
+    ? "Müşteriye yaz modu: yazdığınız WhatsApp'tan müşteriye gider."
+    : `İç not modu: ${visibility === "admin" ? "yalnız yönetici görür" : "yalnız ekip görür"}, müşteriye gitmez.`;
 }
 
 /** Hazır yanıt, ses ve dosya yalnız Yanıt modunda. */

@@ -243,9 +243,9 @@ export function shortcutGroups(mac: boolean, role: "admin" | "agent" = "admin"):
       title: "Yazma kutusu",
       items: [
         { keys: ["N"], label: "İç not modu", single: true },
-        { keys: ["R"], label: "WhatsApp yanıtı modu", single: true },
+        { keys: ["R"], label: "Müşteriye yaz modu", single: true },
         { keys: ["/"], label: "Hazır yanıt (yanıt modunda)", single: true },
-        { keys: [mod, "Enter"], label: "Notu kaydet", single: false },
+        { keys: [mod, "Enter"], label: "Not bırak", single: false },
         { keys: ["Enter"], label: "Yanıtı gönder (Shift+Enter: satır)", single: false },
       ],
     },
