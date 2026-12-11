@@ -237,6 +237,10 @@ const CONTRAST_PAIRS: readonly [string, string, number][] = [
   // Tasarım v3 dilim 7: marka karosu nötr zinc-900 (S13), beyaz işaret; karo ray (beyaz) ve
   // Giriş zemini (gray-50) üstünde bileşen eşiği. Kullanıcılar işlem blokları --surface-2.
   ["--brand-fg", "--brand-bg", 4.5],
+  ["--login-fg", "--login-bg", 4.5],
+  ["--login-muted", "--login-bg", 4.5],
+  ["--login-accent-fg", "--login-accent", 4.5],
+  ["--login-accent-fg", "--login-accent-hover", 4.5],
   ["--brand-bg", "--surface", 3],
   ["--brand-bg", "--bg", 3],
   ["--rail-brand-fg", "--rail-brand-bg", 4.5],

@@ -1,26 +1,117 @@
 /*
- * Giriş kartı (v3 dilim 7): koyu panel yok; gray-50 zemin üstünde gölgesiz beyaz kart, tek ince
- * kenar (.card). Marka karosu nötr zinc-900 (--brand-bg, S13), işaret beyaz.
+ * Giriş sayfası (ürün sahibi görseli, 2026-12-12): iki sütun. Solda koyu marka paneli (yalnız bu
+ * sayfada, --login-* belirteçleri), sağda gölgesiz form. ≤900px'te panel gizlenir, form tek sütun.
+ * Tek h1 formdadır; sol paneldeki başlık h1 değildir.
  */
 
 .login {
   display: grid;
+  grid-template-columns: 1fr;
   min-height: 100%;
-  place-items: center;
-  padding: var(--space-4);
 }
 
-.login__card {
+.login__brand {
+  display: none;
+}
+
+.login__panel {
+  display: grid;
+  place-items: center;
+  padding: var(--space-6) var(--space-4);
+}
+
+.login__form {
   display: grid;
   gap: var(--space-3);
   width: min(360px, 100%);
-  padding: var(--space-6);
 }
 
-.login__card h1 {
+.login__form h1 {
   color: var(--text);
   font-size: var(--fs-title);
   font-weight: 600;
   letter-spacing: var(--tracking-tight);
   line-height: 1.3;
+}
+
+.login__sub {
+  margin-bottom: var(--space-2);
+  color: var(--muted);
+}
+
+.login__help {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+/* Düğme bu sayfada marka rengini alır (diğer sayfalarda zinc-900 kalır). */
+.login .btn--primary {
+  background: var(--login-accent);
+  border-color: var(--login-accent);
+  color: var(--login-accent-fg);
+}
+
+.login .btn--primary:hover:not(:disabled) {
+  background: var(--login-accent-hover);
+  border-color: var(--login-accent-hover);
+}
+
+@media (min-width: 901px) {
+  .login {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  }
+
+  .login__brand {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: var(--space-4);
+    padding: var(--space-12) var(--space-12);
+    background: var(--login-bg);
+    color: var(--login-fg);
+  }
+
+  .login__product {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  .login__brand .logo {
+    background: var(--login-accent);
+    color: var(--login-accent-fg);
+  }
+
+  .login__name {
+    font-size: var(--fs-md);
+    font-weight: 600;
+  }
+
+  .login__headline {
+    max-width: 14em;
+    font-size: 36px;
+    font-weight: 700;
+    letter-spacing: var(--tracking-tight);
+    line-height: 1.15;
+  }
+
+  .login__lead {
+    max-width: 32em;
+    color: var(--login-muted);
+    line-height: var(--lh-relaxed);
+  }
+
+  .login__points {
+    display: grid;
+    gap: var(--space-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .login__points li {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
 }
