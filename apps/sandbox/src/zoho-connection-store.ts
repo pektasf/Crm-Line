@@ -6,6 +6,9 @@ import { sql, type Kysely } from "kysely";
 
 import { ORG_ID } from "./store.js";
 
+/** Kişi başına açık (kullanılmamış) OAuth durum kaydı üst sınırı. */
+export const MAX_OPEN_STATES = 10;
+
 export interface ConnectionRow {
   refreshTokenEnc: string;
   accountsBase: string;
@@ -79,6 +82,14 @@ export function createZohoConnectionStore(db: Kysely<unknown>): ZohoConnectionSt
       // Eski kayıtlar birikmesin.
       await sql`DELETE FROM zoho_oauth_states
         WHERE expires_at < now() - interval '1 day'`.execute(db);
+      // Üst sınır: kişi başına en fazla MAX_OPEN_STATES açık (kullanılmamış) kayıt kalır;
+      // yeni kayıttan sonra sınır aşılmasın diye en eskiler silinir (başlatılmış eski akış geçersiz olur).
+      await sql`DELETE FROM zoho_oauth_states
+        WHERE user_id = ${userId} AND state_hash IN (
+          SELECT state_hash FROM zoho_oauth_states
+          WHERE user_id = ${userId} AND used_at IS NULL
+          ORDER BY created_at DESC, state_hash
+          OFFSET ${MAX_OPEN_STATES - 1})`.execute(db);
       await sql`INSERT INTO zoho_oauth_states (state_hash, user_id, expires_at)
         VALUES (${stateHash}, ${userId}, now() + make_interval(secs => ${ttlSeconds}))`.execute(db);
     },
