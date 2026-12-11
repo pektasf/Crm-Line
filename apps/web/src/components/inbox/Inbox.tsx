@@ -1,13 +1,41 @@
 import { useState } from "react";
 
 import type { Assign, Pill, Status } from "../../domain/inbox";
+import { DETAILS_PREF_KEY, DETAILS_WIDE_MIN, readDetailsOpen } from "../../domain/shell";
 import type { StateView } from "../../services/api";
 import { readOwnerFilter, writeOwnerFilter } from "../../state/use-line-filter";
 import { useNotes } from "../../state/use-notes";
 import { EmptyState } from "../ui/EmptyState";
 import { ChatList, ChatListPlaceholder } from "./ChatList";
-import { Conversation } from "./Conversation";
+import { Conversation, DETAILS_TOGGLE_ID } from "./Conversation";
 import { DetailsPanel } from "./DetailsPanel";
+
+const isWide = () => window.innerWidth >= DETAILS_WIDE_MIN;
+
+/**
+ * Çekmece başlangıç durumu. Kayıtlı tercih yalnız geniş ekranda (yan sütun) uygulanır; dar ekranda
+ * çekmece tuvalin üstüne örtüdür ve her zaman kapalı başlar (mevcut davranış).
+ */
+function initialDetails(): boolean {
+  const wide = isWide();
+  let stored: string | null = null;
+  try {
+    if (wide) stored = localStorage.getItem(DETAILS_PREF_KEY);
+  } catch {
+    // Depolama kapalıysa genişliğe göre varsayılan.
+  }
+  return readDetailsOpen(stored, wide);
+}
+
+/** Tercih yalnız geniş ekranda ve yalnız "1"/"0" olarak yazılır (hasta verisi yazılmaz). */
+function storeDetails(open: boolean) {
+  if (!isWide()) return;
+  try {
+    localStorage.setItem(DETAILS_PREF_KEY, open ? "1" : "0");
+  } catch {
+    // Depolama kapalıysa tercih yalnız bu oturumda geçerlidir.
+  }
+}
 
 export function Inbox({
   state,
@@ -44,7 +72,16 @@ export function Inbox({
   const [tagId, setTagId] = useState("");
   // Kullanıcı kartındaki "sahibi olduğu sohbetler" buraya taşır (yalnız yönetici ekranı).
   const [owner, setOwner] = useState(readOwnerFilter);
-  const [details, setDetails] = useState(() => window.innerWidth >= 1360);
+  const [details, setDetailsState] = useState(initialDetails);
+  const setDetails = (open: boolean) => {
+    storeDetails(open);
+    setDetailsState(open);
+  };
+  // Kapat düğmesi ve Esc: odak çekmeceyi açan "Ayrıntılar" düğmesine döner.
+  const closeDetails = () => {
+    setDetails(false);
+    document.getElementById(DETAILS_TOGGLE_ID)?.focus();
+  };
   const chat = state.chats.find((c) => c.id === chatId) ?? null;
   const { notes, canWrite } = useNotes(chat?.id ?? null);
   const selectOwner = (next: string) => {
@@ -118,7 +155,7 @@ export function Inbox({
           canWriteNotes={canWrite}
           isAdmin={isAdmin}
           reload={reload}
-          onClose={() => setDetails(false)}
+          onClose={closeDetails}
         />
       )}
     </div>

@@ -3,11 +3,13 @@ import { describe, expect, it } from "vitest";
 import {
   anchoredScrollTop,
   createBannerAnchor,
+  DETAILS_PREF_KEY,
   filterLines,
   lineHealth,
   lineStatusTone,
   railBadges,
   readDensity,
+  readDetailsOpen,
   readLinesView,
   readRailOpen,
 } from "./shell";
@@ -36,6 +38,31 @@ describe("readRailOpen", () => {
     expect(readRailOpen("0")).toBe(false);
     expect(readRailOpen(null)).toBe(false);
     expect(readRailOpen("evet")).toBe(false);
+  });
+});
+
+describe("readDetailsOpen", () => {
+  it("anahtar sabittir ve yalnız '1'/'0' tercihini taşır", () => {
+    expect(DETAILS_PREF_KEY).toBe("izgi.details.open");
+  });
+
+  it("geçerli '1'/'0' değeri genişlikten bağımsız uygulanır", () => {
+    expect(readDetailsOpen("1", true)).toBe(true);
+    expect(readDetailsOpen("1", false)).toBe(true);
+    expect(readDetailsOpen("0", true)).toBe(false);
+    expect(readDetailsOpen("0", false)).toBe(false);
+  });
+
+  it("kayıt yoksa (null) genişliğe göre: geniş açık, dar kapalı", () => {
+    expect(readDetailsOpen(null, true)).toBe(true);
+    expect(readDetailsOpen(null, false)).toBe(false);
+  });
+
+  it("bilinmeyen değer genişliğe göre varsayılana düşer", () => {
+    for (const v of ["", "true", "evet", " 1", "01"]) {
+      expect(readDetailsOpen(v, true)).toBe(true);
+      expect(readDetailsOpen(v, false)).toBe(false);
+    }
   });
 });
 

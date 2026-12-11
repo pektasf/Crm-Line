@@ -9,10 +9,10 @@ import { NoteItem } from "./NoteItem";
  */
 export function NotesSection({ notes, canWrite }: { notes: NoteView[] | null; canWrite: boolean }) {
   return (
-    <section className="card" aria-label="İç notlar">
-      <header className="card__head">
-        <h3>Notlar</h3>
-        {notes && notes.length > 0 && <span className="card__meta">{notes.length}</span>}
+    <section className="details__section" aria-label="İç notlar">
+      <header className="details__sectionhead">
+        <h3 className="details__label">Notlar</h3>
+        {notes && notes.length > 0 && <span className="details__count mono">{notes.length}</span>}
       </header>
       <p className="muted small">
         İç not: WhatsApp'a ve Zoho'ya gitmez. Notlar silinmez; sohbet sahibi değişince yeni sahip

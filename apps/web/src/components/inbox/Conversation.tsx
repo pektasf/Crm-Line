@@ -23,6 +23,9 @@ import { Composer } from "./Composer";
 import { MediaViewer } from "./MediaViewer";
 import { MessageItem } from "./MessageItem";
 
+/** Çekmeceyi açan "Ayrıntılar" düğmesi: çekmece kapanınca odak buraya döner. */
+export const DETAILS_TOGGLE_ID = "chat-details-toggle";
+
 export function Conversation({
   chat,
   state,
@@ -114,6 +117,7 @@ export function Conversation({
         {chat.waitingSince && <Wait since={chat.waitingSince} />}
         <button
           type="button"
+          id={DETAILS_TOGGLE_ID}
           className="iconbtn thread__details"
           aria-label="Ayrıntılar"
           title="Ayrıntılar"

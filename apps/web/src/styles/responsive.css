@@ -1,6 +1,9 @@
 /* Dar ekran ve hareket tercihi. Bileşen dosyalarından SONRA yüklenir (kaskad). */
 
-/* <1200px: çekmece tuvalin üstüne örtü olarak açılır. */
+/*
+ * <1200px: çekmece (--drawer-w 300px) tuvalin üstüne örtü olarak açılır; kayıtlı açık tercihi
+ * burada uygulanmaz, kapalı başlar (Inbox, dilim 5). ≤760px'te tam genişlik (aşağıda).
+ */
 @media (max-width: 1199px) {
   .details {
     position: absolute;
