@@ -121,7 +121,7 @@ export const GOTO_KEYS: readonly { key: string; view: View; label: string }[] = 
   { key: "k", view: "users", label: "Kullanıcılar" },
 ];
 
-const ADMIN_VIEWS = new Set<View>(["inbox", "follow", "lines", "users", "settings"]);
+const ADMIN_VIEWS = new Set<View>(["inbox", "follow", "lines", "users", "reports", "settings"]);
 
 /** Rol kuralı: yönetici sayfasına yalnız yönetici gider. */
 export const viewAllowed = (view: View, role: "admin" | "agent") =>

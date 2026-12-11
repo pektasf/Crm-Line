@@ -64,6 +64,8 @@ describe("appKeyAction", () => {
   it("danışman yönetici sayfasına G ile gidemez", () => {
     expect(viewAllowed("users", "agent")).toBe(false);
     expect(viewAllowed("users", "admin")).toBe(true);
+    expect(viewAllowed("reports", "agent")).toBe(false);
+    expect(viewAllowed("reports", "admin")).toBe(true);
     const agent = { ...st, role: "agent" as const, pendingG: 10_000 };
     expect(appKeyAction(key("k"), agent).action).toBeNull();
   });

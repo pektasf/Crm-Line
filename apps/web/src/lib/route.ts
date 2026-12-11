@@ -1,4 +1,4 @@
-export type View = "inbox" | "follow" | "lines" | "users" | "settings";
+export type View = "inbox" | "follow" | "lines" | "users" | "reports" | "settings";
 export type AppRoute = { view: View; chatId: string | null };
 
 export const DEFAULT_HASH = "#/inbox";
@@ -6,7 +6,14 @@ export const DEFAULT_HASH = "#/inbox";
 /** Hash tabanlı, bağımlılıksız yönlendirme. */
 export function parseHash(hash: string): AppRoute {
   const [view = "", id = ""] = hash.replace(/^#\/?/, "").replace(/\/+$/, "").split("/");
-  if (view === "follow" || view === "lines" || view === "users" || view === "settings") return { view, chatId: null };
+  if (
+    view === "follow" ||
+    view === "lines" ||
+    view === "users" ||
+    view === "reports" ||
+    view === "settings"
+  )
+    return { view, chatId: null };
   return { view: "inbox", chatId: view === "inbox" && id ? decodeURIComponent(id) : null };
 }
 
