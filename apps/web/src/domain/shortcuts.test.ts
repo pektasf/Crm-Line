@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
+import { navFor } from "../components/shell/nav";
 import {
   appKeyAction,
+  GOTO_KEYS,
   G_TIMEOUT_MS,
   globalKeyAction,
   isMacPlatform,
@@ -211,5 +213,30 @@ describe("ayarlar sayfası rolü", () => {
   it("ayarlar yalnız yöneticidir", () => {
     expect(viewAllowed("settings", "agent")).toBe(false);
     expect(viewAllowed("settings", "admin")).toBe(true);
+  });
+});
+
+describe("sayfa kısayolları yan menüyle tutarlı (dilim 8)", () => {
+  it("her yan menü öğesinin G + harf kısayolu var ve harfler benzersiz", () => {
+    for (const role of ["admin", "agent"] as const) {
+      for (const n of navFor(role)) {
+        expect(
+          GOTO_KEYS.some((g) => g.view === n.view),
+          `${role}:${n.view}`,
+        ).toBe(true);
+      }
+    }
+    const letters = GOTO_KEYS.map((g) => g.key);
+    expect(new Set(letters).size).toBe(letters.length);
+  });
+  it("yardım penceresi yalnız rolün gidebileceği sayfaları listeler", () => {
+    const pages = (role: "admin" | "agent") =>
+      shortcutGroups(false, role)
+        .find((g) => g.title === "Sayfalar")!
+        .items.map((i) => i.label);
+    expect(pages("agent")).toEqual(["Gelen kutusu", "Hattım"]);
+    expect(pages("admin")).not.toContain("Hattım");
+    expect(pages("admin")).toContain("Raporlar");
+    expect(pages("admin")).toContain("Ayarlar");
   });
 });

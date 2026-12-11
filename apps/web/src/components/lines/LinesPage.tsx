@@ -11,6 +11,7 @@ import {
   type LineStatusFilter,
   type LinesView,
 } from "../../domain/shell";
+import { usePoll } from "../../state/use-poll";
 import { navigate } from "../../lib/use-route";
 import {
   api,
@@ -123,21 +124,20 @@ export function LinesPage({
   );
   useEffect(() => {
     void loadLimits();
-    const timer = setInterval(() => void loadLimits(), 30_000);
-    return () => clearInterval(timer);
   }, [loadLimits]);
+  usePoll(() => void loadLimits(), 30_000);
 
   // Bağlantı sırasında durum ve QR sık yenilenir.
   const pairing = lines.some((l) => l.status === "SCAN_QR_CODE" || l.status === "STARTING");
-  useEffect(() => {
-    if (!pairing) return;
-    const timer = setInterval(() => {
+  usePoll(
+    () => {
       setTick((t) => t + 1);
       setQrFailed(new Set());
       void reload();
-    }, 5_000);
-    return () => clearInterval(timer);
-  }, [pairing, reload]);
+    },
+    5_000,
+    pairing,
+  );
 
   const setView = (next: LinesView) => {
     setChosen(next);

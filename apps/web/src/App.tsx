@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { PaletteItem, PaletteSource } from "./domain/palette";
 import { railBadges } from "./domain/shell";
 import { settingsHash } from "./lib/route";
+import { usePoll } from "./state/use-poll";
 import { navigate } from "./lib/use-route";
 
 import { Login } from "./components/auth/Login";
@@ -44,10 +45,9 @@ export function App() {
 
   useEffect(() => {
     void load();
-    // Süresi dolan veya kapatılan oturum giriş ekranına döner.
-    const timer = setInterval(() => void load(), 30_000);
-    return () => clearInterval(timer);
   }, [load]);
+  // Süresi dolan veya kapatılan oturum giriş ekranına döner; gizli sekmede yoklama durur.
+  usePoll(() => void load(), 30_000);
 
   if (!me) return <p className="boot">{offline ? "Panele ulaşılamıyor." : "Yükleniyor…"}</p>;
   if (!me.user) return <Login me={me} onDone={load} />;
@@ -126,6 +126,13 @@ function Panel({ user, onLogout }: { user: User; onLogout: () => void }) {
 
   return (
     <div className="app">
+      <button
+        type="button"
+        className="skiplink"
+        onClick={() => document.getElementById("main")?.focus()}
+      >
+        İçeriğe geç
+      </button>
       <Rail view={view} counts={counts} name={user.name} role={user.role} onLogout={onLogout} />
       <div className="app__main">
         <TopBar
@@ -149,63 +156,65 @@ function Panel({ user, onLogout }: { user: User; onLogout: () => void }) {
             {notices.join(" · ")}
           </div>
         )}
-        {!state ? (
-          inbox ? (
-            <InboxPlaceholder offline={offline} reload={reload} />
-          ) : offline ? (
-            <div className="page page--center">
-              <EmptyState
-                alert
-                icon="alert"
-                title="Bilgi yüklenemedi"
-                description="Panel sunucusuna ulaşılamıyor. Bağlantınızı denetleyip yeniden deneyin."
-              >
-                <button type="button" className="btn" onClick={() => void reload()}>
-                  <Icon name="refresh" /> Yeniden dene
-                </button>
-              </EmptyState>
-            </div>
+        <main id="main" className="app__content" tabIndex={-1}>
+          {!state ? (
+            inbox ? (
+              <InboxPlaceholder offline={offline} reload={reload} />
+            ) : offline ? (
+              <div className="page page--center">
+                <EmptyState
+                  alert
+                  icon="alert"
+                  title="Bilgi yüklenemedi"
+                  description="Panel sunucusuna ulaşılamıyor. Bağlantınızı denetleyip yeniden deneyin."
+                >
+                  <button type="button" className="btn" onClick={() => void reload()}>
+                    <Icon name="refresh" /> Yeniden dene
+                  </button>
+                </EmptyState>
+              </div>
+            ) : (
+              <PageSkeleton />
+            )
+          ) : view === "follow" ? (
+            <LazyPage id="follow">
+              <FollowPage state={state} offline={offline} />
+            </LazyPage>
+          ) : view === "lines" ? (
+            <LazyPage id="lines">
+              <LinesPage state={state} reload={reload} offline={offline} />
+            </LazyPage>
+          ) : view === "settings" ? (
+            <LazyPage id="settings">
+              <SettingsPage state={state} offline={offline} onHelp={() => setOverlay("help")} />
+            </LazyPage>
+          ) : view === "users" ? (
+            <LazyPage id="users">
+              <UsersPage me={user} state={state} offline={offline} />
+            </LazyPage>
+          ) : view === "reports" ? (
+            <LazyPage id="reports">
+              <ReportsPage state={state} offline={offline} />
+            </LazyPage>
+          ) : view === "myline" ? (
+            <LazyPage id="myline">
+              <MyLine state={state} offline={offline} onLogout={onLogout} />
+            </LazyPage>
           ) : (
-            <PageSkeleton />
-          )
-        ) : view === "follow" ? (
-          <LazyPage id="follow">
-            <FollowPage state={state} offline={offline} />
-          </LazyPage>
-        ) : view === "lines" ? (
-          <LazyPage id="lines">
-            <LinesPage state={state} reload={reload} offline={offline} />
-          </LazyPage>
-        ) : view === "settings" ? (
-          <LazyPage id="settings">
-            <SettingsPage state={state} offline={offline} onHelp={() => setOverlay("help")} />
-          </LazyPage>
-        ) : view === "users" ? (
-          <LazyPage id="users">
-            <UsersPage me={user} state={state} offline={offline} />
-          </LazyPage>
-        ) : view === "reports" ? (
-          <LazyPage id="reports">
-            <ReportsPage state={state} offline={offline} />
-          </LazyPage>
-        ) : view === "myline" ? (
-          <LazyPage id="myline">
-            <MyLine state={state} offline={offline} />
-          </LazyPage>
-        ) : (
-          <Inbox
-            isAdmin={isAdmin}
-            state={state}
-            me={user.name}
-            offline={offline}
-            updatedAt={updatedAt}
-            chatId={route.chatId}
-            reload={reload}
-          />
-        )}
+            <Inbox
+              isAdmin={isAdmin}
+              state={state}
+              me={user.name}
+              offline={offline}
+              updatedAt={updatedAt}
+              chatId={route.chatId}
+              reload={reload}
+            />
+          )}
+        </main>
       </div>
       {overlay === "palette" && <CommandPalette source={source} onRun={run} onClose={close} />}
-      {overlay === "help" && <ShortcutHelp onClose={close} />}
+      {overlay === "help" && <ShortcutHelp onClose={close} role={user.role} />}
     </div>
   );
 }

@@ -120,6 +120,9 @@ export const GOTO_KEYS: readonly { key: string; view: View; label: string }[] = 
   { key: "t", view: "follow", label: "Takip" },
   { key: "h", view: "lines", label: "Hatlar" },
   { key: "k", view: "users", label: "Kullanıcılar" },
+  { key: "r", view: "reports", label: "Raporlar" },
+  { key: "a", view: "settings", label: "Ayarlar" },
+  { key: "m", view: "myline", label: "Hattım" },
 ];
 
 export { viewAllowed };
@@ -216,7 +219,7 @@ export interface ShortcutGroup {
 }
 
 /** Yardım panelindeki liste; tuşlar platforma göre etiketlenir. */
-export function shortcutGroups(mac: boolean): ShortcutGroup[] {
+export function shortcutGroups(mac: boolean, role: "admin" | "agent" = "admin"): ShortcutGroup[] {
   const mod = modKeyLabel(mac);
   return [
     {
@@ -248,7 +251,7 @@ export function shortcutGroups(mac: boolean): ShortcutGroup[] {
     },
     {
       title: "Sayfalar",
-      items: GOTO_KEYS.map((g) => ({
+      items: GOTO_KEYS.filter((g) => viewAllowed(g.view, role)).map((g) => ({
         keys: ["G", g.key.toUpperCase()],
         label: g.label,
         single: true,

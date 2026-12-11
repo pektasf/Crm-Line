@@ -136,7 +136,7 @@
 }
 
 .tablecard h2 {
-  padding: 12px 14px 4px;
+  padding: 12px var(--space-4) 4px;
 }
 
 .cardhead {
@@ -171,7 +171,7 @@ table {
 
 th,
 td {
-  padding: 10px 14px;
+  padding: var(--space-3) var(--space-4);
   border-bottom: 1px solid var(--border);
   text-align: left;
 }

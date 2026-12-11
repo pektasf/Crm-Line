@@ -57,7 +57,7 @@ export function ZohoCard({ offline = false }: { offline?: boolean }) {
       <header>
         <h2>Zoho bağlantısı</h2>
         {status?.configured && (
-          <span className={status.connected ? "badge badge--ok" : "badge badge--bad"}>
+          <span className={status.connected ? "badge badge--ok" : "badge badge--warn"}>
             {status.connected ? "Bağlı" : "Bağlı değil"}
           </span>
         )}
@@ -123,7 +123,7 @@ export function ZohoCard({ offline = false }: { offline?: boolean }) {
                 type="button"
                 className="btn btn--danger"
                 disabled={busy || offline}
-              title={offline ? "Bağlantı yok" : undefined}
+                title={offline ? "Bağlantı yok" : undefined}
                 onClick={() => void disconnect()}
               >
                 Bağlantıyı kes

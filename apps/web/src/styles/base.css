@@ -76,7 +76,7 @@ input,
 select,
 textarea {
   width: 100%;
-  padding: 8px 10px;
+  padding: 8px var(--space-3);
   border: 1px solid var(--border-input);
   border-radius: var(--radius-md);
   background: var(--surface);

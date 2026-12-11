@@ -119,12 +119,7 @@ export function CannedSettings({ offline }: { offline: boolean }) {
       >
         <label>
           Başlık
-          <input
-            value={title}
-            maxLength={60}
-            required
-            onChange={(e) => setTitle(e.target.value)}
-          />
+          <input value={title} maxLength={60} required onChange={(e) => setTitle(e.target.value)} />
         </label>
         <label className="settings__wide">
           Metin
@@ -137,11 +132,7 @@ export function CannedSettings({ offline }: { offline: boolean }) {
           />
         </label>
         <label className="settings__check">
-          <input
-            type="checkbox"
-            checked={shared}
-            onChange={(e) => setShared(e.target.checked)}
-          />
+          <input type="checkbox" checked={shared} onChange={(e) => setShared(e.target.checked)} />
           Ekibe açık
         </label>
         <button

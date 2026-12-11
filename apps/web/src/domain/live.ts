@@ -10,3 +10,6 @@ export const pollDelay = (hidden: boolean) => (hidden ? POLL_HIDDEN_MS : POLL_VI
 
 /** Görünürlük değişiminde hemen tazelenmeli mi? Yalnız gizliden görünüre geçişte. */
 export const reloadOnVisibility = (wasHidden: boolean, hidden: boolean) => wasHidden && !hidden;
+
+/** Görünür sekmede mi çalışılmalı? Oturum, gönderim sınırı ve eşleme yoklamaları gizliyken durur. */
+export const shouldTick = (hidden: boolean) => !hidden;

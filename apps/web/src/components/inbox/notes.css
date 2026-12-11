@@ -75,7 +75,7 @@
 }
 
 .tagadmin {
-  margin-top: 10px;
+  margin-top: var(--space-3);
 }
 
 .tagadmin__form {
@@ -98,7 +98,7 @@
   background: var(--caution-bg);
   border: 1px solid var(--caution-line);
   border-radius: var(--radius-md);
-  padding: 8px 10px;
+  padding: 8px var(--space-3);
 }
 
 .note--admin {
@@ -123,14 +123,6 @@
 .notebadge {
   color: var(--caution);
   font-weight: 600;
-}
-
-.notes__form {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 6px;
-  justify-content: flex-end;
 }
 
 .canned {
