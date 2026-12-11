@@ -1,0 +1,207 @@
+/*
+ * Takip: "Ekip ve hat radarı" (ADR-022 dilim 6, S8/S9). Görünür sayfa başlığı + kutusuz özet
+ * şeridi, hat radarı tablosu. Renkler yalnız anlamsal belirteçten; canlandırma yok.
+ */
+
+/* Görünür sayfa başlığı (18px) + alt başlık; sağda özet şeridi. Alt çizgi ince ayırıcı. */
+.pagehead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding-bottom: var(--space-5);
+  border-bottom: 1px solid var(--border);
+}
+
+.pagehead__text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pagehead__title {
+  color: var(--text);
+  font-size: var(--fs-title);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+
+.pagehead__sub {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+/* Özet şeridi: kutusuz; öğeler ince dikey çizgiyle ayrılır. */
+.radarstrip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-6);
+  margin: 0;
+}
+
+.radarstrip__item {
+  display: grid;
+  gap: 2px;
+}
+
+.radarstrip__item + .radarstrip__item {
+  padding-left: var(--space-6);
+  border-left: 1px solid var(--border);
+}
+
+.radarstrip dt {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+
+.radarstrip dd {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.radarstrip__sub {
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+
+.radarstrip .radarstrip__value--warn {
+  color: var(--warn);
+}
+
+.radarstrip .radarstrip__value--caution {
+  color: var(--caution);
+}
+
+.radarstrip .radarstrip__value--danger {
+  color: var(--danger);
+}
+
+/* Radar tablosu: beyaz kart, ince kenar, başlık satırı --surface-2. */
+.radar {
+  border-radius: var(--radius-lg);
+}
+
+.radar__search {
+  flex: 1 1 200px;
+  max-width: 280px;
+}
+
+.radar__table {
+  min-width: 720px;
+}
+
+.radar__table thead th {
+  background: var(--surface-2);
+}
+
+/* Satır başlığı (th scope=row): gövde hücresi gibi görünür. */
+.radar__table tbody th {
+  height: auto;
+  padding: var(--space-3) var(--space-4) var(--space-3) var(--space-5);
+  background: transparent;
+  color: var(--text);
+  font-size: var(--fs-ui);
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: normal;
+}
+
+.radar__table tbody tr:hover th {
+  background: var(--row-hover);
+}
+
+.radar__who {
+  display: grid;
+  grid-template-columns: minmax(0, auto) auto;
+  align-items: center;
+  column-gap: var(--space-2);
+  min-width: 0;
+}
+
+.radar__owner {
+  font-weight: 600;
+}
+
+.radar__flag {
+  justify-self: start;
+}
+
+.radar__line {
+  grid-column: 1 / -1;
+  max-width: 240px;
+  text-decoration: none;
+}
+
+.radar__line:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+/*
+ * Bağlantı durumu: nokta + metin. Bağlı emerald; kopuk, kapalı ve bağlanmamış rose; QR bekleniyor
+ * (dikkat) ve başlıyor (bilgi) kendi tonunda. Nokta süstür; anlam metindedir.
+ */
+.radar__status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-2);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.radar__dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--status-off);
+}
+
+.radar__status--ok .radar__dot {
+  background: var(--status-ok);
+}
+
+.radar__status--warn {
+  color: var(--warn);
+}
+
+.radar__status--caution .radar__dot {
+  background: var(--caution-strong);
+}
+
+.radar__status--info .radar__dot {
+  background: var(--info);
+}
+
+.radar__wait {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.radar__count {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .radarstrip__item + .radarstrip__item {
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .radar__search {
+    max-width: none;
+  }
+}

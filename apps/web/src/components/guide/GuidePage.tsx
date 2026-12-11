@@ -172,9 +172,9 @@ export function GuidePage({ role }: { role: "admin" | "agent" }) {
             </p>
             <ul>
               <li>
-                <b>Yanıt yazmak:</b> yazma kutusunda WhatsApp Yanıtı modunu seçin. Yönetici önce{" "}
-                <b>Müdahale et</b> der (izleme modundan çıkar, panelden gönderim açılır); danışman
-                kendi sohbetinde doğrudan yazar. Enter gönderir, Shift+Enter yeni satırdır.
+                <b>Yanıt yazmak:</b> yazma kutusunda <b>Müşteriye yaz</b> sekmesini seçin. Yönetici
+                önce <b>Müdahale et</b> der (izleme modundan çıkar, panelden gönderim açılır);
+                danışman kendi sohbetinde doğrudan yazar. Enter gönderir, Shift+Enter yeni satırdır.
               </li>
               <li>
                 Yalnız size yazmış kişiye, tek tek yanıt verilir; toplu ya da otomatik gönderim
@@ -189,7 +189,7 @@ export function GuidePage({ role }: { role: "admin" | "agent" }) {
 
           <Section id="not">
             <p>
-              İç not sohbete eklenen ekip içi açıklamadır; <b>hastaya ve Zoho'ya gitmez</b>. Notu
+              İç not sohbete eklenen ekip içi açıklamadır; <b>müşteriye ve Zoho'ya gitmez</b>. Notu
               sohbetin şimdiki sahibi ya da yönetici yazar (sahip yoksa hattın danışmanı). Notlar{" "}
               <b>silinmez ve düzenlenmez</b>; yazanın adı ve zamanı kalır.
             </p>
@@ -203,7 +203,10 @@ export function GuidePage({ role }: { role: "admin" | "agent" }) {
                 kullanır).
               </li>
             </ul>
-            <p>Yazma kutusunda N not moduna geçer, Ctrl/⌘ + Enter notu kaydeder.</p>
+            <p>
+              Yazma kutusunda N not sekmesine geçer (yöneticide adı &quot;Temsilciye fısıltı (iç
+              not)&quot;), Ctrl/⌘ + Enter notu bırakır. Her sohbet not sekmesiyle açılır.
+            </p>
           </Section>
 
           <Section id="etiket">

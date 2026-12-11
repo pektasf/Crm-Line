@@ -1,5 +1,6 @@
 /** Gelen kutusu süzgeçleri ve görünüm hesapları. */
 import type { ChatView, LineView } from "../../../sandbox/src/api-types.js";
+import { minutesSince, WARN_MINUTES } from "../../../sandbox/src/wait-levels.js";
 
 /**
  * Sekmeler sahipliğe göredir. "Bana atanan" ve "Atanmamış" Zoho sahibinden (`owner`) türer;
@@ -12,6 +13,41 @@ export const TABS = [
   ["unread", "Okunmamış"],
 ] as const;
 export type Tab = (typeof TABS)[number][0];
+
+/**
+ * Liste hapları (tasarım v3, S3): Tümü, Okunmamış, Bekleme uyarısı. "Bana atanan" ve "Atanmamış"
+ * süzgeç penceresine taşındı (`ASSIGNS`). `TABS` geriye uyum için kalır.
+ */
+export const PILLS = [
+  ["all", "Tümü"],
+  ["unread", "Okunmamış"],
+  ["alert", "Bekleme uyarısı"],
+] as const;
+export type Pill = (typeof PILLS)[number][0];
+
+/** Süzgeç penceresindeki atama seçimi ("" = tümü); Zoho sahibinden türer. */
+export const ASSIGNS = [
+  ["", "Tümü"],
+  ["mine", "Bana atanan"],
+  ["unassigned", "Atanmamış"],
+] as const;
+export type Assign = (typeof ASSIGNS)[number][0];
+
+/** Bekleme uyarısı eşiği (dk): K38 uyarı eşiğiyle aynı (wait-levels.ts). */
+export const WAIT_ALERT_MINUTES = WARN_MINUTES;
+
+/**
+ * Bekleme uyarısı: yanıt bekliyor ve bekleme en az `WARN_MINUTES` (15 dk, K38). Durum süzgecindeki
+ * "Yanıt bekliyor" ise yalnız `waitingSince` varlığına bakar (süre sınırı yok).
+ */
+export const inWaitAlert = (chat: Pick<ChatView, "waitingSince">, now: number): boolean =>
+  chat.waitingSince !== null && minutesSince(chat.waitingSince, now) >= WARN_MINUTES;
+
+/** Hapın süzgeç karşılığı: Okunmamış sekmesi ya da bekleme uyarısı. */
+export const pillFilters = (pill: Pill): { tab: Tab; alert: boolean } => ({
+  tab: pill === "unread" ? "unread" : "all",
+  alert: pill === "alert",
+});
 
 /** Durum süzgeci (eski "Yanıt bekliyor" ve "Zoho'suz" sekmeleri buraya taşındı). */
 export const STATUSES = [
@@ -59,14 +95,32 @@ export interface ChatFilters {
   tagId?: string;
   /** Panel kullanıcısının adı ("Bana atanan" için). */
   me?: string;
+  /** Atama (süzgeç penceresi); sekmeyle birlikte uygulanır. */
+  assign?: Assign;
+  /** Yalnız bekleme uyarısındakiler (`inWaitAlert`); `now` ile hesaplanır. */
+  alert?: boolean;
+  /** Bekleme uyarısı için an (ms); verilmezse Date.now(). */
+  now?: number;
 }
 
 export function filterChats(
   chats: ChatView[],
-  { query, lineId, tab, status = "", owner = "", tagId = "", me = "" }: ChatFilters,
+  {
+    query,
+    lineId,
+    tab,
+    status = "",
+    owner = "",
+    tagId = "",
+    me = "",
+    assign = "",
+    alert = false,
+    now = Date.now(),
+  }: ChatFilters,
 ): ChatView[] {
   const needle = query.trim().toLocaleLowerCase("tr");
   const tabOk = inTab(tab, me);
+  const assignOk = assign ? inTab(assign, me) : () => true;
   const statusOk = inStatus(status);
   return chats.filter(
     (c) =>
@@ -74,6 +128,8 @@ export function filterChats(
       // Zoho sahibi (sohbet sahibi) süzgeci; "-" sahibi olmayanlar.
       (!owner || (owner === NO_OWNER ? c.owner === null : c.owner === owner)) &&
       tabOk(c) &&
+      assignOk(c) &&
+      (!alert || inWaitAlert(c, now)) &&
       statusOk(c) &&
       (!tagId || c.tagIds.includes(tagId)) &&
       (!needle ||
@@ -95,9 +151,23 @@ export function tabCounts(chats: ChatView[], lineId: string, me = ""): Record<Ta
   };
 }
 
-/** Sekme dışındaki etkin süzgeç sayısı (hat, arama, durum, sahip, etiket). */
+/** Hap sayaçları: yalnız seçili hatta göre (diğer süzgeçler sayacı değiştirmez). */
+export function pillCounts(chats: ChatView[], lineId: string, now: number): Record<Pill, number> {
+  let all = 0;
+  let unread = 0;
+  let alert = 0;
+  for (const c of chats) {
+    if (lineId && c.lineId !== lineId) continue;
+    all++;
+    if (c.unread > 0) unread++;
+    if (inWaitAlert(c, now)) alert++;
+  }
+  return { all, unread, alert };
+}
+
+/** Sekme/hap dışındaki etkin süzgeç sayısı (hat, arama, durum, sahip, etiket, atama). */
 export const activeFilterCount = (f: ChatFilters) =>
-  [f.lineId, f.query.trim(), f.status, f.owner, f.tagId].filter(Boolean).length;
+  [f.lineId, f.query.trim(), f.status, f.owner, f.tagId, f.assign].filter(Boolean).length;
 
 export interface EmptyCopy {
   title: string;
@@ -125,7 +195,10 @@ export function emptyCopy(total: number, f: ChatFilters): EmptyCopy {
       action: "clear",
     };
   }
-  if (f.tab === "mine" && activeFilterCount(f) === 0) {
+  const n = activeFilterCount(f) + (f.tab === "all" ? 0 : 1) + (f.alert ? 1 : 0);
+  const onlyMine =
+    (f.tab === "mine" && n === 1) || (f.assign === "mine" && f.tab === "all" && n === 1);
+  if (onlyMine) {
     return {
       title: "Size atanmış sohbet yok",
       description:
@@ -133,7 +206,13 @@ export function emptyCopy(total: number, f: ChatFilters): EmptyCopy {
       action: "clear",
     };
   }
-  const n = activeFilterCount(f) + (f.tab === "all" ? 0 : 1);
+  if (f.alert && n === 1) {
+    return {
+      title: "Bekleme uyarısı yok",
+      description: `${WARN_MINUTES} dk ve daha uzun süredir yanıt bekleyen sohbet yok.`,
+      action: "clear",
+    };
+  }
   return {
     title: "Bu süzgeçlere uyan sohbet yok",
     description: `${n} süzgeç etkin. Temizleyerek tüm sohbetleri görün.`,

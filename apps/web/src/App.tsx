@@ -127,7 +127,7 @@ function Panel({ user, onLogout }: { user: User; onLogout: () => void }) {
         ...(route.chatId
           ? [
               { id: "note", label: "İç not yaz", hint: "N" },
-              { id: "reply", label: "WhatsApp yanıtı yaz", hint: "R" },
+              { id: "reply", label: "Müşteriye yaz", hint: "R" },
             ]
           : []),
         { id: "help", label: "Klavye kısayolları", hint: "?" },

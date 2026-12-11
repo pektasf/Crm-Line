@@ -19,6 +19,16 @@ export function lineHealth(lines: readonly LineView[]): LineHealth {
 export const RAIL_PREF_KEY = "izgi.rail.open";
 export const readRailOpen = (stored: string | null) => stored === "1";
 
+/**
+ * Sağ çekmece açık/kapalı tercihi (localStorage, ADR-022 dilim 5). Yalnız "1"/"0" yazılır; hasta
+ * adı veya metni yazılmaz. Bilinmeyen ya da boş değerde genişliğe göre varsayılan: geniş ekranda
+ * (≥ `DETAILS_WIDE_MIN`, çekmece yan sütun) açık, dar ekranda (örtü) kapalı.
+ */
+export const DETAILS_PREF_KEY = "izgi.details.open";
+export const DETAILS_WIDE_MIN = 1200;
+export const readDetailsOpen = (stored: string | null, wide: boolean): boolean =>
+  stored === "1" ? true : stored === "0" ? false : wide;
+
 /** Yan menü rozetleri: okunmamış sohbet, yanıt bekleyen sohbet, bağlı olmayan hat sayısı. */
 export function railBadges(
   chats: readonly Pick<ChatView, "unread" | "waitingSince">[],

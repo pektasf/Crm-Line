@@ -1,6 +1,9 @@
 /* Dar ekran ve hareket tercihi. Bileşen dosyalarından SONRA yüklenir (kaskad). */
 
-/* <1200px: çekmece tuvalin üstüne örtü olarak açılır. */
+/*
+ * <1200px: çekmece (--drawer-w 300px) tuvalin üstüne örtü olarak açılır; kayıtlı açık tercihi
+ * burada uygulanmaz, kapalı başlar (Inbox, dilim 5). ≤760px'te tam genişlik (aşağıda).
+ */
 @media (max-width: 1199px) {
   .details {
     position: absolute;
@@ -10,6 +13,25 @@
     z-index: var(--z-drawer);
     box-shadow: var(--shadow-md);
     animation: drawer-enter var(--dur) var(--ease);
+  }
+}
+
+/*
+ * 761–1279px (ör. 1024px, ray açık 232 + liste 330 → tuval ~462px): tuval, başlık ve yazma kutusu
+ * yan dolgusu daralır; mesaj sütunu (--thread-max) zaten tuvalden dardır, balonlar %78'de kalır.
+ */
+@media (min-width: 761px) and (max-width: 1279px) {
+  .thread__head {
+    padding-inline: var(--space-4);
+  }
+
+  .thread__messages {
+    padding-inline: var(--space-4);
+  }
+
+  /* Yazma kutusu tuvalle aynı yan dolguda (dilim 4). */
+  .composer {
+    padding-inline: var(--space-4);
   }
 }
 
@@ -39,12 +61,11 @@
     padding-inline: var(--space-2);
   }
 
-  /* Dar ekranda başlıkta geri, ad, hat ve Ayrıntılar düğmesi kalır. */
+  /* Dar ekranda başlıkta geri, ad, hat ve Ayrıntılar (ikon) düğmesi kalır. */
   .thread__head > .avatar,
   .thread__head > .wait,
   .thread__head p,
-  .thread__title .badge,
-  .thread__details-label {
+  .thread__title .badge {
     display: none;
   }
 
