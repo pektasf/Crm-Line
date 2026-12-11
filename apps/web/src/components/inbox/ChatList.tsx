@@ -25,15 +25,9 @@ import {
   type Status,
   type Tab,
 } from "../../domain/inbox";
-import {
-  globalKeyAction,
-  listKeyAction,
-  readShortcutsOn,
-  SHORTCUTS_PREF_KEY,
-  stepIndex,
-  type KeyTarget,
-} from "../../domain/shortcuts";
+import { globalKeyAction, listKeyAction, stepIndex } from "../../domain/shortcuts";
 import { tagsOf } from "../../domain/tags";
+import { keyTarget, shortcutsOn } from "../../lib/key-target";
 import { inboxHash, viewHash } from "../../lib/route";
 import type { StateView, TagView } from "../../services/api";
 import { useNow } from "../../state/use-now";
@@ -48,25 +42,6 @@ import { LinePicker } from "./LinePicker";
 /** Satırda en çok bu kadar etiket noktası; fazlası "+N". */
 const MAX_TAG_DOTS = 3;
 const HINT_ID = "chatlist-hint";
-
-function shortcutsOn() {
-  try {
-    return readShortcutsOn(localStorage.getItem(SHORTCUTS_PREF_KEY));
-  } catch {
-    return true;
-  }
-}
-
-function keyTarget(target: EventTarget | null): KeyTarget {
-  if (!(target instanceof Element)) return { tagName: "" };
-  return {
-    tagName: target.tagName,
-    type: target.getAttribute("type"),
-    isContentEditable: target instanceof HTMLElement && target.isContentEditable,
-    role: target.getAttribute("role"),
-    inDialog: !!target.closest('[aria-modal="true"], dialog[open]'),
-  };
-}
 
 const prefersReducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
