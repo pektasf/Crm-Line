@@ -494,6 +494,28 @@ describe.skipIf(!url)("sandbox store (gerçek PostgreSQL)", () => {
     expect((await store.firstInbound(chat.id, after.rows[0]!.t, 1)).messages).toHaveLength(1);
   });
 
+  it("dbNow: DB saatiyle alınan sınır az önce kaydedilen mesajı dışarıda bırakmaz", async () => {
+    const store = createStore(db, randomBytes(32));
+    const who = `${Date.now()}dbnow@lid`;
+    await store.save({
+      ...message("db", 1),
+      messageId: `waha:${who}:db`,
+      chatRef: who,
+      direction: "in",
+    });
+    const chat = (await store.listChats()).find((c) => c.ref === who)!;
+    const at = await store.dbNow();
+    expect((await store.firstInbound(chat.id, at, 10)).messages).toHaveLength(1);
+    // Sınırdan sonra kaydedilen mesaj dışarıda kalır.
+    await store.save({
+      ...message("db2", 2),
+      messageId: `waha:${who}:db2`,
+      chatRef: who,
+      direction: "in",
+    });
+    expect((await store.firstInbound(chat.id, at, 10)).messages).toHaveLength(1);
+  });
+
   it("izgi_app mesajı güncelleyemez ve silemez", async () => {
     for (const statement of [sql`UPDATE messages SET content = 'x'`, sql`DELETE FROM messages`]) {
       await expect(
