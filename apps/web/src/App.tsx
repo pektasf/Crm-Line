@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { Login } from "./components/auth/Login";
-import { FollowPage } from "./components/follow/FollowPage";
 import { Inbox, InboxPlaceholder } from "./components/inbox/Inbox";
-import { LinesPage } from "./components/lines/LinesPage";
-import { MyLine } from "./components/lines/MyLine";
+import { LazyPage, PageSkeleton } from "./components/shell/PageBoundary";
+import { FollowPage, LinesPage, MyLine, UsersPage } from "./components/shell/pages";
 import { Rail } from "./components/shell/Rail";
 import { TopBar } from "./components/shell/TopBar";
-import { UsersPage } from "./components/users/UsersPage";
 import { useHashRoute } from "./lib/use-route";
 import { api, type Me, type User } from "./services/api";
 import { useLiveState } from "./state/use-live-state";
@@ -37,7 +35,9 @@ export function App() {
   return me.user.role === "admin" ? (
     <AdminPanel user={me.user} onLogout={logout} />
   ) : (
-    <MyLine name={me.user.name} onLogout={logout} />
+    <LazyPage id="myline">
+      <MyLine name={me.user.name} onLogout={logout} />
+    </LazyPage>
   );
 }
 
@@ -68,14 +68,20 @@ function AdminPanel({ user, onLogout }: { user: User; onLogout: () => void }) {
           inbox ? (
             <InboxPlaceholder offline={offline} reload={reload} />
           ) : (
-            <p className="boot">Yükleniyor…</p>
+            <PageSkeleton />
           )
         ) : route.view === "follow" ? (
-          <FollowPage state={state} />
+          <LazyPage id="follow">
+            <FollowPage state={state} />
+          </LazyPage>
         ) : route.view === "lines" ? (
-          <LinesPage state={state} reload={reload} />
+          <LazyPage id="lines">
+            <LinesPage state={state} reload={reload} />
+          </LazyPage>
         ) : route.view === "users" ? (
-          <UsersPage me={user} state={state} />
+          <LazyPage id="users">
+            <UsersPage me={user} state={state} />
+          </LazyPage>
         ) : (
           <Inbox
             state={state}
