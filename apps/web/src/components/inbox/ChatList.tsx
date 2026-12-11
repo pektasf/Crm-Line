@@ -69,7 +69,10 @@ export function ChatList({
   offline,
   updatedAt,
   onRetry,
+  isAdmin,
 }: {
+  /** Danışmanda hat süzgeci ve "Hat" etiketi yoktur (tek hat, sahibi kendisi; ADR-021). */
+  isAdmin: boolean;
   state: StateView;
   /** Panel kullanıcısının adı ("Bana atanan"). */
   me: string;
@@ -210,7 +213,7 @@ export function ChatList({
               aria-label="Sohbet ara"
             />
           </label>
-          <LinePicker lines={lines} chats={chats} value={lineId} onChange={onLine} />
+          {isAdmin && <LinePicker lines={lines} chats={chats} value={lineId} onChange={onLine} />}
           <FilterMenu
             status={status}
             owner={owner}
@@ -273,8 +276,8 @@ export function ChatList({
           description={empty.description}
         >
           {empty.action === "lines" ? (
-            <a className="btn" href={viewHash("lines")}>
-              Hatlara git
+            <a className="btn" href={viewHash(isAdmin ? "lines" : "myline")}>
+              {isAdmin ? "Hatlara git" : "Hattıma git"}
             </a>
           ) : (
             <button type="button" className="btn" onClick={onClear}>
@@ -317,6 +320,7 @@ export function ChatList({
                   preview={preview}
                   outgoing={c.lastDirection === "out"}
                   lineName={line?.name ?? "Hat"}
+                  showLine={isAdmin}
                   tone={lineTone(lines, c.lineId)}
                   unread={c.unread}
                   waitingSince={c.waitingSince}
@@ -390,6 +394,8 @@ type RowProps = {
   preview: string;
   outgoing: boolean;
   lineName: string;
+  /** Danışmanda hat etiketi çizilmez. */
+  showLine: boolean;
   tone: number;
   unread: number;
   waitingSince: string | null;
@@ -452,10 +458,12 @@ const ChatRow = memo(function ChatRow(p: RowProps) {
           {p.preview}
         </p>
         <div className="chatrow__bottom">
-          <span className={`linepill line-tone-${p.tone}`} title={`Hat: ${p.lineName}`}>
-            <span className="linepill__dot" />
-            <span className="linepill__name">{p.lineName}</span>
-          </span>
+          {p.showLine && (
+            <span className={`linepill line-tone-${p.tone}`} title={`Hat: ${p.lineName}`}>
+              <span className="linepill__dot" />
+              <span className="linepill__name">{p.lineName}</span>
+            </span>
+          )}
           {p.waitingSince && <Wait since={p.waitingSince} now={p.now} compact />}
           {p.tags.length > 0 && (
             <span className="chatrow__tags">

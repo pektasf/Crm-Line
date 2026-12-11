@@ -31,7 +31,9 @@ export function Conversation({
   notes,
   detailsOpen,
   onDetails,
+  isAdmin,
 }: {
+  isAdmin: boolean;
   chat: ChatView;
   state: StateView;
   offline: boolean;
@@ -141,7 +143,13 @@ export function Conversation({
         </div>
       </div>
 
-      <Composer chat={chat} sending={state.sending} offline={offline} reload={reload} />
+      <Composer
+        chat={chat}
+        sending={state.sending}
+        offline={offline}
+        reload={reload}
+        isAdmin={isAdmin}
+      />
       {image && <MediaViewer src={image} onClose={() => setImage(null)} />}
     </section>
   );

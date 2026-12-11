@@ -1,55 +1,45 @@
-import { useEffect, useState } from "react";
-
+import { waitingChats } from "../../domain/follow";
 import { statusLabel } from "../../domain/inbox";
-import { api, type LineView } from "../../services/api";
-import { Mark } from "../ui/Mark";
+import { inboxHash } from "../../lib/route";
+import type { StateView } from "../../services/api";
+import { Icon } from "../ui/Icon";
+import { Kpi } from "../ui/Kpi";
 import { ChangePassword } from "../users/ChangePassword";
 
-/** Danışman: yalnız kendi hattının bağlantı durumu (K36). */
-export function MyLine({ name, onLogout }: { name: string; onLogout: () => void }) {
-  const [lines, setLines] = useState<LineView[] | null>(null);
-  const [offline, setOffline] = useState(false);
-
-  useEffect(() => {
-    const load = () =>
-      api.state(null, false).then(
-        (state) => {
-          setLines(state.lines);
-          setOffline(false);
-        },
-        () => setOffline(true),
-      );
-    void load();
-    const timer = setInterval(() => void load(), 5_000);
-    return () => clearInterval(timer);
-  }, []);
-
+/**
+ * Danışman: Hattım özet sayfası (ADR-021). Yalnız hat durumu, yanıt bekleyen sayısı ve kendi
+ * parolası; mesaj içeriği burada gösterilmez, içerik yalnız Gelen kutusundadır. Hattım içeriği
+ * zaten sunucuda danışmana özel süzülür (state.lines yalnız kendi hattı).
+ */
+export function MyLine({ state, offline = false }: { state: StateView; offline?: boolean }) {
+  const waiting = waitingChats(state.chats).length;
   return (
-    <main className="login">
-      <div className="card login__card">
-        <span className="logo" aria-hidden="true">
-          <Mark />
-        </span>
-        <h1>Hattım</h1>
-        <p className="muted">{name}</p>
-        {offline && <p className="alert">Panele ulaşılamıyor.</p>}
-        {lines?.length === 0 && <p>Size henüz hat açılmadı; yöneticinize başvurun.</p>}
-        {lines?.map((l) => (
-          <p key={l.id}>
-            <span
-              className={
-                !offline && l.status === "WORKING" ? "badge badge--ok" : "badge badge--bad"
-              }
-            >
-              {offline ? "Bilinmiyor" : statusLabel(l.status)}
-            </span>
-          </p>
+    <div className={offline ? "page page--stale" : "page"}>
+      <h1 className="sr-only">Hattım</h1>
+      {state.lines.length === 0 && <p>Size henüz hat açılmadı; yöneticinize başvurun.</p>}
+      <div className="stats">
+        {state.lines.map((l) => (
+          <Kpi
+            key={l.id}
+            label={`Hat durumu · ${l.name}`}
+            value={offline ? "Bilinmiyor" : statusLabel(l.status)}
+            icon="phone"
+            tone={!offline && l.status === "WORKING" ? "neutral" : "warn"}
+          />
         ))}
-        <ChangePassword />
-        <button type="button" className="btn" onClick={onLogout}>
-          Çıkış
-        </button>
+        <Kpi
+          label="Yanıt bekleyen"
+          value={waiting}
+          icon="clock"
+          tone={waiting > 0 ? "caution" : "neutral"}
+        />
       </div>
-    </main>
+      <p>
+        <a className="btn" href={inboxHash(null)}>
+          <Icon name="inbox" /> Gelen kutusuna git
+        </a>
+      </p>
+      <ChangePassword />
+    </div>
   );
 }

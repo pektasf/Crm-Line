@@ -9,7 +9,8 @@ import { Inbox, InboxPlaceholder } from "./components/inbox/Inbox";
 import { LazyPage, PageSkeleton } from "./components/shell/PageBoundary";
 import { FollowPage, LinesPage, MyLine, UsersPage } from "./components/shell/pages";
 import { CommandPalette } from "./components/shell/CommandPalette";
-import { NAV } from "./components/shell/nav";
+import { navFor } from "./components/shell/nav";
+import { guardView } from "./domain/access";
 import { Rail } from "./components/shell/Rail";
 import { ShortcutHelp } from "./components/shell/ShortcutHelp";
 import { firstTransferNote } from "./domain/zoho";
@@ -43,19 +44,20 @@ export function App() {
   if (!me) return <p className="boot">{offline ? "Panele ulaşılamıyor." : "Yükleniyor…"}</p>;
   if (!me.user) return <Login me={me} onDone={load} />;
   const logout = () => void api.logout().then(load);
-  return me.user.role === "admin" ? (
-    <AdminPanel user={me.user} onLogout={logout} />
-  ) : (
-    <LazyPage id="myline">
-      <MyLine name={me.user.name} onLogout={logout} />
-    </LazyPage>
-  );
+  return <Panel user={me.user} onLogout={logout} />;
 }
 
-function AdminPanel({ user, onLogout }: { user: User; onLogout: () => void }) {
+/**
+ * Yönetici ve danışman aynı kabuğu kullanır (ADR-021). Danışmanda yalnız Gelen kutusu ve Hattım
+ * vardır; yönetim sayfaları gizlidir ve adres çubuğundan girilirse Gelen kutusuna döner. Bu
+ * yalnız yardımcıdır: güvenlik sunucudadır (yönetici uçları 403, başka hat 404).
+ */
+function Panel({ user, onLogout }: { user: User; onLogout: () => void }) {
   const route = useHashRoute();
+  const isAdmin = user.role === "admin";
+  const view = guardView(route.view, user.role);
   const { state, offline, updatedAt, reload } = useLiveState(route.chatId);
-  const inbox = route.view === "inbox";
+  const inbox = view === "inbox";
   const [overlay, setOverlay] = useState<"palette" | "help" | null>(null);
   const [users, setUsers] = useState<User[] | null>(null);
   useAppKeys({
@@ -65,9 +67,9 @@ function AdminPanel({ user, onLogout }: { user: User; onLogout: () => void }) {
   });
   // Kullanıcı listesi palet ilk açıldığında bir kez alınır (yeni uç yok).
   useEffect(() => {
-    if (overlay !== "palette" || users) return;
+    if (!isAdmin || overlay !== "palette" || users) return;
     api.users().then(setUsers, () => undefined);
-  }, [overlay, users]);
+  }, [overlay, users, isAdmin]);
   const chats = state?.chats;
   const lines = state?.lines;
   const source = useMemo<PaletteSource>(
@@ -75,7 +77,7 @@ function AdminPanel({ user, onLogout }: { user: User; onLogout: () => void }) {
       chats: chats ?? [],
       lines: lines ?? [],
       users,
-      pages: NAV,
+      pages: navFor(user.role),
       actions: [
         ...(route.chatId
           ? [
@@ -87,7 +89,7 @@ function AdminPanel({ user, onLogout }: { user: User; onLogout: () => void }) {
         { id: "logout", label: "Çıkış yap" },
       ],
     }),
-    [chats, lines, users, route.chatId],
+    [chats, lines, users, route.chatId, user.role],
   );
   const close = () => setOverlay(null);
   const run = (item: PaletteItem) => {
@@ -109,18 +111,13 @@ function AdminPanel({ user, onLogout }: { user: User; onLogout: () => void }) {
 
   return (
     <div className="app">
-      <Rail
-        view={route.view}
-        counts={counts}
-        name={user.name}
-        role={user.role}
-        onLogout={onLogout}
-      />
+      <Rail view={view} counts={counts} name={user.name} role={user.role} onLogout={onLogout} />
       <div className="app__main">
         <TopBar
-          view={route.view}
+          view={view}
           lines={state?.lines ?? null}
           offline={offline}
+          isAdmin={isAdmin}
           onPalette={() => setOverlay("palette")}
           onHelp={() => setOverlay("help")}
         />
@@ -128,7 +125,7 @@ function AdminPanel({ user, onLogout }: { user: User; onLogout: () => void }) {
           <div className="banner banner--danger" role="status">
             <Icon name="shield" />
             Kapatma anahtarı açık: gönderim ve Zoho yazımı durduruldu.
-            {route.view !== "follow" && <a href="#/follow">İşletme'ye git</a>}
+            {isAdmin && view !== "follow" && <a href="#/follow">İşletme'ye git</a>}
           </div>
         )}
         {notices.length > 0 && (
@@ -156,20 +153,25 @@ function AdminPanel({ user, onLogout }: { user: User; onLogout: () => void }) {
           ) : (
             <PageSkeleton />
           )
-        ) : route.view === "follow" ? (
+        ) : view === "follow" ? (
           <LazyPage id="follow">
             <FollowPage state={state} offline={offline} />
           </LazyPage>
-        ) : route.view === "lines" ? (
+        ) : view === "lines" ? (
           <LazyPage id="lines">
             <LinesPage state={state} reload={reload} offline={offline} />
           </LazyPage>
-        ) : route.view === "users" ? (
+        ) : view === "users" ? (
           <LazyPage id="users">
             <UsersPage me={user} state={state} />
           </LazyPage>
+        ) : view === "myline" ? (
+          <LazyPage id="myline">
+            <MyLine state={state} offline={offline} />
+          </LazyPage>
         ) : (
           <Inbox
+            isAdmin={isAdmin}
             state={state}
             me={user.name}
             offline={offline}
