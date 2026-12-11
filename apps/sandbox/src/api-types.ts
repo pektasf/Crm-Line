@@ -90,6 +90,12 @@ export interface StateView {
   killed: boolean;
   zohoNote: string | null;
   backfillNote: string | null;
+  /**
+   * K40 ilk aktarım (yalnız yönetici, salt okunur): yeni Lead'e ilk mesajların Not/ek yazımı.
+   * pending: bitmemiş sohbet; failed: vazgeçilen öğe; skippedFields: Zoho'nun reddettiği alanlar.
+   * Özellik kapalıysa null.
+   */
+  firstTransfer: { pending: number; failed: number; skippedFields: string[] } | null;
   chats: ChatView[];
   messages: MessageView[];
   /** Kuruluşun arşivlenmemiş etiketleri. */

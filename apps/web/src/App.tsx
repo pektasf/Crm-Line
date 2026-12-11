@@ -7,6 +7,7 @@ import { LinesPage } from "./components/lines/LinesPage";
 import { MyLine } from "./components/lines/MyLine";
 import { Rail } from "./components/shell/Rail";
 import { UsersPage } from "./components/users/UsersPage";
+import { firstTransferNote } from "./domain/zoho";
 import { useHashRoute } from "./lib/use-route";
 import { api, type Me, type User } from "./services/api";
 import { useLiveState } from "./state/use-live-state";
@@ -49,6 +50,7 @@ function AdminPanel({ user, onLogout }: { user: User; onLogout: () => void }) {
     state?.killed && "Kapatma anahtarı açık: gönderim ve Zoho yazımı durduruldu.",
     state?.zohoNote,
     state?.backfillNote,
+    firstTransferNote(state?.firstTransfer),
   ].filter((n): n is string => !!n);
 
   return (

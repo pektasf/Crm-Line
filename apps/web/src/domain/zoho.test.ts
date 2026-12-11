@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 
-import { lastErrorLabel, parseZohoReturn } from "./zoho";
+import { firstTransferNote, lastErrorLabel, parseZohoReturn } from "./zoho";
+
+describe("ilk aktarım durumu (K40)", () => {
+  it("yalnız iş veya atlanan alan varsa yazar", () => {
+    expect(firstTransferNote(null)).toBeNull();
+    expect(firstTransferNote({ pending: 0, failed: 0, skippedFields: [] })).toBeNull();
+    expect(firstTransferNote({ pending: 2, failed: 1, skippedFields: ["Languages"] })).toBe(
+      "İlk aktarım: 2 bekliyor, 1 hatalı · Zoho alanı atlandı: Languages",
+    );
+  });
+});
 
 describe("Zoho dönüş sorgusu", () => {
   it("başarı ve hata kodlarını çözer", () => {

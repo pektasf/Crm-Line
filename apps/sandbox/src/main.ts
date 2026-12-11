@@ -10,11 +10,13 @@ import { createAuth } from "./auth.js";
 import { buildApp } from "./app.js";
 import { createBackfill, type Backfill } from "./backfill.js";
 import { readFieldMapping, runFieldSync } from "./field-sync.js";
+import { createFirstTransfer, readTransferConfig, type TransferState } from "./first-transfer.js";
 import { createChanges, notifying } from "./changes.js";
 import { createIngest } from "./ingest.js";
 import { jsonFile } from "./json-file.js";
 import { createKillSwitch, killable, killableZoho, type KillState } from "./kill-switch.js";
 import { createLeadLedger } from "./lead-ledger.js";
+import { leadFieldsFor, readLeadDefaults } from "./lead-profile.js";
 import { createLeadSync } from "./lead-sync.js";
 import { createLineWatch, type LineWatchState } from "./line-watch.js";
 import { createMediaStore } from "./media.js";
@@ -115,11 +117,40 @@ guard =
       })
     : null;
 await connection?.refreshToken();
+const media = createMediaStore({
+  dir: fileURLToPath(new URL("../media/", import.meta.url)),
+  key: contentKey,
+  wahaBase: "http://127.0.0.1:3010",
+  apiKey: required("SANDBOX_WAHA_API_KEY"),
+  logError,
+});
+// K40: yalnız sandbox'ın YENİ açtığı Lead'e ilk gelen mesajlar Not, ilk görseller ek olarak
+// bir kez yazılır (ADR-018). Var olan Lead'e ve sonradan gelen mesajlara yazım yok.
+const leadDefaults = readLeadDefaults(process.env);
+const firstTransfer =
+  zohoGated &&
+  createFirstTransfer({
+    file: jsonFile<TransferState>(dataFile("first-transfer.json"), {}),
+    source: store,
+    zoho: zohoGated,
+    readMedia: (key) => media.read(key),
+    config: readTransferConfig(process.env),
+    logError,
+    // Öğe başına: kapatma anahtarı ve deneme hesabı doğrulaması (A5).
+    allowed: async () => !kill.active() && (guard ? await guard.allowed() : false),
+  });
 const leads = zohoGated
   ? createLeadSync({
       store,
       zoho: zohoGated,
       allowed: zohoAllowed,
+      // Dil ve tedavi hastanın ilk mesajlarından YEREL çıkarılır; metin dışarı gitmez (K40).
+      leadFields: async (chatId) => {
+        const { messages } = await store.firstInbound(chatId, new Date(), 3);
+        const texts = messages.flatMap((m) => (m.text ? [m.text] : []));
+        return leadFieldsFor(texts, leadDefaults);
+      },
+      onCreated: (chatId, lead) => firstTransfer?.enqueue(chatId, lead.id),
       phoneOf: (ref, session) => waha(session ?? SESSION_NAME).phoneOf(ref),
       ledger: createLeadLedger({
         path: fileURLToPath(new URL("../data/lead-ledger.json", import.meta.url)),
@@ -136,13 +167,6 @@ const asset = (file: string, type: string) => ({
   body: readFileSync(new URL(`./web/${file}`, import.meta.url)),
 });
 
-const media = createMediaStore({
-  dir: fileURLToPath(new URL("../media/", import.meta.url)),
-  key: contentKey,
-  wahaBase: "http://127.0.0.1:3010",
-  apiKey: required("SANDBOX_WAHA_API_KEY"),
-  logError,
-});
 const lineSince = jsonFile<Record<string, string>>(dataFile("line-since.json"), {});
 // Kopukluk aralıkları yeniden başlatmada korunur (Faz B).
 const lineWatch = createLineWatch(jsonFile<LineWatchState>(dataFile("line-gaps.json"), {}));
@@ -222,6 +246,10 @@ const app = buildApp({
   ...(ownerSync && { ownerSync }),
   media,
   backfillNote,
+  firstTransfer: () =>
+    firstTransfer && leads
+      ? { ...firstTransfer.status(), skippedFields: leads.skippedFields() }
+      : null,
   changes,
   notes: createNotesStore(db, contentKey),
   assets: new Map([
@@ -283,6 +311,8 @@ if (leads && zohoGated) {
       // Doğrulanmayan hesaba hiçbir şey yazılmaz.
       if (!(await guard!.allowed())) return;
       await leads.run();
+      // Yeni açılan Lead'lerin ilk mesajları (K40); kalanı sonraki turda.
+      await firstTransfer?.run();
       // Sahip değişikliği OWNER_SYNC_SECONDS'ta bir (varsayılan 120), 50'şerli turlarla okunur
       // (Lead başına bir istek); yönetici "şimdi eşitle" ile de tetikler.
       await ownerSync?.tick();
