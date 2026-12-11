@@ -79,12 +79,6 @@
   color: var(--danger);
 }
 
-.btn--lg {
-  min-height: 40px;
-  padding: 0 var(--space-5);
-  font-size: var(--fs-md);
-}
-
 .btn--block {
   width: 100%;
 }

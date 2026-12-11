@@ -3,6 +3,12 @@
 Durum: KABUL (K37, `docs/mvp-plan.md` Faz C). İlk sürüm sahte veriliydi; Faz C ile gerçek
 sandbox API'sine bağlandı. Canlı/pilot veri ve dağıtım Faz D kararına bağlıdır.
 
+> **Not (2026-12-11, K46/K47):** Görsel kararlar kısmen ADR-022 ile yerine geçti: aşağıdaki
+> "Tasarım dilimi 1" kabuğunun renk ve ölçüleri (koyu obsidiyen yan menü, 216px genişlik, 48px üst
+> çubuk) artık geçerli değildir; güncel değerler `docs/design/tasarim-dili-v3.md`'dedir (beyaz ray
+> 232/64/56, üst çubuk 52). Mimari kurallar (SPA, CSP, tür-yalnız sözleşme, hash yönlendirme,
+> `domain/` saf hesap, Müdahale et kapısı) yürürlüktedir.
+
 ## Karar
 
 - Arayüz `apps/web` altında **Vite + React + TypeScript SPA**'dır; `apps/sandbox/web` paneli
@@ -26,7 +32,7 @@ sandbox API'sine bağlandı. Canlı/pilot veri ve dağıtım Faz D kararına ba�
   (kanıt: `docs/devir/tasarim-dilim1-notlar.md`).
 - Kabuk: koyu obsidiyen yan menü (daralmış 64px / genişlemiş 216px, tercih `localStorage`
   `izgi.rail.open`; 760px altında hep 56px) ve 48px üst çubuk (konum, "x/y hat çevrimiçi", canlı/kopuk).
-  Uyarı bandı üst çubuğun altında korunur.
+  Uyarı bandı üst çubuğun altında korunur. _(Renk ve ölçüler ADR-022 ile değişti, yukarıdaki not.)_
 - İZGİ işareti `components/ui/Mark.tsx` (tek renk satır içi SVG); giriş ve danışman kartı aynı işareti kullanır.
 - **Rotalar değişmedi.** `#/reports` ve `#/settings` ile ⌘K ve `?` düğmeleri sonraki dilimlerde eklenir.
 

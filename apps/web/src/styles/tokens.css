@@ -14,42 +14,14 @@
  */
 :root {
   /* ---- 1) ham palet ---- */
-  --p-sand-50: #f8f7f4;
-  --p-sand-150: #efece6;
-  --p-sand-200: #e4e1d8;
-  --p-sand-300: #d4d1c8;
-  --p-sand-500: #8f8b80; /* girdi kenarı: beyazda 3.40, kumda 3.18 */
   --p-white: #ffffff;
-  --p-brand-blue: #2563eb;
   --p-brand-indigo: #4f46e5;
   --p-black: #000000;
 
-  --p-ink-900: #111827;
-  --p-ink-700: #374151;
-  --p-ink-500: #5b6270; /* aşama 2: #6b7280 hover/seçili zeminde AA altındaydı */
-
-  --p-green-950: #0e1512; /* obsidiyen */
-  --p-green-900: #143326;
-  --p-green-850: #1f3a2d;
-  --p-green-650: #2b7a50; /* rail etkin hap: beyaz 5.25, rail 3.53 */
-  --p-green-800: #1b4332;
-  --p-green-600: #2f855a;
-  --p-green-500: #2d6a4f;
-  --p-green-300: #b7d4c7;
-  --p-green-200: #95d5b2;
-  --p-green-100: #e6f0ec;
-  --p-mist-300: #c9d3cd;
-  --p-mist-500: #8fa39a;
-
+  /* Uyarı (--warn) pas tonu; v2'den kalan tek pas ailesi. */
   --p-rust-800: #9a3412;
-  --p-rust-500: #c86d51;
   --p-rust-200: #f4c7b8;
   --p-rust-50: #fdf0ec;
-  --p-amber-50: #fdf4dc;
-  --p-amber-200: #ecd193;
-  --p-amber-300: #f2c46d;
-  --p-amber-600: #b7791f;
-  --p-amber-800: #7a4b00;
   --p-red-700: #b91c1c;
   --p-red-200: #f3c4c4;
   --p-red-50: #fef2f2;
@@ -58,10 +30,11 @@
   --p-blue-50: #e8f0f9;
 
   /*
-   * v3 (ADR-022, plan §B.1): nötr zinc ölçeği, indigo vurgu, amber/emerald/rose durum. Kum, yeşil
-   * ve pas ham renkleri bu dilimde silinmez (kullanılmayanlar dilim 8'de temizlenir).
-   * Ara tonlar (Tailwind'de yok): zinc-450 girdi kenarı (≥3:1), zinc-550 soluk metin (≥4.5:1).
-   * Mevcut --p-amber-* adlarıyla çakışmasın diye Tailwind amber tonları "t" önekli.
+   * v3 (ADR-022, plan §B.1): nötr zinc ölçeği, indigo vurgu, amber/emerald/rose durum. Kum, yeşil,
+   * mürekkep, sis, eski amber ve kullanılmayan pas ham renkleri dilim 8'de silindi. zinc ölçeği
+   * tam tutulur (kullanılmayan ara basamaklar dahil). Ara tonlar (Tailwind'de yok): zinc-450 girdi
+   * kenarı (≥3:1), zinc-550 soluk metin (≥4.5:1). Tailwind amber tonları "t" önekli (eski
+   * --p-amber-* adları silindi; önek kararlı ad olarak korunur).
    */
   --p-gray-50: #f9fafb;
   --p-zinc-50: #fafafa;
@@ -90,7 +63,6 @@
   --p-amber-t800: #92400e;
   --p-amber-t950: #451a03;
   --p-emerald-500: #10b981;
-  --p-emerald-600: #059669;
   --p-rose-50: #fff1f2;
   --p-rose-500: #f43f5e;
   --p-rose-700: #be123c;
@@ -125,20 +97,16 @@
 
   /* Vurgu (gösterge): bağlantı, odak, seçim şeridi, okunmamış, etkin gösterge. */
   --accent: var(--p-indigo-600);
-  --accent-hover: var(--p-indigo-700);
   --accent-mid: var(--p-indigo-600);
   --accent-weak: var(--p-indigo-50);
   --accent-line: var(--p-indigo-200);
   --on-accent: var(--p-white);
-  --on-accent-soft: rgb(255 255 255 / 80%);
-  --on-ink: var(--p-white);
   --selection-bg: var(--p-indigo-600);
   --selection-fg: var(--p-white);
 
   --warn: var(--p-rust-800);
   --warn-bg: var(--p-rust-50);
   --warn-line: var(--p-rust-200);
-  --on-warn: var(--p-white);
   --danger: var(--p-red-700);
   --danger-bg: var(--p-red-50);
   /* Tehlikeli ikincil düğme kenarı (bileşen süsü; anlam metinde). */
@@ -164,15 +132,12 @@
   --media-bg: var(--p-black);
   --skeleton: var(--p-zinc-100);
   --scrim: rgb(17 24 39 / 75%);
-  --scrim-soft: rgb(9 9 11 / 30%);
   --scrollbar: var(--p-zinc-200);
   --shadow-xs: 0 1px 2px rgb(17 24 39 / 6%);
   --shadow-md: 0 8px 24px rgb(17 24 39 / 12%);
   --shadow-lg: 0 24px 48px rgb(17 24 39 / 18%);
-  --shadow: var(--shadow-md);
   /* v3 kutusuz ilke: kart gölgesiz, yalnız ince kenarla ayrılır. */
   --shadow-card: none;
-  --shadow-raised: 0 2px 6px rgb(17 24 39 / 6%);
   --surface-sunken: var(--bg);
   --row-hover: var(--surface-2);
   /* Dolu düğme üzerine gelme katmanı (koyulaştırır). */
