@@ -33,6 +33,7 @@ import { keyTarget, shortcutsOn } from "../../lib/key-target";
 import { inboxHash, viewHash } from "../../lib/route";
 import type { StateView, TagView } from "../../services/api";
 import { useNow } from "../../state/use-now";
+import { OwnerSyncBar } from "./OwnerSyncBar";
 import { BannerArea } from "../shell/BannerArea";
 import { Badge } from "../ui/Badge";
 import { EmptyState } from "../ui/EmptyState";
@@ -230,6 +231,7 @@ export function ChatList({
             onClear={onClear}
           />
         </div>
+        {isAdmin && <OwnerSyncBar offline={offline} now={now} />}
         <div className="seg" role="group" aria-label="Sahipliğe göre süz">
           {TABS.map(([key, label]) => {
             // Dar listede yalnız ilk sözcük görünür ("Bana"); kalan görsel olarak gizlenir.
