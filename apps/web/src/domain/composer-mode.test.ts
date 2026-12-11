@@ -9,6 +9,7 @@ import {
   modeAnnouncement,
   modeCopy,
   NOTE_MAX,
+  replyGate,
   replyToolsShown,
   type SubmitInput,
 } from "./composer-mode";
@@ -139,5 +140,16 @@ describe("isComposerRequest", () => {
     expect(isComposerRequest("canned")).toBe(true);
     expect(isComposerRequest("send")).toBe(false);
     expect(isComposerRequest(null)).toBe(false);
+  });
+});
+
+describe("replyGate (ADR-021)", () => {
+  it("yönetici müdahale etmeden izlemededir; danışmanda müdahale adımı yoktur", () => {
+    expect(replyGate({ isAdmin: true, engaged: false, sending: true })).toBe("monitor");
+    expect(replyGate({ isAdmin: false, engaged: true, sending: true })).toBe("open");
+  });
+  it("gönderim kapalıyken danışman yönetici açana kadar bekler, yönetici yeniden açabilir", () => {
+    expect(replyGate({ isAdmin: false, engaged: true, sending: false })).toBe("closed_agent");
+    expect(replyGate({ isAdmin: true, engaged: true, sending: false })).toBe("closed_admin");
   });
 });

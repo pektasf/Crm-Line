@@ -189,10 +189,9 @@ describe("iç not yetkisi ve görünürlüğü", () => {
       (await call(OTHER, "POST", `/api/chats/${OWN_CHAT}/notes`, { text: "sahip notu" }))
         .statusCode,
     ).toBe(201);
-    // Hattı kendisinin olup sahibi başkası olan danışman yazamaz (403) ve göremez (404).
+    // Devirde hat sahibi sohbeti anında kaybeder: yazma ve okuma 404 (ADR-021; 403 not_owner kalktı).
     const denied = await call(AGENT, "POST", `/api/chats/${OWN_CHAT}/notes`, { text: "x" });
-    expect(denied.statusCode).toBe(403);
-    expect(denied.json().message).toContain("yalnız sohbetin sahibi veya yönetici");
+    expect(denied.statusCode).toBe(404);
     expect((await call(AGENT, "GET", `/api/chats/${OWN_CHAT}/notes`)).statusCode).toBe(404);
     // Yönetici her zaman yazar ve görür.
     expect(

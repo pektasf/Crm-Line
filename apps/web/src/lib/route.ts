@@ -1,4 +1,4 @@
-export type View = "inbox" | "follow" | "lines" | "users" | "reports" | "settings";
+export type View = "inbox" | "follow" | "lines" | "users" | "reports" | "settings" | "myline";
 export type AppRoute = { view: View; chatId: string | null };
 
 export const DEFAULT_HASH = "#/inbox";
@@ -11,7 +11,8 @@ export function parseHash(hash: string): AppRoute {
     view === "lines" ||
     view === "users" ||
     view === "reports" ||
-    view === "settings"
+    view === "settings" ||
+    view === "myline"
   )
     return { view, chatId: null };
   return { view: "inbox", chatId: view === "inbox" && id ? decodeURIComponent(id) : null };

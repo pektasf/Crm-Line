@@ -452,10 +452,10 @@ describe("hat ayrımı", () => {
   const chat = "00000000-0000-4000-8000-000000000009";
   const headers = { host: HOST, origin: `http://${HOST}`, cookie: AGENT_COOKIE };
 
-  it("danışman kendi hattında bile içerik okuyamaz ve yazamaz (K36)", async () => {
+  it("danışman kendi hattının sohbetini görür; yönetim uçları 403 kalır (ADR-021, K43)", async () => {
     const listMessages = vi.fn(async () => []);
     const listChats = vi.fn(async () => []);
-    const { app, waha } = setup({
+    const { app } = setup({
       listMessages,
       listChats,
       lines: async () => [
@@ -469,18 +469,16 @@ describe("hat ayrımı", () => {
     expect(state.json()).toMatchObject({ chats: [], messages: [], backfillNote: null });
     expect(state.json().lines).toMatchObject([{ id: "hat" }]);
     expect(state.json().lines).toHaveLength(1);
-    expect(listMessages).not.toHaveBeenCalled();
-    expect(listChats).not.toHaveBeenCalled();
-    const urls = ["avatar", "history", "info"].map((p) => `/api/chats/${chat}/${p}`);
-    for (const url of [...urls, `/api/media/${chat}`, "/api/events"]) {
+    // Sohbet satırları danışmanın kimliğiyle süzülür (hat/sahip süzgeci sorguda).
+    expect(listChats).toHaveBeenCalledWith("sahte-danisman");
+    expect(listMessages).toHaveBeenCalledWith(chat);
+    for (const p of ["avatar", "history", "info"]) {
+      const res = await app.inject({ url: `/api/chats/${chat}/${p}`, headers });
+      expect(res.statusCode).not.toBe(403);
+    }
+    for (const url of ["/api/lines", "/api/users", "/api/ops"]) {
       expect((await app.inject({ url, headers })).statusCode).toBe(403);
     }
-    for (const url of ["/api/reply", `/api/reply-file?chat=${chat}`]) {
-      const payload = JSON.stringify({ chat, text: "sahte" });
-      const res = await app.inject({ method: "POST", url, headers, payload });
-      expect(res.statusCode).toBe(403);
-    }
-    expect(waha.sendText).not.toHaveBeenCalled();
   });
 
   it("tanınmayan oturumun mesajını kaydetmez", async () => {

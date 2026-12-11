@@ -8,6 +8,7 @@
  *   Seçili satır yoksa "sonraki" ilk, "önceki" son satıra gider.
  * - Uygulama (dilim 3): `?` yardım, `/` hazır yanıt, N not, R yanıt, G+harf sayfa; Ctrl/⌘+K palet.
  */
+import { viewAllowed } from "./access";
 import type { View } from "../lib/route";
 
 export type ListAction = "next" | "prev" | "first" | "last" | "open";
@@ -113,7 +114,7 @@ export const shortcutsPrefValue = (on: boolean) => (on ? "1" : "0");
 /** G'den sonra ikinci harf için süre. */
 export const G_TIMEOUT_MS = 1500;
 
-/** G + harf → sayfa. Hepsi yönetici sayfasıdır (danışman yalnız Hattım'ı görür). */
+/** G + harf → sayfa. Rol kuralı domain/access.ts: danışman yalnız Gelen kutusuna gider. */
 export const GOTO_KEYS: readonly { key: string; view: View; label: string }[] = [
   { key: "i", view: "inbox", label: "Gelen kutusu" },
   { key: "t", view: "follow", label: "Takip" },
@@ -121,11 +122,7 @@ export const GOTO_KEYS: readonly { key: string; view: View; label: string }[] = 
   { key: "k", view: "users", label: "Kullanıcılar" },
 ];
 
-const ADMIN_VIEWS = new Set<View>(["inbox", "follow", "lines", "users", "reports", "settings"]);
-
-/** Rol kuralı: yönetici sayfasına yalnız yönetici gider. */
-export const viewAllowed = (view: View, role: "admin" | "agent") =>
-  role === "admin" || !ADMIN_VIEWS.has(view);
+export { viewAllowed };
 
 export type AppAction =
   | { type: "help" }

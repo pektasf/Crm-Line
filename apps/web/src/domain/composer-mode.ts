@@ -65,6 +65,21 @@ export const replyToolsShown = (mode: ComposerMode) => mode === "reply";
 export const NOTE_BLOCKED =
   "Notu yalnız sohbetin şimdiki sahibi veya yönetici yazar (sahip yoksa hattın danışmanı).";
 
+export type ReplyGate = "monitor" | "closed_admin" | "closed_agent" | "open";
+
+/**
+ * Yanıt kapısı (ADR-021). Yönetici "Müdahale et" demeden izleme modundadır (K37). Danışman kendi
+ * sohbetinde doğrudan yazar: müdahale adımı yoktur; gönderim kapalıysa yönetici açana kadar bekler
+ * (genel gönderim anahtarı yöneticidedir, danışman yalnız durumunu görür).
+ */
+export function replyGate(i: { isAdmin: boolean; engaged: boolean; sending: boolean }): ReplyGate {
+  if (i.isAdmin && !i.engaged) return "monitor";
+  if (!i.sending) return i.isAdmin ? "closed_admin" : "closed_agent";
+  return "open";
+}
+
+export const AGENT_SEND_OFF = "Gönderim kapalı. Yönetici açtığında yanıt yazabilirsiniz.";
+
 export interface SubmitInput {
   mode: ComposerMode;
   text: string;

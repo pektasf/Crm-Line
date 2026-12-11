@@ -6,6 +6,7 @@ import type { ActivityStore, Presence } from "./activity.js";
 import { registerAuthRoutes, sessionToken } from "./auth-routes.js";
 import type { User } from "./auth-store.js";
 import type { Auth } from "./auth.js";
+import { createChatAccess, type Access } from "./chat-access.js";
 import type { Changes } from "./changes.js";
 import { isValidWahaSignature } from "./crypto.js";
 import type { KillSwitch } from "./kill-switch.js";
@@ -21,7 +22,8 @@ import type { NotesStore } from "./notes-store.js";
 import { MAX_SEND_BYTES, outgoingFile } from "./outgoing.js";
 import type { OwnerPeriodView, SendingLimitsView, StateView } from "./api-types.js";
 import { LIMITS, SEND_RESULTS, type Sender, type SendResult } from "./sender.js";
-import type { SandboxStore } from "./store.js";
+import type { ChatTarget, SandboxStore } from "./store.js";
+import { createThrottle } from "./throttle.js";
 import type { WahaClient } from "./waha-client.js";
 import { registerUserRoutes } from "./users-routes.js";
 import { InvalidEventError, parseWahaEvent } from "./waha-event.js";
@@ -66,6 +68,10 @@ export interface SandboxDeps {
   lineWatch?: LineWatch;
   /** Yalnızca hata adı/kodu alır; mesaj metni, kimlik veya yük verilmez. */
   logError: (context: string, code: string) => void;
+  /** Saat (sıklık sınırları için); testte verilir. */
+  now?: () => number;
+  /** SSE kalp atışı ve oturum yeniden denetimi aralığı (ms). */
+  heartbeatMs?: number;
 }
 
 function samePassword(given: string, password: string): boolean {
@@ -77,15 +83,12 @@ function samePassword(given: string, password: string): boolean {
 const WRITES = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 /** Oturumsuz açık uçlar (arayüz dosyaları da açıktır). */
 const PUBLIC = new Set(["/api/me", "/api/login", "/api/setup", ZOHO_PATHS.callback]);
-/** Yalnızca yönetici. Danışman yalnız kendi hattının durumunu görür (K36). */
+/**
+ * Yalnızca yönetici. ADR-021 (K43): sohbet içerik uçları (events, media, avatar, history, info,
+ * reply, reply-file) bu kümeden çıkarıldı; her biri chat-access.ts kuralıyla sohbet bazında
+ * denetlenir. Burada kalanlar yönetim uçlarıdır (rol denetimi, yolun varlığı sır değildir).
+ */
 const ADMIN = new Set([
-  "/api/events",
-  "/api/media/:id",
-  "/api/chats/:id/avatar",
-  "/api/chats/:id/history",
-  "/api/chats/:id/info",
-  "/api/reply",
-  "/api/reply-file",
   "/api/lines",
   "/api/lines/connect",
   "/api/lines/disconnect",
@@ -215,7 +218,7 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
   if (deps.notes) {
     registerNotesRoutes(app, {
       notes: deps.notes,
-      chatLine: (chatId) => deps.store.chatLine(chatId),
+      access: (user, chatId) => reach(user, chatId),
       audit: (user, action, chatId) => deps.auth.audit(user, action, chatId),
       body: json,
       userOf,
@@ -249,9 +252,33 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
     app.get(path, async (_request, reply) => reply.type(asset.type).send(asset.body));
   }
 
-  /** İçerik uçları yalnız yöneticiye açıktır (ADMIN); burada sohbetin varlığı denetlenir. */
-  const chatOf = async (chatId: string | null) =>
-    chatId ? await deps.store.chatLine(chatId) : null;
+  const now = deps.now ?? Date.now;
+  const chatAccess = createChatAccess({
+    chatLine: (chatId) => deps.store.chatLine(chatId),
+    currentOwnerId: async (chatId) => (await deps.notes?.currentOwnerId(chatId)) ?? null,
+  });
+  const deniedThrottle = createThrottle(60_000, now);
+  const openThrottle = createThrottle(10 * 60_000, now);
+  /**
+   * Tek erişim noktası (ADR-021). Erişim yoksa target da null döner: çağıran 404 / no_target
+   * verir, var/yok ayrımı yapmaz. Danışmanın var olan başka sohbete denemesi audit'e yazılır
+   * (kullanıcı başına dakikada bir; yalnız sohbet kimliği, metin/telefon yok).
+   */
+  const reach = async (
+    user: User,
+    chatId: string | null,
+  ): Promise<{ access: Access; target: ChatTarget | null }> => {
+    if (!chatId) return { access: "none", target: null };
+    const { access, target } = await chatAccess.resolve(user, chatId);
+    if (access !== "none") return { access, target };
+    if (target && deniedThrottle.allow(user.id)) {
+      await deps.auth.audit(user, "access.denied", chatId);
+    }
+    return { access, target: null };
+  };
+  /** Sohbet satırı yalnız erişim varsa. */
+  const chatOf = async (request: FastifyRequest, chatId: string | null) =>
+    (await reach(userOf(request), chatId)).target;
   const linesFor = async (user: User) =>
     Promise.all(
       (await deps.store.lines())
@@ -264,8 +291,11 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
         })),
     );
 
-  // Oturum denetimi onRequest'tedir. Gövdede veri yoktur.
+  // Oturum denetimi onRequest'tedir. Gövdede veri yoktur (ADR-021: kimlik, hat, sayaç eklenmez);
+  // içerik her yenilemede /api/state'in sohbet süzgecinden geçer. Kalp atışında oturum yeniden
+  // denetlenir: askıya alınan veya süresi dolan kullanıcının bağlantısı kapanır.
   app.get("/api/events", (request, reply) => {
+    const token = sessionToken(request);
     reply.hijack();
     reply.raw.writeHead(200, {
       "Content-Type": "text/event-stream",
@@ -274,40 +304,52 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
     });
     reply.raw.write("retry: 3000\n\n");
     const off = deps.changes?.subscribe(() => reply.raw.write("data: change\n\n"));
-    const beat = setInterval(() => reply.raw.write(": canli\n\n"), 25_000);
-    request.raw.on("close", () => {
+    const stop = () => {
       clearInterval(beat);
       off?.();
-    });
+    };
+    const beat = setInterval(() => {
+      void deps.auth.user(token).then(
+        (user) => {
+          if (user) reply.raw.write(": canli\n\n");
+          else {
+            stop();
+            reply.raw.end();
+          }
+        },
+        () => {
+          stop();
+          reply.raw.end();
+        },
+      );
+    }, deps.heartbeatMs ?? 25_000);
+    request.raw.on("close", stop);
   });
 
   app.get("/api/state", async (request): Promise<StateView> => {
     const { chat, read } = request.query as { chat?: unknown; read?: unknown };
     const user = userOf(request);
-    if (user.role !== "admin") {
-      const lines = await linesFor(user);
-      return {
-        lines,
-        sending: false,
-        killed: false,
-        zohoNote: null,
-        backfillNote: null,
-        firstTransfer: null,
-        chats: [],
-        messages: [],
-        tags: [],
-      };
-    }
+    const admin = user.role === "admin";
     const requested = uuid(chat);
-    const target = await chatOf(requested);
+    // Sohbet seçimi erişim denetiminden geçer; erişimsiz seçim boş mesaj listesi verir.
+    const target = await chatOf(request, requested);
     const selected = target ? requested : null;
-    // Okundu bilgisi hattın danışmanınındır: yöneticinin izlemesi başkasının sayacını sıfırlamaz.
-    if (selected && read === "1" && (!target!.userId || target!.userId === user.id)) {
+    // Okundu bilgisi sohbetin sahibinindir: yöneticinin izlemesi başkasının sayacını sıfırlamaz.
+    if (
+      selected &&
+      read === "1" &&
+      (admin ? !target!.userId || target!.userId === user.id : true)
+    ) {
       await deps.store.markRead(selected);
+    }
+    // Danışmanın içerik okuması audit'e yazılır (sohbet başına 10 dakikada bir).
+    if (selected && !admin && openThrottle.allow(`${user.id}:${selected}`)) {
+      await deps.auth.audit(user, "chat.open", selected);
     }
     const [lines, chats, messages, tags, tagIds] = await Promise.all([
       linesFor(user),
-      deps.store.listChats(),
+      // Danışmanda sorgu sahip/hat süzgecini uygular (store.listChats).
+      deps.store.listChats(admin ? undefined : user.id),
       selected ? deps.store.listMessages(selected) : [],
       deps.notes?.listTags() ?? [],
       deps.notes?.tagIdsByChat() ?? new Map<string, string[]>(),
@@ -316,16 +358,22 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
       lines,
       sending: deps.sender.enabled(),
       killed: deps.kill?.active() ?? false,
-      zohoNote: deps.zohoNote(null),
-      backfillNote: deps.backfillNote?.() ?? null,
-      firstTransfer: deps.firstTransfer?.() ?? null,
+      // Genel Zoho, dolgu ve ilk aktarım durumu yöneticiye özeldir (ADR-021 madde 6).
+      zohoNote: admin ? deps.zohoNote(null) : null,
+      backfillNote: admin ? (deps.backfillNote?.() ?? null) : null,
+      firstTransfer: admin ? (deps.firstTransfer?.() ?? null) : null,
       chats: chats.map(({ leadId, syncError, lastAt, waitingSince, ...c }) => ({
         ...c,
         tagIds: tagIds.get(c.id) ?? [],
         lastAt: lastAt.toISOString(),
         waitingSince: waitingSince?.toISOString() ?? null,
         leadUrl: leadId ? deps.leadUrl(leadId) : null,
-        zohoError: deps.zohoNote(c.id) ?? (syncError ? `Alan yazılamadı: ${syncError}` : null),
+        // Ham Zoho hata metni yalnız yöneticiye gider.
+        zohoError: admin
+          ? (deps.zohoNote(c.id) ?? (syncError ? `Alan yazılamadı: ${syncError}` : null))
+          : deps.zohoNote(c.id) || syncError
+            ? "Zoho'ya yazılamadı veya bekliyor; yöneticiye bildirin."
+            : null,
       })),
       tags,
       messages: messages.map(({ mime, sentAt, ...m }) => ({
@@ -339,6 +387,11 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
   app.get("/api/media/:id", async (request, reply) => {
     const id = idOf(request.params);
     const found = id ? await deps.store.mediaOf(id) : null;
+    // Medya -> mesaj -> sohbet zinciri: erişim, içerik okunmadan önce denetlenir. Sohbet
+    // kimliği yoksa danışman için kapalı kalır.
+    if (found && userOf(request).role !== "admin") {
+      if (!found.chatId || !(await chatOf(request, found.chatId))) return reply.code(404).send();
+    }
     const kind = found ? mediaKind(found.mime) : null;
     if (!found || !kind) return reply.code(404).send();
     // Belgeler tarayıcıda açılmaz, indirilir.
@@ -351,14 +404,14 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
   });
 
   app.get("/api/chats/:id/avatar", async (request, reply) => {
-    const target = await chatOf(idOf(request.params));
+    const target = await chatOf(request, idOf(request.params));
     const picture = target ? await deps.waha(target.session).avatar(target.ref) : null;
     return picture ? reply.type(picture.type).send(picture.data) : reply.code(404).send();
   });
 
   app.get("/api/chats/:id/history", async (request, reply) => {
     const id = idOf(request.params);
-    if (!id || !(await chatOf(id))) return reply.code(404).send();
+    if (!id || !(await chatOf(request, id))) return reply.code(404).send();
     return (await deps.store.ownerHistory(id)).map(
       ({ from, to, lastOutboundAt, ...period }): OwnerPeriodView => ({
         ...period,
@@ -370,7 +423,7 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
   });
 
   app.get("/api/chats/:id/info", async (request, reply) => {
-    const target = await chatOf(idOf(request.params));
+    const target = await chatOf(request, idOf(request.params));
     if (!target) return reply.code(404).send();
     return {
       phone: await deps
@@ -441,7 +494,7 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
     );
     const result: SendResult = !id
       ? "no_target"
-      : !(await chatOf(id))
+      : !(await chatOf(request, id))
         ? "no_target"
         : file
           ? await deps.sender.sendFile(id, file)
@@ -453,7 +506,7 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
   app.post("/api/reply", async (request) => {
     const { chat, text } = json(request.body);
     const id = uuid(chat);
-    const result: SendResult = (await chatOf(id))
+    const result: SendResult = (await chatOf(request, id))
       ? await deps.sender.send(id!, typeof text === "string" ? text : "")
       : "no_target";
     if (result === "sent") await deps.auth.audit(userOf(request), "message.send", id!);

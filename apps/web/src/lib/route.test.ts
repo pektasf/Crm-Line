@@ -6,7 +6,7 @@ describe("yönlendirme", () => {
   it("görünümü ve sohbet kimliğini okur", () => {
     expect(parseHash("")).toEqual({ view: "inbox", chatId: null });
     expect(parseHash("#/inbox/abc/")).toEqual({ view: "inbox", chatId: "abc" });
-    for (const view of ["follow", "lines", "users", "reports", "settings"] as const) {
+    for (const view of ["follow", "lines", "users", "reports", "settings", "myline"] as const) {
       expect(parseHash(viewHash(view))).toEqual({ view, chatId: null });
     }
     expect(parseHash("#/bilinmeyen")).toEqual({ view: "inbox", chatId: null });

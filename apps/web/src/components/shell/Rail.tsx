@@ -6,7 +6,7 @@ import { viewHash, type View } from "../../lib/route";
 import type { Role } from "../../services/api";
 import { Icon } from "../ui/Icon";
 import { Mark } from "../ui/Mark";
-import { NAV } from "./nav";
+import { navFor } from "./nav";
 
 function storedOpen() {
   try {
@@ -23,6 +23,7 @@ const BADGE: Partial<Record<View, { key: keyof RailCounts; tone: string; sr: str
   inbox: { key: "unread", tone: "", sr: " okunmamış" },
   follow: { key: "waiting", tone: " rail__badge--wait", sr: " bekleyen" },
   lines: { key: "lineAlerts", tone: " rail__badge--warn", sr: " bağlı olmayan hat" },
+  myline: { key: "lineAlerts", tone: " rail__badge--warn", sr: " bağlı olmayan hat" },
 };
 
 const ROLE_LABEL: Record<Role, string> = { admin: "Yönetici", agent: "Danışman" };
@@ -74,7 +75,7 @@ export function Rail({
         </button>
       </div>
       <ul className="rail__items" id="rail-items">
-        {NAV.map(({ view: key, icon, label }) => {
+        {navFor(role).map(({ view: key, icon, label }) => {
           const badge = BADGE[key];
           const count = badge ? counts[badge.key] : 0;
           return (

@@ -11,10 +11,12 @@ export function TopBar({
   view,
   lines,
   offline,
+  isAdmin,
   onPalette,
   onHelp,
 }: {
   view: View;
+  isAdmin: boolean;
   lines: readonly LineView[] | null;
   offline: boolean;
   onPalette: () => void;
@@ -43,7 +45,10 @@ export function TopBar({
           </span>
         )}
         {health && (
-          <a href="#/lines" className={`pill pill--${health.level === "ok" ? "ok" : "warn"}`}>
+          <a
+            href={isAdmin ? "#/lines" : "#/myline"}
+            className={`pill pill--${health.level === "ok" ? "ok" : "warn"}`}
+          >
             <Icon name={health.level === "ok" ? "phone" : "alert"} />
             {health.level === "none" ? (
               "Hat yok"
