@@ -63,6 +63,35 @@
   .page {
     padding: var(--space-3);
   }
+
+  /*
+   * Sayfa bildirimi (PageNotices) tam genişlikte alt şerit: sayfa dolgusuna taşar, görünür
+   * alanın tam altına yapışır, üst kenar çizgili. Kart gibi yüzüp arkadaki satırın bir kısmını
+   * göstermez. Akıştaki yerini koruduğu için en alta kaydırınca son satır şeridin üstünde kalır
+   * (alt şerit + eşit alt dolgu). Sayfa alt dolgusu şeridin altında boş kalmasın diye geri alınır.
+   */
+  .page > .pagenotices {
+    bottom: 0;
+    width: auto;
+    margin-inline: calc(var(--space-3) * -1);
+  }
+
+  /* Bildirim varken sayfanın alt dolgusu şeride devredilir: şerit görünür alanın tam altında. */
+  .page:has(> .pagenotices .pagenotices__region > *) {
+    padding-bottom: 0;
+  }
+
+  .page > .pagenotices:has(.pagenotices__region > *) {
+    padding: var(--space-2) var(--space-3) var(--space-3);
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+    box-shadow: var(--shadow-md);
+    pointer-events: auto;
+  }
+
+  .pagenotices__region > * {
+    box-shadow: none;
+  }
 }
 
 /* Hareket azaltma: tüm geçiş ve animasyonlar kapanır (yeni eklenenler dahil). */

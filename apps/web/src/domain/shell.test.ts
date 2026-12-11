@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   anchoredScrollTop,
+  createBannerAnchor,
   filterLines,
   lineHealth,
   lineStatusTone,
@@ -113,5 +114,99 @@ describe("anchoredScrollTop (bant gelip gidince içerik yerinde kalır)", () => 
 
   it("negatife inmez", () => {
     expect(anchoredScrollTop(20, -36)).toBe(0);
+  });
+});
+
+/**
+ * Tarayıcı kaydırıcısı benzeri: konum [0, içerik − görünür] aralığına kırpılır. Bant gelince
+ * görünür yükseklik azalır, gidince artar (alan esnek sütunda).
+ */
+class FakeScroller {
+  private top = 0;
+  constructor(
+    public scrollHeight: number,
+    public clientHeight: number,
+  ) {}
+  get scrollTop() {
+    return this.top;
+  }
+  set scrollTop(v: number) {
+    this.top = Math.min(Math.max(0, v), Math.max(0, this.scrollHeight - this.clientHeight));
+  }
+  /** Bant yüksekliği değişti: alan daralır/genişler, tarayıcı konumu kırpar. */
+  resize(delta: number) {
+    this.clientHeight -= delta;
+    this.scrollTop = this.top;
+  }
+  /** Ekrandaki ilk görünen içerik satırının ekran konumu (alanın üstü banta göre iner). */
+  contentAt(y: number, bannerHeight: number) {
+    return bannerHeight + y - this.top;
+  }
+}
+
+describe("createBannerAnchor (BannerArea mantığı)", () => {
+  it("bant gelince ve gidince kaydırılmış içerik ekranda yerinde kalır", () => {
+    const list = new FakeScroller(2000, 600);
+    list.scrollTop = 300;
+    const anchor = createBannerAnchor(0);
+    const before = list.contentAt(500, 0);
+
+    list.resize(37);
+    expect(anchor(37, [list])).toBe(37);
+    expect(list.scrollTop).toBe(337);
+    expect(list.contentAt(500, 37)).toBe(before);
+
+    list.resize(-37);
+    expect(anchor(0, [list])).toBe(-37);
+    expect(list.scrollTop).toBe(300);
+    expect(list.contentAt(500, 0)).toBe(before);
+  });
+
+  it("en üstteyken dokunmaz (bant içeriği doğal olarak iter)", () => {
+    const page = new FakeScroller(2000, 600);
+    const anchor = createBannerAnchor(0);
+    page.resize(37);
+    anchor(37, [page]);
+    expect(page.scrollTop).toBe(0);
+  });
+
+  it("en alttayken bant kalkınca tarayıcı kırpmasına rağmen iki kez kaydırmaz", () => {
+    const thread = new FakeScroller(2000, 600);
+    thread.scrollTop = 1400; // en alt
+    const last = new Map<object, number>([[thread, 1400]]);
+    const anchor = createBannerAnchor(37, (t) => last.get(t));
+    const before = thread.contentAt(1900, 37);
+    thread.resize(-37); // görünür 637, tarayıcı 1363'e kırpar
+    expect(thread.scrollTop).toBe(1363);
+    anchor(0, [thread]);
+    expect(thread.scrollTop).toBe(1363);
+    expect(thread.contentAt(1900, 0)).toBe(before);
+  });
+
+  it("birden çok kaydırıcıyı ayrı ayrı telafi eder; değişiklik yoksa dokunmaz", () => {
+    const a = new FakeScroller(3000, 500);
+    const b = new FakeScroller(3000, 500);
+    a.scrollTop = 100;
+    b.scrollTop = 900;
+    const anchor = createBannerAnchor(0);
+    a.resize(74);
+    b.resize(74);
+    anchor(74, [a, b]);
+    expect([a.scrollTop, b.scrollTop]).toEqual([174, 974]);
+    expect(anchor(74, [a, b])).toBe(0);
+    expect([a.scrollTop, b.scrollTop]).toEqual([174, 974]);
+  });
+
+  it("iki bant art arda gelip giderse toplam sıfırlanır", () => {
+    const p = new FakeScroller(5000, 800);
+    p.scrollTop = 1000;
+    const anchor = createBannerAnchor(0);
+    let prev = 0;
+    for (const h of [37, 74, 37, 0]) {
+      p.resize(h - prev);
+      prev = h;
+      anchor(h, [p]);
+    }
+    expect(p.scrollTop).toBe(1000);
   });
 });

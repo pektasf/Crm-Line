@@ -37,7 +37,7 @@ export function ChangePassword({ bare = false }: { bare?: boolean }) {
           </Field>
         </div>
         <div className="formactions">
-          <FormStatus note={note} className="formactions__start" />
+          <FormStatus note={note} lines={2} className="formactions__start" />
           <button className="btn btn--primary">Parolayı değiştir</button>
         </div>
       </form>

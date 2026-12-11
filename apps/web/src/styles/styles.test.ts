@@ -332,8 +332,30 @@ describe("düzen kayması (CLS) güvenceleri", () => {
       expect(read(join(SRC, p)), p).toMatch(/<FormStatus\b/);
     }
     const ui = css("styles/ui.css");
-    expect(ui).toMatch(/\.formstatus\s*\{[^}]*min-height:\s*20px/);
+    expect(ui).toMatch(
+      /\.formstatus\s*\{[^}]*height:\s*calc\(var\(--formstatus-line\) \* var\(--formstatus-lines\)\)/,
+    );
     expect(ui).toMatch(/\.formstatus__msg\s*\{[^}]*grid-area:\s*1 \/ 1/);
+  });
+
+  it("uzun durum metni sabit yükseklikte kırpılır, tam metin DOM'da ve title'da", () => {
+    const ui = css("styles/ui.css");
+    expect(ui).toMatch(
+      /\.formstatus__text\s*\{[^}]*-webkit-line-clamp:\s*var\(--formstatus-lines\)/,
+    );
+    const src = read(join(SRC, "components/ui/FormStatus.tsx"));
+    expect(src).toMatch(/title=\{note\}/);
+    expect(src).toMatch(/title=\{error\}/);
+  });
+
+  it("kart sonundaki durum satırı alt dolguyu devralır (negatif kenar boşluğu yok)", () => {
+    const ui = css("styles/ui.css");
+    expect(ui).toMatch(
+      /:is\(\.cardbody, \.cardsection\):has\(> \.formstatus:last-child\)\s*\{[^}]*row-gap:\s*0;[^}]*padding-bottom:\s*calc\(var\(--space-4\) - var\(--formstatus-line, 16px\)\)/,
+    );
+    const users = css("components/users/users.css");
+    expect(users).toMatch(/\.ops:has\(\+ \.ops__note\)\s*\{[^}]*padding-bottom:\s*calc/);
+    expect(users).not.toMatch(/\.ops__note\s*\{[^}]*margin-top:\s*calc\([^)]*\* -1\)/);
   });
 
   it("FormStatus iki canlı bölgeyi koşulsuz çizer", () => {
@@ -348,7 +370,15 @@ describe("düzen kayması (CLS) güvenceleri", () => {
 
   it("sayfa düzeyi bildirim yapışkan, akışı itmez", () => {
     const ui = css("styles/ui.css");
-    expect(ui).toMatch(/\.pagenotices\s*\{[^}]*position:\s*sticky/);
+    expect(ui).toMatch(/\.pagenotices\s*\{[^}]*position:\s*sticky;\s*bottom:\s*0;/);
+    // Dar ekranda tam genişlik alt şerit; sayfa alt dolgusu şeride devredilir.
+    const rsp = css("styles/responsive.css");
+    expect(rsp).toMatch(/\.page > \.pagenotices\s*\{[^}]*bottom:\s*0/);
+    expect(rsp).toMatch(
+      /\.page:has\(> \.pagenotices \.pagenotices__region > \*\)\s*\{[^}]*padding-bottom:\s*0/,
+    );
+    // Canlı bölge display:none ile gizlenmez.
+    expect(ui).not.toMatch(/\.pagenotices__region:empty\s*\{[^}]*display:\s*none/);
     for (const p of ["components/users/UsersPage.tsx", "components/lines/LinesPage.tsx"]) {
       expect(read(join(SRC, p)), p).toMatch(/<PageNotices\b/);
     }

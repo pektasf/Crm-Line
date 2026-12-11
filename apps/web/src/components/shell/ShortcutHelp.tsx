@@ -53,6 +53,7 @@ export function ShortcutHelp({
         {/* Ayrılmış durum satırı: anahtar değişince altındaki gruplar kaymaz. */}
         <FormStatus
           note={on ? null : "Tek tuşlu kısayollar kapalı; yalnız değiştiricili olanlar çalışır."}
+          lines={2}
         />
         {groups.map((g) => (
           <section key={g.title} className="help__group" aria-label={g.title}>
