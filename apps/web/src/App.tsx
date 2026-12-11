@@ -12,6 +12,7 @@ import { CommandPalette } from "./components/shell/CommandPalette";
 import { NAV } from "./components/shell/nav";
 import { Rail } from "./components/shell/Rail";
 import { ShortcutHelp } from "./components/shell/ShortcutHelp";
+import { firstTransferNote } from "./domain/zoho";
 import { requestComposer, useAppKeys } from "./components/shell/use-app-keys";
 import { TopBar } from "./components/shell/TopBar";
 import { EmptyState } from "./components/ui/EmptyState";

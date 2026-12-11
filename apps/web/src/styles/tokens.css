@@ -190,10 +190,6 @@
   --chatrow-h-comfy: 104px;
   --chatrow-selected: var(--accent);
 
-  /* Sohbet listesi satırı (rahat yoğunluk); iskelet ve content-visibility aynı ölçüyü kullanır. */
-  --chatrow-h: 60px;
-  --chatrow-selected: var(--accent);
-
   color-scheme: light;
   font-family: var(--font-sans);
   font-size: var(--fs-md);
