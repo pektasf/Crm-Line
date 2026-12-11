@@ -10,7 +10,7 @@
 | | app.js | app.css |
 | --- | --- | --- |
 | Sonra | 100,62 kB (ham 335,14 kB) | 9,83 kB (ham 47,27 kB) |
-| Önce (baz `feat/rapor-uclari`) | ÖNCE_JS | ÖNCE_CSS |
+| Önce (baz `feat/rapor-uclari`) | 97,35 kB | 9,62 kB |
 
 Hedef (dilim 8): ana paket ≤ 85 kB; bölme `IZGI_SPLIT=1` ile, bugün tek paket.
 
