@@ -1,4 +1,5 @@
 import type { ActivityStore } from "./activity.js";
+import type { ReportsStore } from "./reports.js";
 import { randomBytes } from "node:crypto";
 
 import { describe, expect, it, vi } from "vitest";
@@ -60,6 +61,7 @@ function setup(configured = true) {
     assets: new Map([["/", { type: "text/html", body: "<div id=root></div>" }]]),
     hmacKey: "k",
     activity: {} as unknown as ActivityStore,
+    reports: {} as unknown as ReportsStore,
     panelPassword: "p",
     auth,
     port: PORT,

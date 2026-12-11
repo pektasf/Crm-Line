@@ -11,6 +11,8 @@ import { isValidWahaSignature } from "./crypto.js";
 import type { KillSwitch } from "./kill-switch.js";
 import type { LineWatch } from "./line-watch.js";
 import { registerOpsRoutes } from "./ops-routes.js";
+import type { ReportsStore } from "./reports.js";
+import { registerReportsRoutes } from "./reports-routes.js";
 import type { OwnerSyncControl } from "./owner-sync-control.js";
 import { createIngest } from "./ingest.js";
 import { downloadName, mediaKind, type MediaStore } from "./media.js";
@@ -55,6 +57,8 @@ export interface SandboxDeps {
   notes?: NotesStore;
   /** Kullanıcı takibi sorguları (K38). */
   activity: ActivityStore;
+  /** Rapor sayımları (ADR-020). */
+  reports: ReportsStore;
   presence?: Presence;
   /** Kapatma anahtarı (gönderim kapısı main.ts'te killable ile sarılıdır). */
   kill?: KillSwitch;
@@ -93,6 +97,8 @@ const ADMIN = new Set([
   ZOHO_PATHS.connect,
   ZOHO_PATHS.disconnect,
   "/api/users/activity",
+  "/api/reports/volume",
+  "/api/reports/first-response",
   "/api/users/update",
   "/api/users/suspend",
   "/api/users/enable",
@@ -226,6 +232,7 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
     lineStatus: (session) => deps.waha(session).status(),
     presence: deps.presence,
   });
+  registerReportsRoutes(app, deps.reports);
   registerOpsRoutes(app, {
     auth: deps.auth,
     body: json,

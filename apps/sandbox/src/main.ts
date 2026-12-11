@@ -5,6 +5,7 @@ import { Kysely, PostgresDialect } from "kysely";
 import pg from "pg";
 
 import { createActivityStore, createPresence } from "./activity.js";
+import { createReportsStore } from "./reports.js";
 import { createAuthStore } from "./auth-store.js";
 import { createAuth } from "./auth.js";
 import { buildApp } from "./app.js";
@@ -240,6 +241,7 @@ const sender = killable(rawSender, kill);
 
 const app = buildApp({
   activity: createActivityStore(db),
+  reports: createReportsStore(db),
   presence: createPresence(),
   kill,
   lineWatch,
