@@ -280,8 +280,10 @@ describe("tasarım dili v2 (dilim 9)", () => {
 
   it("satır içi doğrulama yalnız CSS ile: hata metni geçersiz alanda görünür", () => {
     const ui = stripComments(read(join(SRC, "styles/ui.css")));
-    expect(ui).toMatch(/\.field__error\s*\{[^}]*display:\s*none/);
-    expect(ui).toMatch(/\.field:has\(:user-invalid\) \.field__error\s*\{[^}]*display:\s*block/);
+    expect(ui).toMatch(/\.field__error\s*\{[^}]*visibility:\s*hidden/);
+    expect(ui).toMatch(
+      /\.field:has\(:user-invalid\) \.field__error\s*\{[^}]*visibility:\s*visible/,
+    );
   });
 
   it("Zoho kartı OAuth bağlantısını ve Zoho'ya yazmayı ayrı satırda gösterir", () => {
@@ -290,5 +292,96 @@ describe("tasarım dili v2 (dilim 9)", () => {
     expect(card).toMatch(/Bağlantı \(OAuth\)/);
     expect(card).toMatch(/Zoho'ya yazma/);
     expect(card).not.toMatch(/linecard__actions/);
+  });
+});
+
+describe("düzen kayması (CLS) güvenceleri", () => {
+  const css = (p: string) => stripComments(read(join(SRC, p)));
+  const liveTags = (src: string) =>
+    [...src.matchAll(/<[a-zA-Z]+\b[^<>]*role="(?:status|alert)"[^<>]*>/g)].map((m) => m[0]);
+
+  it("canlı bölge (role=status/alert) sınıfını koşula göre değiştirmez (sr-only ↔ akış)", () => {
+    const bad: string[] = [];
+    for (const f of codeFiles) {
+      for (const tag of liveTags(read(f))) {
+        if (/className=\{[^}]*\?/.test(tag)) bad.push(`${rel(f)}: ${tag}`);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it("satır içi uyarı (inlinealert) kendi başına koşullu canlı bölge olmaz; PageNotices/FormStatus", () => {
+    const bad: string[] = [];
+    for (const f of codeFiles) {
+      for (const tag of liveTags(read(f))) {
+        if (/className="[^"]*inlinealert/.test(tag)) bad.push(`${rel(f)}: ${tag}`);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it("Ayarlar formları ve giriş sonucu ayrılmış durum satırında (FormStatus)", () => {
+    for (const p of [
+      "components/settings/TagSettings.tsx",
+      "components/settings/CannedSettings.tsx",
+      "components/follow/OpsPanel.tsx",
+      "components/users/ChangePassword.tsx",
+      "components/zoho/ZohoCard.tsx",
+      "components/auth/Login.tsx",
+    ]) {
+      expect(read(join(SRC, p)), p).toMatch(/<FormStatus\b/);
+    }
+    const ui = css("styles/ui.css");
+    expect(ui).toMatch(/\.formstatus\s*\{[^}]*min-height:\s*20px/);
+    expect(ui).toMatch(/\.formstatus__msg\s*\{[^}]*grid-area:\s*1 \/ 1/);
+  });
+
+  it("FormStatus iki canlı bölgeyi koşulsuz çizer", () => {
+    const src = read(join(SRC, "components/ui/FormStatus.tsx"));
+    expect(src).toMatch(/\n\s*<p role="status"/);
+    expect(src).toMatch(/\n\s*<p role="alert"/);
+  });
+
+  it("alan yardım/hata yeri hep ayrılı: ikisi aynı hücrede", () => {
+    expect(css("styles/ui.css")).toMatch(/\.field__msg > \*\s*\{[^}]*grid-area:\s*1 \/ 1/);
+  });
+
+  it("sayfa düzeyi bildirim yapışkan, akışı itmez", () => {
+    const ui = css("styles/ui.css");
+    expect(ui).toMatch(/\.pagenotices\s*\{[^}]*position:\s*sticky/);
+    for (const p of ["components/users/UsersPage.tsx", "components/lines/LinesPage.tsx"]) {
+      expect(read(join(SRC, p)), p).toMatch(/<PageNotices\b/);
+    }
+  });
+
+  it("boş uyarı display:none değil (canlı bölge erişilebilirlik ağacında kalır)", () => {
+    expect(css("styles/ui.css")).not.toMatch(/\.alert:empty\s*\{[^}]*display:\s*none/);
+  });
+
+  it("sayfa kaydırıcısı çubuk yerini ayırır (yatay kayma yok)", () => {
+    expect(css("styles/page.css")).toMatch(/\.page\s*\{[^}]*scrollbar-gutter:\s*stable/);
+  });
+
+  it("üst bantlar kalıcı canlı bölge içinde (BannerArea)", () => {
+    const app = read(join(SRC, "App.tsx"));
+    expect(app).toMatch(/<BannerArea>/);
+    expect(app).not.toMatch(/className="banner[^"]*" role=/);
+  });
+
+  it("sohbet listesi bağlantı uyarısı: canlı bölge hep DOM'da, bant kaydırılmış satırları itmez", () => {
+    const list = read(join(SRC, "components/inbox/ChatList.tsx"));
+    expect(list).toMatch(/<BannerArea className="list__staleslot" scope="parent">/);
+    expect(list).toMatch(/<p className="sr-only" role="alert">/);
+    expect(css("components/inbox/inbox.css")).toMatch(/\.list__staleslot\s*\{[^}]*flex:\s*none/);
+  });
+
+  it("kısayol yardımı durum notu ayrılmış satırda", () => {
+    expect(read(join(SRC, "components/shell/ShortcutHelp.tsx"))).toMatch(/<FormStatus\b/);
+  });
+
+  it("tek satırlı alan ve seçim 36px", () => {
+    expect(css("styles/base.css")).toMatch(
+      /input:not\(\[type="checkbox"\][^{]*select\s*\{[^}]*min-height:\s*36px/,
+    );
   });
 });

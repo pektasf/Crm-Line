@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from "react";
 
 import { api, type Me } from "../../services/api";
+import { Field } from "../ui/Field";
+import { FormStatus } from "../ui/FormStatus";
 import { Mark } from "../ui/Mark";
 
 export const formValues = (event: FormEvent<HTMLFormElement>) => {
@@ -35,22 +37,18 @@ export function Login({ me, onDone }: { me: Me; onDone: () => Promise<void> }) {
         <h1>{me.needsSetup ? "İlk yöneticiyi oluşturun" : "izgi girişi"}</h1>
         {me.needsSetup && (
           <>
-            <label>
-              Kurulum parolası
+            <Field label="Kurulum parolası">
               <input name="panelPassword" type="password" required />
-            </label>
-            <label>
-              Ad soyad
+            </Field>
+            <Field label="Ad soyad">
               <input name="name" required />
-            </label>
+            </Field>
           </>
         )}
-        <label>
-          E-posta
+        <Field label="E-posta">
           <input name="email" type="email" autoComplete="username" required />
-        </label>
-        <label>
-          Parola
+        </Field>
+        <Field label="Parola">
           <input
             name="password"
             type="password"
@@ -58,11 +56,12 @@ export function Login({ me, onDone }: { me: Me; onDone: () => Promise<void> }) {
             minLength={8}
             required
           />
-        </label>
-        <button className="btn btn--primary">{me.needsSetup ? "Oluştur" : "Giriş yap"}</button>
-        <p className="alert" role="alert">
-          {note}
-        </p>
+        </Field>
+        <button className="btn btn--primary btn--block">
+          {me.needsSetup ? "Oluştur" : "Giriş yap"}
+        </button>
+        {/* Sonuç satırı hep yer ayırır: mesaj gelince ortalanmış kart zıplamaz. */}
+        <FormStatus error={note} />
       </form>
     </main>
   );

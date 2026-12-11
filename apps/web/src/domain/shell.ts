@@ -80,3 +80,13 @@ export function filterLines<T extends LineView>(
     );
   });
 }
+
+/**
+ * Üst bant yüksekliği `delta` kadar değişince içerik kaydırıcısının yeni konumu: kullanıcı
+ * kaydırmışsa (konum > 0) görünen içerik ekranda yerinde kalsın diye aynı miktar kaydırılır;
+ * en üstteyken dokunulmaz (bant içeriği doğal olarak aşağı iter, kaybolan satır olmaz).
+ */
+export function anchoredScrollTop(scrollTop: number, delta: number): number {
+  if (scrollTop <= 0 || delta === 0) return scrollTop;
+  return Math.max(0, scrollTop + delta);
+}

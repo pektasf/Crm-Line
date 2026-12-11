@@ -17,6 +17,11 @@
   min-height: 0;
 }
 
+/* Bant alanı (BannerArea): canlı bölgeler hep burada; boşken yüksekliği 0. */
+.app__banners {
+  flex: none;
+}
+
 /* Üst çubuk altı bant: uyarı (bağlantı, Zoho, geri yükleme) ve kritik (kapatma anahtarı). */
 .banner {
   display: flex;

@@ -8,6 +8,8 @@
   min-height: 0;
   padding: var(--space-6);
   overflow-y: auto;
+  /* Kaydırma çubuğu gelip gidince (içerik uzayıp kısalınca) sayfa yatay kaymasın. */
+  scrollbar-gutter: stable;
 }
 
 /* İçerik genişliği en çok 1280px, ortada (Takip, Hatlar). */

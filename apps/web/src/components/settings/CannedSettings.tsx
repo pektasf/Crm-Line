@@ -5,6 +5,7 @@ import { api, type CannedView } from "../../services/api";
 import { Badge } from "../ui/Badge";
 import { EmptyState } from "../ui/EmptyState";
 import { Check, Field } from "../ui/Field";
+import { FormStatus } from "../ui/FormStatus";
 import { Icon } from "../ui/Icon";
 import { Skeleton } from "../ui/Skeleton";
 
@@ -107,12 +108,6 @@ export function CannedSettings({ offline }: { offline: boolean }) {
           ))}
         </ul>
       )}
-      {error && (
-        <p className="inlinealert settings__alert" role="alert">
-          <Icon name="alert" />
-          {error}
-        </p>
-      )}
       <form
         className="cardsection"
         aria-labelledby="canned-new-title"
@@ -172,10 +167,8 @@ export function CannedSettings({ offline }: { offline: boolean }) {
             <Icon name="plus" /> Ekle
           </button>
         </div>
+        <FormStatus note={note} tone="ok" error={error} />
       </form>
-      <p role="status" className={note ? "settings__note" : "sr-only"}>
-        {note}
-      </p>
     </>
   );
 }

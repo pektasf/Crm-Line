@@ -71,11 +71,9 @@ export function TagsSection({
           ))}
         </select>
       )}
-      {error && (
-        <p className="alert" role="alert">
-          {error}
-        </p>
-      )}
+      <p className="alert" role="alert">
+        {error}
+      </p>
       {isAdmin && (
         <details className="tagadmin">
           <summary>Etiketleri yönet</summary>

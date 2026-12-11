@@ -4,6 +4,7 @@ import { shortDuration } from "../../domain/activity";
 import { ago } from "../../domain/activity";
 import { api, type OpsView, type StateView } from "../../services/api";
 import { Badge } from "../ui/Badge";
+import { FormStatus } from "../ui/FormStatus";
 import { Icon } from "../ui/Icon";
 import "../users/users.css";
 
@@ -107,9 +108,7 @@ export function OpsPanel({ state, offline = false }: { state: StateView; offline
           </div>
         )}
       </div>
-      <p role="status" className={note ? "ops__note" : "sr-only"}>
-        {note}
-      </p>
+      <FormStatus note={note} className="ops__note" />
     </section>
   );
 }

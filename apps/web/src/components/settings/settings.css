@@ -137,17 +137,6 @@
   font-weight: 600;
 }
 
-.settings__alert {
-  margin: var(--space-3) var(--space-5) 0;
-}
-
-.settings__note {
-  margin: 0;
-  padding: 0 var(--space-5) var(--space-4);
-  color: var(--text-2);
-  font-size: var(--fs-sm);
-}
-
 .settings__skel .pageskel__row {
   padding-inline: var(--space-5);
 }

@@ -296,6 +296,11 @@
   font-size: var(--fs-xs);
 }
 
+/* Bant yeri (BannerArea): boşken yüksekliği 0; liste sütununda esnemez. */
+.list__staleslot {
+  flex: none;
+}
+
 /* Bağlantı koptu: uyarı + son güncelleme + yeniden dene; satırlar soluk kalır. */
 .list__stale {
   display: flex;
