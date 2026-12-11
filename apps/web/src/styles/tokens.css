@@ -18,6 +18,8 @@
   --p-sand-300: #d4d1c8;
   --p-sand-500: #8f8b80; /* girdi kenarı: beyazda 3.40, kumda 3.18 */
   --p-white: #ffffff;
+  --p-brand-blue: #2563eb;
+  --p-brand-indigo: #4f46e5;
   --p-black: #000000;
 
   --p-ink-900: #111827;
@@ -192,8 +194,12 @@
   --rail-item-h: 40px;
   --rail-item-radius: 10px;
   --rail-icon: 18px;
-  --rail-brand-bg: var(--p-green-200);
-  --rail-brand-fg: var(--p-green-950);
+  /* Marka kutusu (logo): mavi→indigo geçiş, beyaz işaret. Beyaz üstünde ≥5:1. */
+  --brand-gradient: linear-gradient(135deg, var(--p-brand-blue), var(--p-brand-indigo));
+  --brand-shadow: 0 4px 12px rgb(37 99 235 / 30%);
+  --brand-fg: var(--p-white);
+  --rail-brand-bg: var(--brand-gradient);
+  --rail-brand-fg: var(--brand-fg);
   --rail-badge-bg: rgb(255 255 255 / 10%);
   --rail-badge-fg: var(--p-mist-300);
   --rail-badge-active-bg: rgb(0 0 0 / 20%);

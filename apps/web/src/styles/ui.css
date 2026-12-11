@@ -511,8 +511,9 @@
   width: 36px;
   height: 36px;
   border-radius: 10px;
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--brand-gradient);
+  box-shadow: var(--brand-shadow);
+  color: var(--brand-fg);
   font-size: 20px;
   font-weight: 700;
 }
