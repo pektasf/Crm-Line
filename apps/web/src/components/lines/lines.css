@@ -185,6 +185,70 @@
   flex: 1;
 }
 
+/* Gönderim çubuğu hücresi / kart satırı. */
+.usagecell {
+  min-width: 200px;
+}
+
+.usagecell .badge {
+  margin-top: var(--space-1);
+}
+
+.linecard__usage .barrow {
+  flex-wrap: wrap;
+}
+
+.linecard__usage .barrow__label {
+  width: 100%;
+}
+
+.linecard__usage .badge {
+  margin-top: var(--space-1);
+}
+
+/* Ayrıntı: son kopukluklar. */
+.icon--open {
+  transform: rotate(90deg);
+}
+
+.linegaps {
+  display: grid;
+  gap: var(--space-2);
+  font-size: var(--fs-ui);
+}
+
+.linegaps__title {
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.linegaps__list {
+  display: grid;
+  gap: var(--space-1);
+  list-style: none;
+}
+
+.linegaps__empty {
+  color: var(--muted);
+}
+
+.linegaps__fail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--warn);
+}
+
+.linegaps__fail .icon,
+.linegaps__fail .link .icon {
+  width: 14px;
+  height: 14px;
+}
+
 .lines-integration .zohocard {
   margin-bottom: 0;
 }

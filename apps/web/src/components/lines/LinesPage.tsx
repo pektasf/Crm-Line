@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { formValues } from "../auth/Login";
-import { ago } from "../../domain/activity";
 import { lineSummaries, waitingChats } from "../../domain/follow";
 import { lineTone } from "../../domain/inbox";
+import { limitFor, limitTone, ownerLabel, usageText } from "../../domain/lines";
 import {
   filterLines,
   LINES_VIEW_PREF_KEY,
@@ -12,14 +12,24 @@ import {
   type LinesView,
 } from "../../domain/shell";
 import { navigate } from "../../lib/use-route";
-import { api, type LineView, type StateView, type User } from "../../services/api";
+import {
+  api,
+  type LineView,
+  type SendingLimitsView,
+  type StateView,
+  type User,
+} from "../../services/api";
 import { useActivity } from "../../state/use-activity";
+import { Badge } from "../ui/Badge";
+import { BarRow } from "../ui/BarRow";
 import { EmptyState } from "../ui/EmptyState";
 import { Icon } from "../ui/Icon";
 import { Kpi } from "../ui/Kpi";
 import { LineStatus } from "../ui/LineStatus";
+import { Skeleton } from "../ui/Skeleton";
 import { Wait } from "../ui/Wait";
 import { ZohoCard } from "../zoho/ZohoCard";
+import { LineGaps } from "./LineGaps";
 
 const ACTIVE = ["WORKING", "STARTING", "SCAN_QR_CODE"];
 
@@ -53,7 +63,8 @@ const STATUS_TABS: readonly [LineStatusFilter, string][] = [
 
 /**
  * Yönetici: danışman başına hat açar, QR okutur, bağlantıyı keser (aşama 2: KPI + araç çubuğu +
- * tablo/kart). Günlük gönderim çubuğu dilim 4a ucuna bağlıdır; uç yokken sütun yoktur.
+ * tablo/kart). Gönderim çubuğu yalnız `GET /api/sending/limits` ucundan beslenir (ADR-019,
+ * kayan 24 saat, yalnız panelden gönderilenler); `sentToday` ile hesaplanmaz.
  */
 export function LinesPage({
   state,
@@ -76,6 +87,10 @@ export function LinesPage({
   /** Kullanıcının kapattığı QR satırları (QR bekleyen hat kendiliğinden açık gelir). */
   const [hiddenQr, setHiddenQr] = useState<ReadonlySet<string>>(new Set());
   const [qrFailed, setQrFailed] = useState<ReadonlySet<string>>(new Set());
+  const [limits, setLimits] = useState<SendingLimitsView | null>(null);
+  const [limitsFailed, setLimitsFailed] = useState(false);
+  /** Ayrıntı (kopukluk) satırı: aynı anda bir hat açık. */
+  const [detailId, setDetailId] = useState<string | null>(null);
   const { lines } = state;
   const { rows: activity } = useActivity(state);
   const waiting = waitingChats(state.chats);
@@ -95,6 +110,23 @@ export function LinesPage({
   useEffect(() => {
     void loadUsers();
   }, [loadUsers]);
+
+  const loadLimits = useCallback(
+    () =>
+      api.sendingLimits().then(
+        (next) => {
+          setLimits(next);
+          setLimitsFailed(false);
+        },
+        () => setLimitsFailed(true),
+      ),
+    [],
+  );
+  useEffect(() => {
+    void loadLimits();
+    const timer = setInterval(() => void loadLimits(), 30_000);
+    return () => clearInterval(timer);
+  }, [loadLimits]);
 
   // Bağlantı sırasında durum ve QR sık yenilenir.
   const pairing = lines.some((l) => l.status === "SCAN_QR_CODE" || l.status === "STARTING");
@@ -124,6 +156,65 @@ export function LinesPage({
     await reload();
   };
   const userName = (id: string | null) => users?.find((u) => u.id === id)?.name ?? "";
+  const owner = (l: LineView) => ownerLabel(l.userId, userName);
+  const ownerNode = (l: LineView) => {
+    const o = owner(l);
+    if (!o.shared && !users && !usersFailed) return <Skeleton width="sm" />;
+    return o.shared ? (
+      o.name
+    ) : (
+      <>
+        Sahibi:{" "}
+        <a className="link" href="#/users">
+          {o.name}
+        </a>
+      </>
+    );
+  };
+  const toggleDetail = (id: string) => setDetailId((cur) => (cur === id ? null : id));
+  /** Gönderim çubuğu: uç yüklenene dek iskelet, alınamazsa "—" (boş gibi çizilmez). */
+  const usage = (l: LineView) => {
+    const u = limitFor(limits, l.id);
+    if (u) {
+      const tone = limitTone(u.sent, u.limit);
+      return (
+        <>
+          <BarRow
+            label="Son 24 sa. panelden gönderim"
+            hideLabel={view === "table"}
+            sent={u.sent}
+            limit={u.limit}
+            value={usageText(u.sent, u.limit)}
+            tone={tone}
+          />
+          {tone === "danger" && (
+            <Badge tone="danger" icon="alert">
+              Sınırda
+            </Badge>
+          )}
+        </>
+      );
+    }
+    if (limitsFailed || limits) return <span title="Gönderim sınırı bilgisi yok">—</span>;
+    return (
+      <span aria-busy="true">
+        <Skeleton width="md" />
+        <span className="sr-only">Yükleniyor</span>
+      </span>
+    );
+  };
+  const detailButton = (l: LineView) => (
+    <button
+      type="button"
+      className="btn btn--sm"
+      aria-expanded={detailId === l.id}
+      aria-controls={`gaps-${l.id}`}
+      aria-label={`${l.name} ayrıntısı`}
+      onClick={() => toggleDetail(l.id)}
+    >
+      <Icon name="chevron" className={detailId === l.id ? "icon--open" : ""} /> Ayrıntı
+    </button>
+  );
   const free = (users ?? []).filter((u) => !lines.some((l) => l.userId === u.id));
   const online = lines.filter((l) => l.status === "WORKING").length;
   const visible = filterLines(lines, status, query, userName);
@@ -163,6 +254,7 @@ export function LinesPage({
         >
           <Icon name="inbox" /> İzle
         </button>
+        {detailButton(l)}
         {l.status === "SCAN_QR_CODE" && view === "table" && (
           <button
             type="button"
@@ -346,6 +438,15 @@ export function LinesPage({
         </p>
       )}
 
+      {limitsFailed && lines.length > 0 && (
+        <p className="inlinealert" role="alert">
+          <Icon name="alert" /> Gönderim sınırı bilgisi alınamadı.
+          <button type="button" className="link" onClick={() => void loadLimits()}>
+            Yeniden dene
+          </button>
+        </p>
+      )}
+
       {lines.length === 0 ? (
         <section className="card tablecard">
           <EmptyState
@@ -392,8 +493,10 @@ export function LinesPage({
                   <th>Hat</th>
                   <th>Durum</th>
                   <th className="num">Bekleyen</th>
-                  <th className="num">Bugün gön./alın.</th>
-                  <th>Son görülme</th>
+                  <th title="Kayan 24 saat; yalnız panelden gönderilenler">Son 24 sa. gönderim</th>
+                  <th className="num" title="Telefondan gönderilenler dahil">
+                    Bugün gön./alın.
+                  </th>
                   <th className="act">
                     <span className="sr-only">Eylemler</span>
                   </th>
@@ -409,9 +512,7 @@ export function LinesPage({
                         <span className={`linepill line-tone-${lineTone(lines, l.id)}`}>
                           <span className="linepill__name">{l.name}</span>
                         </span>
-                        <span className="cell-sub cell-clip">
-                          {userName(l.userId) || "Kullanıcı yok"}
-                        </span>
+                        <span className="cell-sub cell-clip">{ownerNode(l)}</span>
                       </td>
                       <td>
                         <LineStatus status={l.status} />
@@ -422,15 +523,22 @@ export function LinesPage({
                           {sum?.since && <Wait since={sum.since} compact />}
                         </span>
                       </td>
+                      <td className="usagecell">{usage(l)}</td>
                       <td className="num">
                         {day ? `${day.sentToday} / ${day.receivedToday}` : "—"}
                       </td>
-                      <td>{day ? ago(day.lastSeenAt) : "—"}</td>
                       <td className="act">{actions(l)}</td>
                     </tr>,
                     qrOpen(l) && (
                       <tr key={`${l.id}-qr`} className="qrrow">
                         <td colSpan={6}>{qrPanel(l)}</td>
+                      </tr>
+                    ),
+                    detailId === l.id && (
+                      <tr key={`${l.id}-gaps`} className="qrrow">
+                        <td colSpan={6}>
+                          <LineGaps lineId={l.id} id={`gaps-${l.id}`} />
+                        </td>
                       </tr>
                     ),
                   ];
@@ -452,7 +560,8 @@ export function LinesPage({
                   </span>
                   <LineStatus status={l.status} />
                 </header>
-                <h2>{userName(l.userId) || "Kullanıcı yok"}</h2>
+                <h2>{owner(l).shared ? owner(l).name : ownerNode(l)}</h2>
+                <div className="linecard__usage">{usage(l)}</div>
                 <p className="linecard__meta">
                   {sum && sum.waiting > 0 ? (
                     <>
@@ -464,10 +573,13 @@ export function LinesPage({
                 </p>
                 {day && (
                   <p className="linecard__meta">
-                    Bugün {day.sentToday} gön. / {day.receivedToday} alın. · {ago(day.lastSeenAt)}
+                    <span title="Telefondan gönderilenler dahil">
+                      Bugün {day.sentToday} gön. / {day.receivedToday} alın.
+                    </span>
                   </p>
                 )}
                 {l.status === "SCAN_QR_CODE" && qrPanel(l)}
+                {detailId === l.id && <LineGaps lineId={l.id} id={`gaps-${l.id}`} />}
                 <div className="linecard__actions">{actions(l)}</div>
               </article>
             );
