@@ -1,4 +1,4 @@
-# İnceleme istemi: opencode (son, entegre sürüm: `release/mvp-son` (PR #62) + dilim 9 (PR #63))
+# İnceleme istemi: opencode (son, entegre dal `feat/tasarim-8-cila`, PR #60)
 
 Aşağıdaki bloğu opencode'a yapıştır. Doldurulacak alan yok.
 
@@ -6,7 +6,7 @@ Aşağıdaki bloğu opencode'a yapıştır. Doldurulacak alan yok.
 
 Rol: ikinci göz; test ve inceleme (K36). **Ürün kodunu değiştirme.** Kural kaynağı `AGENTS.md`; `.env*` okuma; gerçek veri yok. Codex komutları koşar; sen **okuyarak ve yeniden hesaplayarak** incele.
 
-Kapsam: `git fetch`, sonra `git diff origin/main...origin/feat/tasarim-9-tasarim-dili` (PR #51–#54, #56–#61 ve #63 birleşimi; #62 bunların main'e taşınan hâli). Bağlam: `docs/design/tasarim-sozlesmesi.md` (tasarım kaynağı), ADR-017, ADR-019, ADR-020, ADR-021, `docs/karar-kaydi.md` K36–K43, `docs/devir/tasarim-dilim*-notlar.md`, `docs/devir/tasarim-istemi-opus-son.md`.
+Kapsam: `git fetch`, sonra `git diff origin/main...origin/feat/tasarim-8-cila` (PR #51, #52, #53, #54, #56, #57, #58, #59 ve #60 birleşimi). Bağlam: `docs/design/tasarim-sozlesmesi.md` (tasarım kaynağı), ADR-017, ADR-019, ADR-020, ADR-021, `docs/karar-kaydi.md` K36–K43, `docs/devir/tasarim-dilim*-notlar.md`, `docs/devir/tasarim-istemi-opus-son.md`.
 
 Önce bak:
 0. **Yetki mantığı (ADR-021, KRİTİK; Codex test koşar, sen mantığı oku):** `chat-access.ts` ve onu çağıran her uç. `none/read/send` hesabı doğru mu: mevcut sahip (`chat_owners`, `valid_to IS NULL`) esas, sahip yoksa/ekip sahipliyse hat sahibi; hattı olmayan sohbet danışmana `none`. Kapıdan önce içerik/medya/WAHA erişimi var mı (zamanlama ve içerik sızıntısı); 404 ile 403 ayrımı; `no_target` ile "yok/erişim yok" ayırt edilebiliyor mu; `ADMIN` listesinden çıkan her yolun sohbet denetimi var mı (media, reply, reply-file, avatar, info, history, state `tagIds`/`ownerHistory`); devir yarışı; `chat.open`/`access.denied` audit hız sınırı ve zincir; danışman yanıtlarında sızmaması gerekenler (ADR-021 §6). Eski sahibin açık oturumu ve SSE.
@@ -20,4 +20,4 @@ Kapsam: `git fetch`, sonra `git diff origin/main...origin/feat/tasarim-9-tasarim
 8. **Yoklama ve performans:** `use-poll` gizli sekmede duruyor, görünür olunca çalışıyor; gereksiz yeniden çizim; Raporlar sayfasında yoklama yok.
 9. **Kural 1:** sahte veri dışında içerik.
 
-Çıktı: her bulgu için `BLOCK | ORTA | DÜŞÜK`, `dosya:satır`, somut senaryo, öneri. Bulgu yoksa neyi denetlediğini yaz. Sonucu **PR #62'ye yorum** olarak bırak.
+Çıktı: her bulgu için `BLOCK | ORTA | DÜŞÜK`, `dosya:satır`, somut senaryo, öneri. Bulgu yoksa neyi denetlediğini yaz. Sonucu **PR #60'a yorum** olarak bırak.
