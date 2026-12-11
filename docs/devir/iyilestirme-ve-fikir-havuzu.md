@@ -37,6 +37,8 @@ Büyüklük: S ≤ 1 gün, M birkaç gün, L bir hafta+. "Çakışma" T-25 havuz
 | Klavye kısayolları ve "sonraki okunmamış" | Hız | Yok | Yok | S |
 | Yanıt süresi/yük özetini danışmana gösterme | Öz farkındalık | Rapor uçları (ADR-020) var; erişim kuralı ADR-021 | Kısmen yapıldı (K41–K43) | S |
 | Yedek geri yükleme otomatik doğrulama betiği (sahte veriyle) | Faz 4 hazırlığı | Pilot ortamı gerekmez | Faz 4 kalemiyle örtüşür | M |
+| Kopuk hatlarda radardan Hatlar'a "QR göster" bağlantısı | Yönetici kopuk hattı tek tıkla bulur | Yok; yalnız bağlantı (radar eylem içermez, sözleşme §5.1-1; QR Hatlar'da kalır) | ADR-022 "sonraya" maddesi; T-25 "QR sağlık panosu" ile kısmen | S |
+| Gerçek tarayıcıda görsel doğrulama ve a11y otomasyonu (Playwright + axe) | Tasarım v3 doğrulama borcu kapanır (T-35); gerileme erken yakalanır | Playwright tarayıcı kurulumu, sahte veriyle yerel sandbox; CI süresi | Sözleşme §8-1 (axe 0 ihlal, Lighthouse ≥ 95); görsel gerileme testi riski ADR-017 | M |
 
 ### B. Karar gerektiren (ürün sahibi/architect/ADR)
 
@@ -47,6 +49,7 @@ Büyüklük: S ≤ 1 gün, M birkaç gün, L bir hafta+. "Çakışma" T-25 havuz
 | Aynı kişinin birden çok hattaki sohbetlerini tek Lead altında birleştirme | Çift Lead azalır | Zoho eşleme, KVKK (aynı kişi birleştirme) | Yeni; ADR-008 ile ilişkili | L |
 | Audit/erişim raporunun dışa aktarımı (CSV) | Denetçi | KVKK, B3 (audit bütünlüğü) önce | T-25 "denetçi raporu" | M |
 | Not imha/saklama politikası | Hukuki netlik | D4/B11 | G3/G4; ürün sahibi | M |
+| SaaS kullanıcı daveti: e-posta/bağlantı daveti + e-posta doğrulamalı giriş; QR yalnız kendi hattını bağlamak için (iki adım) | Yönetici kullanıcıyı uzaktan ekler; danışman kendi hattını kendisi bağlar | **Dış bağımlılık da var:** çok kiracılık (K6 varsayım, T-15, T-29a), e-posta sağlayıcısı, MFA/parola kurtarma (B2, ADR-006), WAHA çoklu oturum lisansı (**doğrulanacak**); dağıtım sonrası süreç. Riskler: açık bağlantıda QR görünmesi (bağlantı sızarsa başkası hat bağlar: tek kullanımlık, süreli, oturumlu olmalı), kişisel WhatsApp hesabının bağlanması (K14, T-29b). Ürün sahibi hukuk teyidini şimdilik göz ardı etmeyi söyledi; T-23 ayrıca açık | Faz kapısı (dağıtım, K1/K29); T-29a "davet"; §3 "çok kiracılı faturalama" kapsam dışı kalır | L |
 
 ### C. Dış bağımlılık (Meta, Zoho, hukuk)
 
