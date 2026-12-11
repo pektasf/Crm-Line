@@ -14,8 +14,8 @@
 }
 
 /*
- * 761–1279px (ör. 1024px, ray açık 232 + liste 330 → tuval ~462px): tuval ve başlık yan dolgusu
- * daralır; mesaj sütunu (--thread-max) zaten tuvalden dardır, balonlar %78'de kalır.
+ * 761–1279px (ör. 1024px, ray açık 232 + liste 330 → tuval ~462px): tuval, başlık ve yazma kutusu
+ * yan dolgusu daralır; mesaj sütunu (--thread-max) zaten tuvalden dardır, balonlar %78'de kalır.
  */
 @media (min-width: 761px) and (max-width: 1279px) {
   .thread__head {
@@ -23,6 +23,11 @@
   }
 
   .thread__messages {
+    padding-inline: var(--space-4);
+  }
+
+  /* Yazma kutusu tuvalle aynı yan dolguda (dilim 4). */
+  .composer {
     padding-inline: var(--space-4);
   }
 }

@@ -1,21 +1,31 @@
-/* Yazma kutusu: kalıcı mod çubuğu (İç Not / WhatsApp Yanıtı), tasarım dilimi 3. */
-
 /*
- * Mod, kutunun tonu + etkin hap + düğme rengiyle ayrışır (aşama 2: renkli üst çizgi kalktı).
- * İçerik, mesaj sütunuyla aynı genişlikte ortalanır.
+ * Yazma kutusu (tasarım v3 dilim 4, ADR-022): tonlu kap içinde üstte iki sekme (mod anahtarı,
+ * sözleşme §3.8: role="group" + aria-pressed), ortada metin, altta kitle metni + hat adı + düğme.
+ * Not: amber-50 zemin, amber-600 kenar (≥3:1), dolu amber-700 düğme. Yanıt: beyaz kap, zinc-900
+ * düğme, kitle metni indigo. İçerik mesaj sütunuyla aynı genişlikte ortalanır.
  */
 .composer {
-  display: grid;
-  gap: var(--space-2);
   padding: var(--space-3) var(--space-6) var(--space-4);
   border-top: 1px solid var(--border);
   background: var(--surface);
 }
 
-.composer > * {
+.composer__box {
+  display: grid;
+  gap: var(--space-2);
   width: 100%;
   max-width: var(--thread-max);
   margin-inline: auto;
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+/* Not kabı: amber zemin + amber-600 kenar (kenar beyaza ve amber-50'ye karşı ≥3:1). */
+.composer__box--note {
+  border-color: var(--caution-strong);
+  background: var(--caution-bg);
 }
 
 .modebar {
@@ -64,16 +74,18 @@
   font-weight: 600;
 }
 
-/* Composer modu: kap yok, iki hap. */
+/* Mod sekmeleri: kap yok, iki hap; etkin sekme dolu (not amber-700, yanıt zinc-900). */
 .modebar .segmented {
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: var(--space-1);
   padding: 0;
   border: 0;
   background: none;
 }
 
 .modebar .segmented__btn {
-  font-weight: 600;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
 }
 
 .modebar .segmented__btn:hover {
@@ -81,13 +93,14 @@
 }
 
 .modebar .segmented__btn--note[aria-pressed="true"] {
-  border-color: var(--caution-strong);
-  background: var(--caution-bg);
+  border-color: var(--caution-solid);
+  background: var(--caution-solid);
   box-shadow: none;
-  color: var(--caution);
+  color: var(--on-caution);
 }
 
 .modebar .segmented__btn--reply[aria-pressed="true"] {
+  border-color: var(--primary);
   background: var(--primary);
   box-shadow: none;
   color: var(--on-primary);
@@ -103,20 +116,8 @@
   opacity: 0.8;
 }
 
-.modebar__scope {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: var(--fs-sm);
-  font-weight: 600;
-}
-
-.modebar__scope--caution {
-  color: var(--caution);
-}
-
-.modebar__scope--accent {
-  color: var(--accent);
+.segmented__btn[aria-pressed="true"] .segmented__key {
+  opacity: 1;
 }
 
 .modebar__end {
@@ -143,52 +144,79 @@
   color: var(--text-2);
 }
 
-.composer__row {
-  display: flex;
-  align-items: flex-end;
-  gap: var(--space-2);
-}
-
-.composer textarea {
-  flex: 1;
-  min-height: 64px;
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-lg);
+/*
+ * Metin kutusu kabın içinde çerçevesiz (kenar kaptadır); odak halkası genel :focus-visible
+ * kuralından gelir, kapatılmaz (styles.test "odak halkası").
+ */
+.composer__box .composer__input {
+  min-height: 48px;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  line-height: var(--lh-relaxed);
   resize: none;
 }
 
-/* Not kutusu: amber zemin + kenar (≥3:1). Yanıt kutusu: beyaz + indigo kenar (6.3:1). */
-.composer__input--note {
-  border: 1px solid var(--caution-strong);
-  background: var(--caution-bg);
+.composer__box .composer__input:disabled {
+  background: transparent;
 }
 
-.composer__input--reply {
-  border: 1px solid var(--accent-mid);
+.composer__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
 }
 
-.composer__send {
-  display: grid;
-  justify-items: end;
+.composer__scope {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 4px;
+  min-width: 0;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.composer__scope--caution {
+  color: var(--caution);
+}
+
+.composer__scope--accent {
+  color: var(--accent);
+}
+
+/* Hat adı: telefon verisi yok, yalnız ad (plan §A.2). */
+.composer__line {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.composer__actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
 }
 
 .composer__count {
   font-variant-numeric: tabular-nums;
 }
 
-.composer__send .btn {
-  min-height: 40px;
+.composer__actions .btn {
+  min-height: var(--btn-h);
 }
 
-.composer__send select {
+.composer__actions select {
   width: auto;
-  min-height: 30px;
+  min-height: var(--btn-h);
   padding: 2px 6px;
   font-size: var(--fs-sm);
 }
 
-/* Dolu "Notu kaydet": beyaz metin koyu amber üstünde 7.41:1. */
+/* Dolu "Not bırak": beyaz metin amber-700 üstünde 5.0 (amber-600 beyazla 3.18, AA altı). */
 .btn--note {
   border-color: var(--caution-solid);
   background: var(--caution-solid);
@@ -203,20 +231,5 @@
 @media (max-width: 760px) {
   .segmented__key {
     display: none;
-  }
-
-  .composer__row {
-    flex-wrap: wrap;
-  }
-
-  .composer textarea {
-    flex-basis: 100%;
-    order: -1;
-  }
-
-  .composer__send {
-    grid-auto-flow: column;
-    align-items: center;
-    margin-left: auto;
   }
 }

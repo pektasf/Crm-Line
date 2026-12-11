@@ -41,10 +41,12 @@ function migrateDraft(chatId: string) {
 }
 
 /**
- * Yazma kutusu: kalıcı mod çubuğu (dilim 3). İç Not varsayılandır (ekip içi, hastaya gitmez);
- * WhatsApp Yanıtı hastaya gider. Bileşen sohbet başına kurulur (Conversation key), yani sohbet
- * değişince Not'a dönülür. Yönetici yanıt için yine "Müdahale et" der (K37); sunucudaki
- * gönderim kapısı yalnız müdahale sürerken açıktır.
+ * Yazma kutusu (tasarım v3 dilim 4): tonlu kap içinde üstte iki sekme (mod anahtarı), ortada metin,
+ * altta kitle metni + hat adı + birincil düğme. İç not varsayılandır (ekip içi, müşteriye gitmez;
+ * yöneticide sekme adı "Temsilciye fısıltı"); "Müşteriye yaz" WhatsApp'tan müşteriye gider.
+ * Bileşen sohbet başına kurulur (Conversation key), yani sohbet değişince Not'a dönülür. Yönetici
+ * yanıt için yine "Müdahale et" der (K37); sunucudaki gönderim kapısı yalnız müdahale sürerken
+ * açıktır.
  */
 export function Composer({
   chat,
@@ -52,9 +54,12 @@ export function Composer({
   offline,
   reload,
   isAdmin,
+  lineName,
 }: {
   /** Danışmanda "Müdahale et" adımı yoktur; kendi sohbetinde doğrudan yazar (ADR-021). */
   isAdmin: boolean;
+  /** Sohbetin hattının adı (yanıt sekmesinin altında; hat telefonu gösterilmez). */
+  lineName: string;
   chat: ChatView;
   sending: boolean;
   offline: boolean;
@@ -83,7 +88,8 @@ export function Composer({
   const focusAfter = useRef(false);
 
   const draft = text[mode];
-  const copy = modeCopy(mode, visibility);
+  const role = isAdmin ? "admin" : "agent";
+  const copy = modeCopy(mode, visibility, role);
 
   // Not yazma yetkisi sunucudan (şimdiki sahip + yönetici; sahip yoksa hat danışmanı).
   useEffect(() => {
@@ -264,140 +270,102 @@ export function Composer({
 
   return (
     <footer className={`composer composer--${mode}`} aria-label="Yazma kutusu">
-      <div className="modebar">
-        <div className="segmented" role="group" aria-label="Yazma modu">
-          {MODES.map((m) => {
-            const c = modeCopy(m, visibility);
-            return (
-              <button
-                key={m}
-                type="button"
-                className={`segmented__btn segmented__btn--${m}`}
-                aria-pressed={mode === m}
-                onClick={() => switchMode(m)}
-              >
-                <Icon name={c.icon} />
-                {c.label}
-                <kbd className="segmented__key" aria-hidden="true">
-                  {m === "note" ? "N" : "R"}
-                </kbd>
-              </button>
-            );
-          })}
-        </div>
-        <span className={`modebar__scope modebar__scope--${copy.tone}`}>
-          <Icon name={reply ? "send" : "lock"} />
-          {copy.audience}
-        </span>
-        {reply && active && isAdmin && (
-          <button type="button" className="link modebar__end" onClick={() => void intervene(false)}>
-            İzlemeye dön
-          </button>
-        )}
-      </div>
-      <p className="sr-only" aria-live="polite">
-        {announce}
-      </p>
-      <p className="sr-only" role="status">
-        {saved}
-      </p>
-
-      {/* Boşken yer kaplamaz (.alert:empty) ama canlı bölge hep DOM'da. */}
-      <p className="alert" role="alert">
-        {notice}
-      </p>
-
-      {reply && !active ? (
-        <div className="composer__idle">
-          <span className="muted">
-            <Icon name="shield" /> İzleme modu: danışman telefonundan yazar. Hastaya yazmak için
-            müdahale edin.
-          </span>
-          <button
-            ref={engageBtn}
-            type="button"
-            className="btn"
-            disabled={offline}
-            onClick={() => void intervene(true)}
-          >
-            Müdahale et
-          </button>
-        </div>
-      ) : (
-        <>
-          {reply && isAdmin && (
-            <p className="composer__bar">
-              <b>Müdahale modu.</b> Mesaj karşı tarafa bu hattın numarasından gider.
-            </p>
-          )}
-          {reply && !sending && !busy && isAdmin && (
-            <p className="alert" role="alert">
-              Gönderim kapalı.{" "}
-              <button type="button" className="link" onClick={() => void intervene(true)}>
-                Yeniden aç
-              </button>
-            </p>
-          )}
-          {reply && !sending && !busy && !isAdmin && (
-            <p className="alert" role="alert">
-              {AGENT_SEND_OFF}
-            </p>
-          )}
-          {!reply && !canWrite && (
-            <p className="muted" role="note">
-              {NOTE_BLOCKED}
-            </p>
-          )}
-          {pickerOpen && (
-            <CannedPicker
-              query={slash ?? ""}
-              isAdmin={isAdmin}
-              highlighted={(c) => (first.current = c)}
-              onPick={insert}
-              onClose={() => {
-                setPicker(false);
-                setDismissed(true);
-              }}
-            />
-          )}
-          <div className="composer__row">
-            {reply && (
-              <>
-                <label className="iconbtn" title="Dosya gönder" aria-disabled={closed}>
-                  <Icon name="paperclip" />
-                  <input
-                    type="file"
-                    className="sr-only"
-                    aria-label="Dosya gönder"
-                    disabled={closed}
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      e.target.value = "";
-                      if (file) sendFile(file, file.name);
-                    }}
-                  />
-                </label>
+      <div className={`composer__box composer__box--${mode}`}>
+        <div className="modebar">
+          <div className="segmented" role="group" aria-label="Yazma modu">
+            {MODES.map((m) => {
+              const c = modeCopy(m, visibility, role);
+              return (
                 <button
+                  key={m}
                   type="button"
-                  className={recording ? "iconbtn iconbtn--rec" : "iconbtn"}
-                  title={recording ? "Kaydı bitir ve gönder" : "Ses kaydet"}
-                  aria-label={recording ? "Kaydı bitir ve gönder" : "Ses kaydet"}
-                  disabled={!recording && closed}
-                  onClick={() => void record()}
+                  className={`segmented__btn segmented__btn--${m}`}
+                  aria-pressed={mode === m}
+                  onClick={() => switchMode(m)}
                 >
-                  <Icon name="mic" />
+                  <Icon name={c.icon} />
+                  {c.label}
+                  <kbd className="segmented__key" aria-hidden="true">
+                    {m === "note" ? "N" : "R"}
+                  </kbd>
                 </button>
-                <button
-                  type="button"
-                  className="iconbtn"
-                  title="Hazır yanıt (veya / yazın)"
-                  aria-label="Hazır yanıt seç"
-                  aria-pressed={pickerOpen}
-                  onClick={() => setPicker(!picker)}
-                >
-                  <Icon name="note" />
+              );
+            })}
+          </div>
+          {reply && active && isAdmin && (
+            <button
+              type="button"
+              className="link modebar__end"
+              onClick={() => void intervene(false)}
+            >
+              İzlemeye dön
+            </button>
+          )}
+        </div>
+        <p className="sr-only" aria-live="polite">
+          {announce}
+        </p>
+        <p className="sr-only" role="status">
+          {saved}
+        </p>
+
+        {/* Boşken yer kaplamaz (.alert:empty) ama canlı bölge hep DOM'da. */}
+        <p className="alert" role="alert">
+          {notice}
+        </p>
+
+        {reply && !active ? (
+          <div className="composer__idle">
+            <span className="muted">
+              <Icon name="shield" /> İzleme modu: danışman telefonundan yazar. Müşteriye yazmak için
+              müdahale edin.
+            </span>
+            <button
+              ref={engageBtn}
+              type="button"
+              className="btn"
+              disabled={offline}
+              onClick={() => void intervene(true)}
+            >
+              Müdahale et
+            </button>
+          </div>
+        ) : (
+          <>
+            {reply && isAdmin && (
+              <p className="composer__bar">
+                <b>Müdahale modu.</b> Mesaj karşı tarafa bu hattın numarasından gider.
+              </p>
+            )}
+            {reply && !sending && !busy && isAdmin && (
+              <p className="alert" role="alert">
+                Gönderim kapalı.{" "}
+                <button type="button" className="link" onClick={() => void intervene(true)}>
+                  Yeniden aç
                 </button>
-              </>
+              </p>
+            )}
+            {reply && !sending && !busy && !isAdmin && (
+              <p className="alert" role="alert">
+                {AGENT_SEND_OFF}
+              </p>
+            )}
+            {!reply && !canWrite && (
+              <p className="muted" role="note">
+                {NOTE_BLOCKED}
+              </p>
+            )}
+            {pickerOpen && (
+              <CannedPicker
+                query={slash ?? ""}
+                isAdmin={isAdmin}
+                highlighted={(c) => (first.current = c)}
+                onPick={insert}
+                onClose={() => {
+                  setPicker(false);
+                  setDismissed(true);
+                }}
+              />
             )}
             <textarea
               ref={box}
@@ -406,7 +374,9 @@ export function Composer({
               maxLength={max}
               value={draft}
               disabled={!writable}
-              aria-label={reply ? "WhatsApp yanıtı (hastaya gider)" : "İç not (hastaya gitmez)"}
+              aria-label={
+                reply ? "Müşteriye yaz (WhatsApp'tan gider)" : "İç not (müşteriye gitmez)"
+              }
               placeholder={copy.placeholder}
               onChange={(e) => write(e.target.value)}
               onKeyDown={(e) => {
@@ -446,37 +416,82 @@ export function Composer({
                 submit();
               }}
             />
-            <div className="composer__send">
-              {!reply && isAdmin && (
-                <select
-                  value={visibility}
-                  disabled={!canWrite}
-                  aria-label="Not görünürlüğü"
-                  onChange={(e) => {
-                    const next = e.target.value === "admin" ? "admin" : "team";
-                    setVisibility(next);
-                    setAnnounce(modeAnnouncement("note", next));
-                  }}
-                >
-                  <option value="team">Ekip görür</option>
-                  <option value="admin">Yalnız yönetici</option>
-                </select>
-              )}
-              <button
-                type="button"
-                className={reply ? "btn btn--primary" : "btn btn--note"}
-                disabled={!ready}
-                onClick={submit}
-              >
-                <Icon name={reply ? "whatsapp" : "lock"} /> {copy.action}
-              </button>
-              <span className="muted small composer__count" aria-hidden="true">
-                {draft.length}/{max}
+            <div className="composer__foot">
+              <span className={`composer__scope composer__scope--${copy.tone}`}>
+                <Icon name={reply ? "send" : "lock"} />
+                {copy.audience}
+                {reply && <span className="composer__line">· Hat: {lineName}</span>}
               </span>
+              <div className="composer__actions">
+                {reply && (
+                  <>
+                    <label className="iconbtn" title="Dosya gönder" aria-disabled={closed}>
+                      <Icon name="paperclip" />
+                      <input
+                        type="file"
+                        className="sr-only"
+                        aria-label="Dosya gönder"
+                        disabled={closed}
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = "";
+                          if (file) sendFile(file, file.name);
+                        }}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className={recording ? "iconbtn iconbtn--rec" : "iconbtn"}
+                      title={recording ? "Kaydı bitir ve gönder" : "Ses kaydet"}
+                      aria-label={recording ? "Kaydı bitir ve gönder" : "Ses kaydet"}
+                      disabled={!recording && closed}
+                      onClick={() => void record()}
+                    >
+                      <Icon name="mic" />
+                    </button>
+                    <button
+                      type="button"
+                      className="iconbtn"
+                      title="Hazır yanıt (veya / yazın)"
+                      aria-label="Hazır yanıt seç"
+                      aria-pressed={pickerOpen}
+                      onClick={() => setPicker(!picker)}
+                    >
+                      <Icon name="note" />
+                    </button>
+                  </>
+                )}
+                {!reply && isAdmin && (
+                  <select
+                    value={visibility}
+                    disabled={!canWrite}
+                    aria-label="Not görünürlüğü"
+                    onChange={(e) => {
+                      const next = e.target.value === "admin" ? "admin" : "team";
+                      setVisibility(next);
+                      setAnnounce(modeAnnouncement("note", next));
+                    }}
+                  >
+                    <option value="team">Ekip görür</option>
+                    <option value="admin">Yalnız yönetici</option>
+                  </select>
+                )}
+                <span className="muted small composer__count" aria-hidden="true">
+                  {draft.length}/{max}
+                </span>
+                <button
+                  type="button"
+                  className={reply ? "btn btn--primary" : "btn btn--note"}
+                  disabled={!ready}
+                  onClick={submit}
+                >
+                  <Icon name={reply ? "whatsapp" : "lock"} /> {copy.action}
+                </button>
+              </div>
             </div>
-          </div>
-        </>
-      )}
+          </>
+        )}
+      </div>
     </footer>
   );
 }

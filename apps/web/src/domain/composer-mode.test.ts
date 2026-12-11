@@ -19,25 +19,25 @@ describe("modeCopy", () => {
     expect(DEFAULT_MODE).toBe("note");
   });
 
-  it("not: kilit, amber, 'Yalnız ekip görür', 'Notu kaydet'", () => {
+  it("not: kilit, amber, 'Yalnız ekip görür', 'Not bırak'; rol verilmezse 'İç not'", () => {
     const c = modeCopy("note");
     expect(c).toMatchObject({
-      label: "İç Not",
+      label: "İç not",
       audience: "Yalnız ekip görür",
-      action: "Notu kaydet",
+      action: "Not bırak",
       tone: "caution",
       icon: "lock",
     });
   });
 
-  it("yönetici görünürlüğünde 'Yalnız yönetici'", () => {
-    expect(modeCopy("note", "admin").audience).toBe("Yalnız yönetici");
+  it("yönetici görünürlüğünde 'Yalnız yönetici görür'", () => {
+    expect(modeCopy("note", "admin").audience).toBe("Yalnız yönetici görür");
   });
 
-  it("yanıt: 'Hastaya gider', yeşil, 'WhatsApp'ta gönder'; görünürlük etkilemez", () => {
+  it("yanıt: 'Müşteriye yaz', 'Müşteriye gider', 'WhatsApp'ta gönder'; görünürlük etkilemez", () => {
     expect(modeCopy("reply", "admin")).toMatchObject({
-      label: "WhatsApp Yanıtı",
-      audience: "Hastaya gider",
+      label: "Müşteriye yaz",
+      audience: "Müşteriye gider",
       action: "WhatsApp'ta gönder",
       tone: "accent",
       icon: "whatsapp",
@@ -45,12 +45,27 @@ describe("modeCopy", () => {
   });
 });
 
+describe("modeCopy rol bazlı etiket (S4)", () => {
+  it("not sekmesi: yöneticide 'Temsilciye fısıltı (iç not)', danışmanda 'İç not'", () => {
+    expect(modeCopy("note", "team", "admin").label).toBe("Temsilciye fısıltı (iç not)");
+    expect(modeCopy("note", "team", "agent").label).toBe("İç not");
+  });
+
+  it("rol yalnız not sekmesinin adını değiştirir; kitle, düğme ve ton aynı kalır", () => {
+    const admin = modeCopy("note", "admin", "admin");
+    const agent = modeCopy("note", "admin", "agent");
+    expect({ ...admin, label: "" }).toEqual({ ...agent, label: "" });
+    expect(admin.label).not.toBe(agent.label);
+    expect(modeCopy("reply", "team", "admin")).toEqual(modeCopy("reply", "team", "agent"));
+  });
+});
+
 describe("modeAnnouncement", () => {
   it("modu ve kimin göreceğini söyler", () => {
     expect(modeAnnouncement("note")).toContain("yalnız ekip görür");
     expect(modeAnnouncement("note", "admin")).toContain("yalnız yönetici görür");
-    expect(modeAnnouncement("note")).toContain("hastaya gitmez");
-    expect(modeAnnouncement("reply")).toContain("hastaya gider");
+    expect(modeAnnouncement("note")).toContain("müşteriye gitmez");
+    expect(modeAnnouncement("reply")).toContain("müşteriye gider");
   });
 });
 
