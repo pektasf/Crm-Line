@@ -189,7 +189,9 @@ export function DetailsPanel({
             <h3 id="details-h-person" className="details__label">
               Kişi
             </h3>
-            <p className="details__name">{chatTitle(chat)}</p>
+            <p className="details__name">
+              {chat.name ?? (typeof phone === "string" && phone ? phone : chatTitle(chat))}
+            </p>
             <dl className="details__facts">
               <dt>Telefon</dt>
               <dd className="details__phone mono">
