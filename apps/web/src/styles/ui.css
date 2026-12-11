@@ -350,3 +350,47 @@
     opacity: 0.45;
   }
 }
+
+/* Çubuk satırı (BarRow): genişlik SVG özniteliğiyle, renk sınıfla (CSP: satır içi stil yok). */
+.barrow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 32px;
+}
+
+.barrow__label {
+  flex: none;
+  width: 160px;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+.barrow__track {
+  flex: 1;
+  min-width: 56px;
+  height: 8px;
+}
+
+.barrow__bg {
+  fill: var(--hover);
+}
+
+.barrow__fill--neutral {
+  fill: var(--accent);
+}
+
+.barrow__fill--caution {
+  fill: var(--caution);
+}
+
+.barrow__fill--danger {
+  fill: var(--danger);
+}
+
+.barrow__value {
+  flex: none;
+  color: var(--text);
+  font-size: var(--fs-ui);
+  font-variant-numeric: tabular-nums;
+}
