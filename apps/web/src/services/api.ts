@@ -132,6 +132,11 @@ export const api = {
     return res.ok && typeof url === "string" ? url : null;
   },
   zohoDisconnect: () => post("/api/zoho/disconnect"),
+  /** Deneme hesabı kapısını hemen yeniden dener (yönetici, 30 sn'de bir; K45). */
+  zohoTrialCheck: async () => {
+    const res = await post("/api/zoho/trial-check");
+    return res as typeof res & { code?: string; state?: string; reason?: string | null };
+  },
   info: (chat: string) => get<{ phone: string | null }>(`/api/chats/${chat}/info`),
   notes: (chat: string) => get<NotesView>(`/api/chats/${chat}/notes`),
   addNote: (chat: string, text: string, visibility: "team" | "admin") =>

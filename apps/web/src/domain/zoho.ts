@@ -1,3 +1,5 @@
+import { TRIAL_NOTES, type TrialNoteKey } from "../../../sandbox/src/trial-notes.js";
+
 /** Zoho bağlantısı (ADR-014): geri dönüş sorgusu ve hata açıklamaları. */
 
 const REASONS: Record<string, string> = {
@@ -57,13 +59,87 @@ export type ZohoNotice = {
   kind: "gate" | "oauth" | "config" | "other";
   title: string;
   detail: string;
+  /** Deneme hesabı kapısının tanınan durumu (K45); eski/bilinmeyen kapı metninde yok. */
+  trial?: TrialNoteKey;
+  /** "Şimdi yeniden dene" anlamlı mı (kimlik eksikse yeniden başlatma gerekir, anlamsız). */
+  retry?: boolean;
+  /** Neden OAuth bağlantısının kendisi mi (bant "OAuth bundan ayrıdır" demez). */
+  oauthRelated?: boolean;
 };
+
+/**
+ * Deneme hesabı kapısı durumları (sunucu trial-guard.ts TRIAL_NOTES, eşitlikle tanınır) ve
+ * kullanıcıdan beklenen eylem. Değer veya sır yazılmaz; yalnız değişken adı.
+ */
+export const TRIAL_ACTIONS: Record<
+  TrialNoteKey,
+  { action: string; retry: boolean; oauthRelated: boolean }
+> = {
+  untried: {
+    action: "Hemen denemek için Şimdi yeniden dene.",
+    retry: true,
+    oauthRelated: false,
+  },
+  missing_id: {
+    action:
+      ".env içinde ZOHO_TRIAL_LEAD_ID'yi deneme hesabındaki bir Lead'in sayısal kimliğine ayarlayıp sunucuyu yeniden başlatın.",
+    retry: false,
+    oauthRelated: false,
+  },
+  not_connected: {
+    action: "Ayarlar › Zoho bağlantısı'ndan Zoho'ya bağlanın.",
+    retry: false,
+    oauthRelated: true,
+  },
+  token: {
+    action: "Zoho bağlantısını yenileyin: Ayarlar › Zoho bağlantısı › Yeniden bağlan.",
+    retry: true,
+    oauthRelated: true,
+  },
+  scope: {
+    action:
+      "Bağlantıyı Lead okuma izniyle (ZohoCRM.modules.leads.READ) yeniden kurun: Ayarlar › Zoho bağlantısı › Yeniden bağlan.",
+    retry: true,
+    oauthRelated: true,
+  },
+  not_found: {
+    action:
+      "ZOHO_TRIAL_LEAD_ID bu hesaba ait değil: .env'deki değeri bağlı Zoho hesabındaki bir Lead'in sayısal kimliğiyle değiştirip sunucuyu yeniden başlatın.",
+    retry: true,
+    oauthRelated: false,
+  },
+  network: {
+    action: "Ağ bağlantısını denetleyin; kendiliğinden yeniden denenir.",
+    retry: true,
+    oauthRelated: false,
+  },
+  other: {
+    action: "Sürerse Zoho bağlantısını yenileyin (Ayarlar › Zoho bağlantısı).",
+    retry: true,
+    oauthRelated: false,
+  },
+};
+
+const trialKeyOf = (text: string): TrialNoteKey | null =>
+  (Object.keys(TRIAL_NOTES) as TrialNoteKey[]).find((k) => TRIAL_NOTES[k] === text) ?? null;
 
 const capitalize = (s: string) => s.charAt(0).toLocaleUpperCase("tr-TR") + s.slice(1);
 
 export function zohoNotice(note: string | null | undefined): ZohoNotice | null {
   const text = note?.trim();
   if (!text) return null;
+  const trial = trialKeyOf(text);
+  if (trial) {
+    const { action, retry, oauthRelated } = TRIAL_ACTIONS[trial];
+    return {
+      kind: "gate",
+      title: "Zoho'ya yazma kapalı",
+      detail: `${capitalize(text.replace(/^Zoho kapalı:\s*/i, ""))} ${action}`,
+      trial,
+      retry,
+      oauthRelated,
+    };
+  }
   if (/deneme hesab|ZOHO_TRIAL_LEAD_ID/i.test(text)) {
     return {
       kind: "gate",
@@ -93,7 +169,38 @@ export type ZohoWriteGate = {
   icon: "check" | "alert" | "shield" | "pause";
   label: string;
   detail: string;
+  /** "Şimdi yeniden dene" düğmesi gösterilsin mi (K45). */
+  retry?: boolean;
 };
+
+/** POST /api/zoho/trial-check sonucu → kart durum satırı metni (K45). */
+export function trialCheckText(res: {
+  ok: boolean;
+  status?: number;
+  code?: string;
+  state?: string;
+  reason?: string | null;
+}): { note: string | null; error: string | null } {
+  if (!res.ok) {
+    if (res.code === "too_soon")
+      return { note: null, error: "Az önce denendi; 30 saniye sonra yeniden deneyin." };
+    if (res.code === "killed")
+      return { note: null, error: "Kapatma anahtarı açık; Zoho okunmadı." };
+    if (res.code === "not_connected")
+      return { note: null, error: "Zoho bağlı değil; önce bağlanın." };
+    return { note: null, error: "Deneme yapılamadı." };
+  }
+  if (res.state === "ok") {
+    return {
+      note:
+        res.reason === "owner_incomplete"
+          ? "Deneme hesabı doğrulandı; Zoho'ya yazma açık. Not: deneme Lead'inin sahip (Owner) bilgisi eksik."
+          : "Deneme hesabı doğrulandı; Zoho'ya yazma açık.",
+      error: null,
+    };
+  }
+  return { note: null, error: "Hâlâ doğrulanamadı; nedeni yukarıda yazıyor." };
+}
 
 /**
  * Zoho kartındaki "Zoho'ya yazma" satırı. Not yoksa kapının açık olduğu iddia edilmez: sunucu
@@ -110,7 +217,13 @@ export function zohoWriteGate(note: string | null | undefined, killed: boolean):
   }
   const notice = zohoNotice(note);
   if (notice?.kind === "gate") {
-    return { tone: "warn", icon: "alert", label: "Kapalı", detail: notice.detail };
+    return {
+      tone: "warn",
+      icon: "alert",
+      label: notice.trial === "untried" ? "Henüz denenmedi" : "Kapalı",
+      detail: notice.detail,
+      retry: notice.retry === true,
+    };
   }
   if (notice) {
     return {

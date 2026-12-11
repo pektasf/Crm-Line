@@ -42,6 +42,15 @@ export interface ZohoLeads {
   updateLead(id: string, fields: Record<string, string>): Promise<void>;
 }
 
+/**
+ * Deneme hesabı kapısı için Lead varlık okuması (K31, K45). leadOwner'dan ayrıdır: Owner alanı
+ * doğrulama koşulu değildir. found: 200 ve data[0].id istenen kimlik; ownerComplete: Owner
+ * id/ad/e-posta tam mı (yalnız bilgi). Kayıt yoksa (204) found false. Diğer hatalar ZohoError.
+ */
+export interface ZohoLeadProbe {
+  leadProbe(id: string): Promise<{ found: boolean; ownerComplete: boolean }>;
+}
+
 /** Yalnızca güvenli kod taşır; yanıt gövdesi, numara veya token taşımaz. */
 export class ZohoError extends Error {
   constructor(
@@ -146,7 +155,10 @@ function created(
   throw new ZohoError(code, res.status >= 500 || row?.code === "SUCCESS", res.status);
 }
 
-export function createZohoLeads(options: ZohoOptions, fetchFn: typeof fetch = fetch): ZohoLeads {
+export function createZohoLeads(
+  options: ZohoOptions,
+  fetchFn: typeof fetch = fetch,
+): ZohoLeads & ZohoLeadProbe {
   let cached: { token: string; until: number; source: string } | null = null;
   let blockedUntil = 0;
   let blockedSource = "";
@@ -234,6 +246,18 @@ export function createZohoLeads(options: ZohoOptions, fetchFn: typeof fetch = fe
       return owner?.id && owner.name && owner.email
         ? { id: String(owner.id), name: String(owner.name), email: String(owner.email) }
         : null;
+    },
+
+    async leadProbe(id) {
+      const { res, body } = await call(`/Leads/${encodeURIComponent(id)}`);
+      if (res.status === 204) return { found: false, ownerComplete: false };
+      if (!res.ok || !Array.isArray(body?.data)) {
+        throw new ZohoError(safeCode(body?.code) ?? `http_${res.status}`, false, res.status);
+      }
+      const row = body.data[0] as { id?: unknown; Owner?: Partial<Owner> } | undefined;
+      const found = row?.id !== undefined && String(row.id) === id;
+      const owner = row?.Owner;
+      return { found, ownerComplete: !!(owner?.id && owner.name && owner.email) };
     },
 
     async updateLead(id, fields) {

@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 
 import { describe, expect, it, vi } from "vitest";
 
-import { buildApp, INGEST_PATH } from "./app.js";
+import { buildApp, INGEST_PATH, type SandboxDeps } from "./app.js";
 import type { Auth } from "./auth.js";
 import type { ActivityStore } from "./activity.js";
 import type { ReportsStore } from "./reports.js";
@@ -15,6 +15,7 @@ import type { OwnerSyncControl } from "./owner-sync-control.js";
 import { createSender } from "./sender.js";
 import type { SandboxStore } from "./store.js";
 import type { WahaClient } from "./waha-client.js";
+import type { ZohoConnection } from "./zoho-connection.js";
 import { parseWahaEvent, type ChatMessage } from "./waha-event.js";
 
 const HMAC_KEY = "sahte-hmac-anahtari";
@@ -38,7 +39,10 @@ const event = (payload: Record<string, unknown> = {}) => ({
   },
 });
 
-function setup(overrides: Partial<SandboxStore> = {}) {
+function setup(
+  overrides: Partial<SandboxStore> = {},
+  extra: { trial?: SandboxDeps["trial"]; zoho?: Pick<ZohoConnection, "isConnected"> } = {},
+) {
   const saved: ChatMessage[] = [];
   const logError = vi.fn();
   const store: SandboxStore = {
@@ -174,6 +178,8 @@ function setup(overrides: Partial<SandboxStore> = {}) {
     zohoNote: () => null,
     leadUrl: () => null,
     sender: killable(inner, kill),
+    trial: extra.trial ?? null,
+    zoho: (extra.zoho as ZohoConnection | undefined) ?? null,
   });
   return { app, reports, saved, logError, waha, auth, changes, kill, ownerSync, inner };
 }
@@ -770,5 +776,42 @@ describe("GET /api/sending/limits (ADR-019)", () => {
     expect(raw).not.toContain("gizli-metin-sahte");
     expect(raw).not.toContain("111@lid");
     expect(raw).not.toContain("default");
+  });
+});
+
+describe("POST /api/zoho/trial-check (K45)", () => {
+  const url = "/api/zoho/trial-check";
+
+  it("yönetici: hemen yeniden dener, audit yazar, 30 sn'de bir; danışman 403", async () => {
+    const retryNow = vi.fn(async () => ({
+      state: "unreadable" as const,
+      reason: "scope" as const,
+    }));
+    const { app, auth } = setup({}, { trial: { retryNow }, zoho: { isConnected: () => true } });
+    const headers = (cookie: string) => ({ host: HOST, origin: `http://${HOST}`, cookie });
+    expect(
+      (await app.inject({ method: "POST", url, headers: headers(AGENT_COOKIE) })).statusCode,
+    ).toBe(403);
+    const first = await app.inject({ method: "POST", url, headers: headers(ADMIN_COOKIE) });
+    expect(first.json()).toEqual({ state: "unreadable", reason: "scope" });
+    expect(auth.audit).toHaveBeenCalledWith(expect.anything(), "zoho.trial_check");
+    const again = await app.inject({ method: "POST", url, headers: headers(ADMIN_COOKIE) });
+    expect(again.statusCode).toBe(429);
+    expect(retryNow).toHaveBeenCalledOnce();
+  });
+
+  it("bağlı değilken ya da kapatma anahtarı açıkken Zoho okunmaz (409)", async () => {
+    const retryNow = vi.fn(async () => ({ state: "ok" as const, reason: null }));
+    const headers = { host: HOST, origin: `http://${HOST}`, cookie: ADMIN_COOKIE };
+    const off = setup({}, { trial: { retryNow }, zoho: { isConnected: () => false } });
+    expect((await off.app.inject({ method: "POST", url, headers })).json()).toEqual({
+      code: "not_connected",
+    });
+    const killed = setup({}, { trial: { retryNow }, zoho: { isConnected: () => true } });
+    killed.kill.set(true);
+    expect((await killed.app.inject({ method: "POST", url, headers })).json()).toEqual({
+      code: "killed",
+    });
+    expect(retryNow).not.toHaveBeenCalled();
   });
 });

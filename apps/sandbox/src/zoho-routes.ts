@@ -14,6 +14,8 @@ export const ZOHO_PATHS = {
   connect: "/api/zoho/connect",
   callback: CALLBACK_PATH,
   disconnect: "/api/zoho/disconnect",
+  /** K45: deneme hesabı kapısını hemen yeniden dene (yönetici; uç app.ts'te). */
+  trialCheck: "/api/zoho/trial-check",
 } as const;
 
 const cookie = (value: string, maxAge: number) =>

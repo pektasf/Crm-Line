@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 
-import { lastErrorLabel, parseZohoReturn, zohoWriteGate, type ZohoReturn } from "../../domain/zoho";
+import {
+  lastErrorLabel,
+  parseZohoReturn,
+  trialCheckText,
+  zohoWriteGate,
+  type ZohoReturn,
+} from "../../domain/zoho";
 import { api, type ZohoStatusView } from "../../services/api";
 import { Badge } from "../ui/Badge";
 import { FormStatus } from "../ui/FormStatus";
@@ -69,6 +75,16 @@ export function ZohoCard({
     if (!res?.ok) setNote("Bağlantı kesilemedi.");
     setOutcome(null);
     await load();
+  };
+
+  const [trial, setTrial] = useState<{ note: string | null; error: string | null } | null>(null);
+  const trialCheck = async () => {
+    setNote("");
+    setTrial(null);
+    setBusy(true);
+    const res = await api.zohoTrialCheck().catch(() => ({ ok: false as const }));
+    setBusy(false);
+    setTrial(trialCheckText(res));
   };
 
   const error = status && lastErrorLabel(status.lastError);
@@ -160,6 +176,17 @@ export function ZohoCard({
                     {gate.label}
                   </Badge>
                   <span>{gate.detail}</span>
+                  {gate.retry && status.connected && (
+                    <button
+                      type="button"
+                      className="btn btn--sm"
+                      disabled={busy || offline}
+                      title={blocked}
+                      onClick={() => void trialCheck()}
+                    >
+                      <Icon name="refresh" /> Şimdi yeniden dene
+                    </button>
+                  )}
                 </dd>
               </div>
             )}
@@ -167,9 +194,11 @@ export function ZohoCard({
         )}
         {/* Bağlanma sonucu ve işlem hatası: ayrılmış satır, kart içeriği kaymaz. */}
         <FormStatus
-          note={outcome?.kind === "ok" ? "Zoho'ya bağlandı." : null}
+          note={trial?.note ?? (outcome?.kind === "ok" ? "Zoho'ya bağlandı." : null)}
           tone="ok"
-          error={(outcome?.kind === "error" ? outcome.message : null) || note || null}
+          error={
+            (outcome?.kind === "error" ? outcome.message : null) || note || trial?.error || null
+          }
         />
       </div>
 

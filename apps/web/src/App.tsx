@@ -166,7 +166,9 @@ function Panel({ user, onLogout }: { user: User; onLogout: () => void }) {
                       <span className="banner__title">{zoho.title}:</span>
                       <span>
                         {zoho.detail}
-                        {zoho.kind === "gate" && " Zoho bağlantısı (OAuth) bundan ayrıdır."}
+                        {zoho.kind === "gate" &&
+                          !zoho.oauthRelated &&
+                          " Zoho bağlantısı (OAuth) bundan ayrıdır."}
                       </span>
                       {isAdmin && view !== "settings" && (
                         <a href={settingsHash("zoho")}>Zoho ayarları</a>
