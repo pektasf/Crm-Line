@@ -1,5 +1,8 @@
 /*
- * Sandbox için küçük Zoho istemcisi: yalnızca Leads telefon araması ve Lead açma.
+ * Sandbox için küçük Zoho istemcisi: Leads telefon araması, Lead açma/güncelleme; K40 ile yeni
+ * Lead'e ilk mesajların Not'u ve ek dosyası (create-notes.html, upload-attachment.html, okundu
+ * 2026-12-11; ADR-018). [DOĞRULANACAK] Note_Title anahtarı (yalnız Deluge örneğinde), Note_Content
+ * ve ek dosya boyut sınırı, geçersiz seçim değerinde hata gövdesi (details.api_name).
  * Kaynak (okundu 2026-12-08): zoho.com/crm/developer/docs/api/v8/search-records.html,
  * insert-records.html, scopes.html. Kapsam: ZohoCRM.modules.leads.READ + .CREATE,
  * ZohoSearch.securesearch.READ. [DOĞRULANACAK] boş sonucun HTTP kodu (204 varsayıldı).
@@ -22,7 +25,19 @@ export interface ZohoLeads {
   /** Lead sahibi (docs/api/v8/get-records); kayıt yoksa null. */
   leadOwner(id: string): Promise<Owner | null>;
   searchByPhone(phone: string): Promise<Lead[]>;
-  createLead(input: { lastName: string; phone: string }): Promise<Lead>;
+  /** fields: ek alanlar (Company, Lead_Status, dil...). existing: Zoho mükerrer dedi, kayıt eskidir. */
+  createLead(input: {
+    lastName: string;
+    phone: string;
+    fields?: Record<string, string>;
+  }): Promise<Lead & { existing?: boolean }>;
+  /** Lead'e not ekler (POST /Leads/{id}/Notes); not kimliğini döndürür. */
+  createNote(leadId: string, note: { title: string; content: string }): Promise<string>;
+  /** Lead'e tek dosya yükler (POST /Leads/{id}/Attachments, multipart "file"). */
+  uploadAttachment(
+    leadId: string,
+    file: { name: string; mime: string; data: Buffer },
+  ): Promise<string>;
   /** Lead'in verilen alanlarını günceller (docs/api/v8/update-records). */
   updateLead(id: string, fields: Record<string, string>): Promise<void>;
 }
@@ -33,6 +48,10 @@ export class ZohoError extends Error {
     readonly code: string,
     /** true: istek Zoho'da işlenmiş olabilir. */
     readonly uncertain = false,
+    /** HTTP durumu; istek gitmediyse 0. */
+    readonly status = 0,
+    /** Zoho'nun hatalı dediği alanın API adı (varsa, güvenli biçimde). */
+    readonly field: string | null = null,
   ) {
     super(code);
     this.name = "ZohoError";
@@ -106,6 +125,27 @@ export function readZohoOptions(env: NodeJS.ProcessEnv): ZohoOptions | null {
 const safeCode = (value: unknown): string | null =>
   typeof value === "string" && /^[A-Za-z0-9_]{1,60}$/.test(value) ? value : null;
 
+const apiName = (value: unknown): string | null =>
+  typeof value === "string" && /^[A-Za-z][A-Za-z0-9_]{0,99}$/.test(value) ? value : null;
+
+/** 429 ve 5xx, ağ hatası, zaman aşımı: sonra yeniden denenir. */
+export function transient(error: unknown): boolean {
+  if (!(error instanceof ZohoError)) return true;
+  return error.status === 429 || error.status >= 500 || error.code === "TOO_MANY_REQUESTS";
+}
+
+/** Not/ek yanıtı: data[0].code SUCCESS ise details.id. */
+function created(
+  res: Response,
+  body: { code?: unknown; data?: Array<{ code?: unknown; details?: { id?: unknown } }> } | null,
+): string {
+  const row = body?.data?.[0];
+  if (row?.code === "SUCCESS" && typeof row.details?.id === "string") return row.details.id;
+  const code = safeCode(row?.code) ?? safeCode(body?.code) ?? `http_${res.status}`;
+  // 5xx veya okunamayan başarı: Zoho'da oluşmuş olabilir.
+  throw new ZohoError(code, res.status >= 500 || row?.code === "SUCCESS", res.status);
+}
+
 export function createZohoLeads(options: ZohoOptions, fetchFn: typeof fetch = fetch): ZohoLeads {
   let cached: { token: string; until: number; source: string } | null = null;
   let blockedUntil = 0;
@@ -154,15 +194,18 @@ export function createZohoLeads(options: ZohoOptions, fetchFn: typeof fetch = fe
       ...init,
       headers: {
         Authorization: `Zoho-oauthtoken ${await accessToken()}`,
-        ...(init.body ? { "Content-Type": "application/json" } : {}),
+        // Çok parçalı gövdede (FormData) sınır bilgisini fetch kendisi yazar.
+        ...(typeof init.body === "string" ? { "Content-Type": "application/json" } : {}),
       },
       redirect: "error",
-      signal: AbortSignal.timeout(15_000),
+      signal: AbortSignal.timeout(init.body instanceof FormData ? 60_000 : 15_000),
     });
     if (res.status === 401) cached = null;
     const body = (res.status === 204 ? null : await res.json().catch(() => null)) as {
       code?: unknown;
-      data?: Array<Record<string, unknown> & { code?: unknown; details?: { id?: unknown } }>;
+      data?: Array<
+        Record<string, unknown> & { code?: unknown; details?: { id?: unknown; api_name?: unknown } }
+      >;
     } | null;
     return { res, body };
   }
@@ -172,7 +215,7 @@ export function createZohoLeads(options: ZohoOptions, fetchFn: typeof fetch = fe
       const { res, body } = await call(`/Leads/search?phone=${encodeURIComponent(phone)}`);
       if (res.status === 204) return [];
       if (!res.ok || !Array.isArray(body?.data)) {
-        throw new ZohoError(safeCode(body?.code) ?? `http_${res.status}`);
+        throw new ZohoError(safeCode(body?.code) ?? `http_${res.status}`, false, res.status);
       }
       return body.data.map((r) => ({
         id: String(r.id),
@@ -185,7 +228,7 @@ export function createZohoLeads(options: ZohoOptions, fetchFn: typeof fetch = fe
       const { res, body } = await call(`/Leads/${encodeURIComponent(id)}`);
       if (res.status === 204) return null;
       if (!res.ok || !Array.isArray(body?.data)) {
-        throw new ZohoError(safeCode(body?.code) ?? `http_${res.status}`);
+        throw new ZohoError(safeCode(body?.code) ?? `http_${res.status}`, false, res.status);
       }
       const owner = body.data[0]?.Owner as Partial<Owner> | undefined;
       return owner?.id && owner.name && owner.email
@@ -200,25 +243,62 @@ export function createZohoLeads(options: ZohoOptions, fetchFn: typeof fetch = fe
       });
       const code = body?.data?.[0]?.code;
       if (code !== "SUCCESS") {
-        throw new ZohoError(safeCode(code) ?? safeCode(body?.code) ?? `http_${res.status}`);
+        throw new ZohoError(
+          safeCode(code) ?? safeCode(body?.code) ?? `http_${res.status}`,
+          false,
+          res.status,
+        );
       }
     },
 
-    async createLead({ lastName, phone }) {
+    async createLead({ lastName, phone, fields = {} }) {
       const { res, body } = await call("/Leads", {
         method: "POST",
-        body: JSON.stringify({ data: [{ Last_Name: lastName, Phone: phone }] }),
+        // Sabit alanlar ek alanların üzerine yazılır.
+        body: JSON.stringify({ data: [{ ...fields, Last_Name: lastName, Phone: phone }] }),
       });
       const row = body?.data?.[0];
       const id = row?.details?.id;
       const code = safeCode(row?.code) ?? safeCode(body?.code);
       // Zoho mükerrer derse var olan kaydın kimliği döner; ona bağlanılır (K19).
-      if (typeof id === "string" && (row?.code === "SUCCESS" || row?.code === "DUPLICATE_DATA")) {
-        return { id, name: lastName };
+      if (typeof id === "string" && row?.code === "SUCCESS") return { id, name: lastName };
+      if (typeof id === "string" && row?.code === "DUPLICATE_DATA") {
+        return { id, name: lastName, existing: true };
       }
       // 5xx veya okunamayan yanıt: kayıt açılmış olabilir.
       const uncertain = res.status >= 500 || !code || code === "SUCCESS";
-      throw new ZohoError(code ?? `http_${res.status}`, uncertain);
+      throw new ZohoError(
+        code ?? `http_${res.status}`,
+        uncertain,
+        res.status,
+        apiName(row?.details?.api_name),
+      );
+    },
+
+    async createNote(leadId, { title, content }) {
+      const { res, body } = await call(`/Leads/${encodeURIComponent(leadId)}/Notes`, {
+        method: "POST",
+        body: JSON.stringify({
+          data: [
+            {
+              Note_Title: title,
+              Note_Content: content,
+              Parent_Id: { module: { api_name: "Leads" }, id: leadId },
+            },
+          ],
+        }),
+      });
+      return created(res, body);
+    },
+
+    async uploadAttachment(leadId, { name, mime, data }) {
+      const form = new FormData();
+      form.append("file", new Blob([new Uint8Array(data)], { type: mime }), name);
+      const { res, body } = await call(`/Leads/${encodeURIComponent(leadId)}/Attachments`, {
+        method: "POST",
+        body: form,
+      });
+      return created(res, body);
     },
   };
 }

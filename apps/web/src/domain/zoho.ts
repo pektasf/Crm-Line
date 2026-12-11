@@ -34,3 +34,16 @@ export function lastErrorLabel(code: string | null): string | null {
   }
   return "Son bağlantı denemesi başarısız oldu.";
 }
+
+/** K40 ilk aktarım: yalnız iş veya atlanan alan varsa kısa durum satırı (yönetici bandı). */
+export function firstTransferNote(
+  status: { pending: number; failed: number; skippedFields: string[] } | null | undefined,
+): string | null {
+  if (!status) return null;
+  const parts = [
+    status.pending + status.failed > 0 &&
+      `İlk aktarım: ${status.pending} bekliyor, ${status.failed} hatalı`,
+    status.skippedFields.length > 0 && `Zoho alanı atlandı: ${status.skippedFields.join(", ")}`,
+  ].filter((p): p is string => !!p);
+  return parts.join(" · ") || null;
+}

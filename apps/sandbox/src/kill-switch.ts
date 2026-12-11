@@ -63,5 +63,7 @@ export function killableZoho(zoho: ZohoLeads, kill: KillSwitch): ZohoLeads {
     searchByPhone: guard((phone) => zoho.searchByPhone(phone)),
     createLead: guard((input) => zoho.createLead(input)),
     updateLead: guard((id, fields) => zoho.updateLead(id, fields)),
+    createNote: guard((id, note) => zoho.createNote(id, note)),
+    uploadAttachment: guard((id, file) => zoho.uploadAttachment(id, file)),
   };
 }
