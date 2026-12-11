@@ -19,7 +19,6 @@ import { Icon } from "../ui/Icon";
 import { Kpi } from "../ui/Kpi";
 import { LineStatus } from "../ui/LineStatus";
 import { Wait } from "../ui/Wait";
-import { ZohoCard } from "../zoho/ZohoCard";
 
 const ACTIVE = ["WORKING", "STARTING", "SCAN_QR_CODE"];
 
@@ -474,10 +473,6 @@ export function LinesPage({
           })}
         </div>
       )}
-
-      <section className="lines-integration" aria-label="Entegrasyon">
-        <ZohoCard />
-      </section>
     </div>
   );
 }

@@ -16,4 +16,7 @@ export const LinesPage = lazy(() =>
 export const UsersPage = lazy(() =>
   import("../users/UsersPage").then((m) => ({ default: m.UsersPage })),
 );
+export const SettingsPage = lazy(() =>
+  import("../settings/SettingsPage").then((m) => ({ default: m.SettingsPage })),
+);
 export const MyLine = lazy(() => import("../lines/MyLine").then((m) => ({ default: m.MyLine })));

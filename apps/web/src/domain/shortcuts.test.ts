@@ -204,3 +204,10 @@ describe("kısayol tercihi", () => {
     expect(shortcutsPrefValue(true)).toBe("1");
   });
 });
+
+describe("ayarlar sayfası rolü", () => {
+  it("ayarlar yalnız yöneticidir", () => {
+    expect(viewAllowed("settings", "agent")).toBe(false);
+    expect(viewAllowed("settings", "admin")).toBe(true);
+  });
+});
