@@ -1,6 +1,6 @@
 # ADR-017: Tasarım sistemi ve belirteç mimarisi (`apps/web`)
 
-Durum: ÖNERİLDİ (2026-12-11). Dayanak: K39, `docs/devir/tasarim-plani.md` (§Tasarım dili, §CSS ve
+Durum: ÖNERİLDİ (2026-12-11); aşama 2 revizyonu aşağıda (2026-12-11, PR #51). Dayanak: K39, `docs/devir/tasarim-plani.md` (§Tasarım dili, §CSS ve
 kod yapısı), ADR-012. Kapsam: yalnız arayüz stili; sunucu, şema ve iş kuralı değişmez. Rapor uçları
 ve veri saklama bu ADR'de değildir (dilim 7a'da ayrı ADR).
 
@@ -15,9 +15,10 @@ ve veri saklama bu ADR'de değildir (dilim 7a'da ayrı ADR).
      bu katmanı yeniden tanımlar; bileşen dosyalarına dokunmaz. Bugün tema yoktur (açık tema).
    - **Bileşen** (`--rail-*`, `--topbar-h`): tek bileşene özgü, anlamsal veya ham katmana bağlanır.
 2. **Ölçekler temadan bağımsızdır:** boşluk 4px ölçeği (`--space-1…12` = 4…48), yarıçap
-   (`--radius-sm/md/lg` = 6/10/14, `--radius-pill`), z-index (`--z-raised…--z-toast`), hareket
+   (`--radius-sm/md/lg/xl` = 6/8/12/16, `--radius-pill`; aşama 2'de 10/14'ten değişti), z-index (`--z-raised…--z-toast`), hareket
    (`--dur-fast` 120 ms, `--dur` 200 ms, `--dur-slow` 240 ms, `--ease`
-   `cubic-bezier(0.16,1,0.3,1)`), yazı (`--fs-xs…2xl` = 11/12.5/14/16/20/28, sistem yazı tipi).
+   `cubic-bezier(0.16,1,0.3,1)`), yazı (`--fs-xs/sm/ui/md/lg/xl/2xl` = 11/12.5/13/14/16/20/24,
+   sistem yazı tipi; aşama 2'de `--fs-ui` eklendi, `--fs-2xl` 28 → 24).
 3. **Bileşen CSS'inde ham renk yazılmaz.** İstisna: anlam taşıyan ayrı paletler (hat tonu
    `.line-tone-*`, etiket rengi `.tag--*`) kendi sınıflarında kalır.
 4. **CSS yapısı:** `styles/index.css` tek giriş noktasıdır; `@import` sırası kaskadın parçasıdır
@@ -74,3 +75,70 @@ Ayrıntı ve ölçümler: `docs/devir/tasarim-dilim2-notlar.md`.
 - **Kontrast kuralı:** `--muted` açık yeşil seçili zeminde (4.15) ve `--hover` zemininde (4.10) AA
   altında kalır; bu zeminlerde soluk metin `--text-2` kullanır. Soluk (eski) veri saydamlıkla değil
   gri tonla gösterilir.
+
+## Aşama 2 revizyonu (2026-12-11, referans uyumu)
+
+Dayanak: `docs/devir/tasarim-asama1.md` (9 madde, ürün sahibi adına koordinatör onayı), uygulama ve
+ölçümler `docs/devir/tasarim-asama2-notlar.md`, uygulayıcı sözleşmesi
+`docs/design/tasarim-sozlesmesi.md`. Belirteç mimarisi (üç katman, ölçekler, kaskad) değişmedi;
+görsel kararlar değişti.
+
+### Karar
+
+1. **Rail etkin öğesi:** sol mint şerit (`--rail-indicator`, `::before`) yerine **dolu hap**
+   (`--rail-active-bg` `#2b7a50`, beyaz metin). Marka karosu (`--rail-brand-bg`), rail rozetleri
+   (okunmamış nötr, bekleyen amber, hat uyarısı pas) ve altta kullanıcı bloğu eklendi.
+2. **Üst çubuk 52px** (48'den), sayfalarda görünür başlık yok; erişilebilir ad için gizli `h1`.
+3. **Sohbet listesi satırı avatarsız ve sabit yükseklikte:** varsayılan **Sıkı 86px** (tek satır
+   önizleme), seçenek **Rahat 104px** (iki satır); tercih `localStorage` `izgi.list.density`.
+   Durum/sahip/etiket süzgeci **süzgeç penceresinde**, etkin süzgeçler kaldırılabilir çip olarak
+   listede; hat seçici liste başında yalnız ikonlu düğme.
+4. **Giden mesaj balonu dolu vurgu** (`--bubble-out-*`, beyaz metin); tuval sütunu 768px; iç notlar
+   mesajların arasında amber kart; "Gönderilemedi" balonun dışında metin + ikon.
+5. **Çekmece 360px, iki sekme** (Özet / Kişi ve geçmiş, APG tab deseni); <1200px örtü.
+6. **Sayfa bileşenleri:** KPI kartı (88px, ikon karosu), tablo kartı (`datatable`: büyük harf 36px
+   başlık, sayılar sağa), hat durumu rozeti (`LineStatus`, `lineStatusTone`), hap süzgeç sekmeleri,
+   segmented anahtar, araç çubuğu. Kart üstü renk şeridi kaldırıldı.
+7. **Yeni anlamsal belirteçler:** `--border-input`, `--info-bg`, `--caution-solid`/`--on-caution`,
+   `--on-accent-soft`, `--on-ink`, `--shadow-xs/md/lg`; `--muted` `#6b7280` → `#5b6270`.
+8. Dilim 4a (gönderim sınırı ucu) bu revizyona **girmedi**; uç için ayrı architect ADR'si ve onay.
+
+### Neden
+
+- Ürün sahibi kararı referans tasarıma (Vesta OS) yaklaşmaktı; dolu hap ve dolu balon referansın en
+  belirgin iki öğesi ve etkin durumu şeritten daha güçlü verir.
+- Kontrast: eski `--muted` seçili/hover zeminde 4.5 altındaydı (4.15/4.10); yeni değer her
+  zeminde ≥ 5.20. Dolu hap beyaz metin 5.25, rail zemine karşı 3.53 (bileşen).
+- Avatarsız sabit satır, aynı ekrana daha çok sohbet sığdırır; sabit yükseklik
+  `content-visibility` ve iskeletin aynı ölçüyü kullanmasını sağlar (86px'de 60px'e göre önizleme
+  ve rozet satırı sığar). Süzgeç penceresi, liste başını iki satırdan bire indirir.
+- İç notun tuvalde mesaj akışında görünmesi, "kim ne zaman ne not etti" sorusunu bağlamında
+  cevaplar; amber/yeşil ayrımı giden ile iç notu bir bakışta ayırır (renk + kilit ikonu + metin).
+
+### Alternatifler
+
+- **Mint şeridi korumak:** dilim 1 kararıydı; referanstan uzak, etkin öğe dar rail'de zayıf.
+  Reddedildi.
+- **Avatarlı 60/72px satır:** baş harf avatarı bilgi taşımıyor (gerçek fotoğraf yok); önizleme
+  kesiliyordu. Reddedildi; Rahat seçeneği iki satır önizleme ihtiyacını karşılar.
+- **Satır içi süzgeç seçimleri (eski `list__filters`):** dar listede iki satır yer kaplıyordu.
+  Süzgeç penceresi + çip tercih edildi.
+- **Çerçeveli (dolu olmayan) giden balon:** okunurluğu iyi ama giden/gelen ayrımı zayıf;
+  referansla uyumsuz.
+- **Çekmecede tek uzun sütun:** Zoho, etiket, not, telefon ve geçmiş bir arada kaydırma gerektiriyordu;
+  iki sekmeye ayrıldı.
+
+### Riskler
+
+- **Görsel gerileme:** otomatik ekran görüntüsü testi yok; aşama 2'de geçici düzenek + Edge headless
+  ekran görüntüsüyle elle kontrol edildi. Klavye ve ekran okuyucuyla uçtan uca deneme yapılmadı
+  (dilim 8 kontrol listesi).
+- **Paket boyutu:** app.js gzip 93.88 → 98.17 kB, app.css gzip 7.35 → 9.60 kB; plan hedefi
+  (≤ 85 kB) rota bölmesi (`IZGI_SPLIT=1`) sunucu desteği gelmeden tutmaz.
+- **Sınıf adı değişiklikleri** (`.linetag` → `.linepill`, `.stat` → `.kpi`, `.qr` → `.qrpanel`,
+  `.list__filters` → `.filtermenu`/`.fchips` vb.): eşleme tablosu aşama 2 notlarında; eski adı
+  arayan başka dal çakışabilir.
+- **Açık veri soruları** (sözleşme §9): mesaj yükleniyor sinyali yok (tuval iskeleti çizilmedi),
+  QR süresi dolunca WAHA durumu doğrulanacak, `sentToday` telefondan gönderilenleri de sayar
+  (gönderim sınırı için kullanılamaz), dilim 4a ve 7a uçları ADR + onay bekler.
+- **`--caution-strong` grafik dolgusu** olarak sınırda (3.09); grafiklerde `--caution` kullanılır.
