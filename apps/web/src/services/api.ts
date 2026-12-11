@@ -4,6 +4,7 @@ import type {
   CannedView,
   NotesView,
   OwnerPeriodView,
+  SendingLimitsView,
   StateView,
   TagColor,
   TagView,
@@ -98,6 +99,8 @@ export const api = {
   createLine: (userId: string) => post("/api/lines", { userId }),
   connectLine: (id: string) => post("/api/lines/connect", { id }),
   disconnectLine: (id: string) => post("/api/lines/disconnect", { id }),
+  /** Yalnız yönetici (danışmana 403); kayan 24 saat, yalnız panelden gönderilenler (ADR-019). */
+  sendingLimits: () => get<SendingLimitsView>("/api/sending/limits"),
   setSending: (enabled: boolean) => post("/api/sending", { enabled }),
   async reply(chat: string, text: string): Promise<Outcome> {
     const res = await post("/api/reply", { chat, text });
