@@ -47,6 +47,7 @@ function setup(overrides: Partial<SandboxStore> = {}) {
       return isNew;
     },
     listChats: async () => [],
+    firstInbound: async () => ({ name: null, messages: [] }),
     listMessages: async () => [],
     unlinkedChats: async () => [],
     linkLead: async () => {},

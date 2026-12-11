@@ -390,6 +390,31 @@ describe.skipIf(!url)("sandbox store (gerçek PostgreSQL)", () => {
     expect(Math.round((await activity.firstResponse()).get(line.id)!)).toBe(60);
   });
 
+  it("ilk aktarım (K40): yalnız gelen, eski → yeni, sınır anına kadar kaydedilenler", async () => {
+    const store = createStore(db, randomBytes(32));
+    const who = `${Date.now()}k40@lid`;
+    const msg = (id: string, minute: number, direction: "in" | "out"): ChatMessage => ({
+      ...message(id, minute),
+      messageId: `waha:${who}:${id}`,
+      chatRef: who,
+      direction,
+      text: `sahte ${id}`,
+    });
+    await store.save(msg("2", 2, "in"));
+    await store.save(msg("1", 1, "in"));
+    await store.save(msg("o", 3, "out"));
+    const chat = (await store.listChats()).find((c) => c.ref === who)!;
+    const now = await sql<{ t: Date }>`SELECT clock_timestamp() AS t`.execute(db);
+    const cutoff = now.rows[0]!.t;
+    await new Promise((r) => setTimeout(r, 20));
+    await store.save(msg("3", 4, "in"));
+    const { name, messages } = await store.firstInbound(chat.id, cutoff, 10);
+    expect(name).toBe("Sahte Kişi");
+    expect(messages.map((m) => m.text)).toEqual(["sahte 1", "sahte 2"]);
+    expect(messages[0]!.media).toBeNull();
+    expect((await store.firstInbound(chat.id, new Date(), 1)).messages).toHaveLength(1);
+  });
+
   it("izgi_app mesajı güncelleyemez ve silemez", async () => {
     for (const statement of [sql`UPDATE messages SET content = 'x'`, sql`DELETE FROM messages`]) {
       await expect(
