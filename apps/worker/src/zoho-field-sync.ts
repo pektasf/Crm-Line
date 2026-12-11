@@ -4,6 +4,7 @@ import {
   ZohoTransientError,
   type ZohoRecordsApi,
 } from "./zoho-client.js";
+import { ZohoAuthError } from "./zoho-token-provider.js";
 
 /**
  * K5 (revizyon 2026-12-04): Zoho Notes yok. Yalnızca Leads/Contacts kaydında
@@ -432,7 +433,8 @@ async function processJob(
     // OAuth/kimlik bilgisi hatası (iptal edilmiş refresh token, yanlış secret,
     // ağ): işin suçu değildir. Deneme hakkı tüketilmez, iş dead olmaz; sabit
     // aralıkla yeniden denenir ve sorun giderilince kendiliğinden akar (T-17).
-    if (error instanceof ZohoTransientError && error.code.startsWith("oauth_")) {
+    // T-19/B12: önek yerine sınıf; yalnız token sağlayıcısının fırlattığı hata bu yoldan geçer.
+    if (error instanceof ZohoAuthError) {
       await commit(lease, () =>
         store.rescheduleJob({
           id: job.id,

@@ -57,8 +57,11 @@ export interface ZohoRecordsApi {
 
 export interface ZohoRecordsApiOptions {
   apiBase: string;
-  /** Erişim token'ı (OAuth sağlayıcısı veya statik token). */
-  getAccessToken: () => Promise<string>;
+  /**
+   * Erişim token'ı (OAuth sağlayıcısı veya statik token). `signal`, çağrının lease signal'ıdır
+   * (T-19/B12): lease kaybında token beklemesi de biter.
+   */
+  getAccessToken: (signal?: AbortSignal) => Promise<string>;
   /**
    * Verilirse 401'de reddedilen token bildirilir ve istek yeni token'la BİR kez
    * tekrarlanır (PUT idempotent). Verilmezse (statik token) yeniden denenmez.
@@ -103,12 +106,12 @@ export function createZohoRecordsApi(options: ZohoRecordsApiOptions): ZohoRecord
         }
       };
 
-      const token = await options.getAccessToken();
+      const token = await options.getAccessToken(signal);
       let res = await send(token);
       if (res.status === 401 && options.onUnauthorized) {
         options.onUnauthorized(token);
         // Yenileme başarısızsa o hata iletilir; ikinci PUT atılmaz.
-        res = await send(await options.getAccessToken());
+        res = await send(await options.getAccessToken(signal));
       }
 
       if (res.status >= 300 && res.status < 400) await res.body?.cancel();

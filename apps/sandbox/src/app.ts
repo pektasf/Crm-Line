@@ -81,6 +81,12 @@ function samePassword(given: string, password: string): boolean {
 
 /** Durum değiştiren yöntemler Origin denetimine tabidir. */
 const WRITES = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+/**
+ * Rota sınıfları (B7). Kayıtlı her yol tam olarak bir sınıfta olmalıdır; sınıfsız yol çalışma
+ * zamanında rolden bağımsız 403 alır (fail-closed) ve testte düşer (`registeredRoutes`).
+ * Sınıf yol bazlıdır (yöntemden bağımsız): aynı yolun GET/POST'u aynı sınıftadır; daha dar
+ * kural (ör. `POST /api/tags` yalnız yönetici) işleyicinin kendi rol denetimindedir.
+ */
 /** Oturumsuz açık uçlar (arayüz dosyaları da açıktır). */
 const PUBLIC = new Set(["/api/me", "/api/login", "/api/setup", ZOHO_PATHS.callback]);
 /**
@@ -111,6 +117,58 @@ const ADMIN = new Set([
   "/api/owner-sync",
   "/api/lines/:id/gaps",
 ]);
+/**
+ * Oturumlu her rol (danışman dahil). Her biri kendi denetimini yapar: sohbet uçları
+ * chat-access.ts (ADR-021) ile sohbet bazında, kişisel uçlar (parola, çıkış, hazır yanıt)
+ * kullanıcının kendisiyle, etiket tanımı/ortak hazır yanıt işleyicideki rol denetimiyle.
+ */
+const USER = new Set([
+  "/api/logout",
+  "/api/password",
+  "/api/events",
+  "/api/state",
+  "/api/media/:id",
+  "/api/chats/:id/avatar",
+  "/api/chats/:id/history",
+  "/api/chats/:id/info",
+  "/api/chats/:id/read",
+  "/api/chats/:id/notes",
+  "/api/chats/:id/tags/:tagId",
+  "/api/tags",
+  "/api/tags/:id",
+  "/api/canned",
+  "/api/canned/:id",
+  "/api/reply",
+  "/api/reply-file",
+]);
+
+export type RouteClass = "public" | "ingest" | "asset" | "admin" | "user";
+
+/** Arayüz dosyaları hariç sabit sınıf; null: sınıfsız (reddedilir). */
+export function routeClass(path: string): RouteClass | null {
+  if (path === INGEST_PATH) return "ingest";
+  if (PUBLIC.has(path)) return "public";
+  if (ADMIN.has(path)) return "admin";
+  if (USER.has(path)) return "user";
+  return null;
+}
+
+export interface RouteEntry {
+  method: string;
+  url: string;
+  class: RouteClass | null;
+}
+const routeTables = new WeakMap<FastifyInstance, { routes: RouteEntry[] }>();
+/** Uygulamaya kayıtlı tüm rotalar ve sınıfları (B7 testi). */
+export const registeredRoutes = (app: FastifyInstance): RouteEntry[] =>
+  routeTables.get(app)?.routes ?? [];
+
+/**
+ * B14: kullanıcı başına açık SSE bağlantısı üst sınırı; aşınca en eski kapanır. 6: panel sekme
+ * başına iki akış açar (use-live-state, use-notes) ve tarayıcı HTTP/1.1'de köken başına zaten
+ * 6 bağlantıyla sınırlıdır; daha düşük sınır 3 sekmede bağlantıları birbirine kapattırır.
+ */
+export const SSE_PER_USER = 6;
 
 const errorCode = (e: unknown): string => {
   const code = (e as { code?: unknown } | null)?.code;
@@ -129,6 +187,16 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
   const users = new WeakMap<FastifyRequest, User>();
   const userOf = (request: FastifyRequest) => users.get(request)!;
 
+  const classOf = (path: string): RouteClass | null =>
+    deps.assets.has(path) ? "asset" : routeClass(path);
+  const routes: RouteEntry[] = [];
+  routeTables.set(app, { routes });
+  app.addHook("onRoute", (route) => {
+    for (const method of [route.method].flat()) {
+      routes.push({ method, url: route.url, class: classOf(route.url) });
+    }
+  });
+
   app.addHook("onRequest", async (request, reply) => {
     reply.headers({
       "Cache-Control": "no-store",
@@ -146,11 +214,19 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
       return reply.code(403).send();
     }
     // Yönlendiricinin eşlediği yol esas alınır; kodlanmış adres denetimi atlatamaz.
-    const path = request.routeOptions.url ?? "";
-    if (deps.assets.has(path) || PUBLIC.has(path)) return;
+    // Eşleşmeyen yolda url yoktur: oturum istenir, ardından 404 (önceki davranış).
+    // Ingest'in yukarıdaki istisnası dışındaki çağrıları (ör. sorgu dizgili) oturum ister.
+    const path = request.routeOptions.url;
+    const cls = path ? classOf(path) : "user";
+    if (cls === null) {
+      // Sınıfsız rota (B7): rolden bağımsız varsayılan ret.
+      deps.logError("yetki", "unclassified_route");
+      return reply.code(403).send({ code: "forbidden" });
+    }
+    if (cls === "asset" || cls === "public") return;
     const user = await deps.auth.user(sessionToken(request));
     if (!user) return reply.code(401).send({ code: "login_required" });
-    if (ADMIN.has(path) && user.role !== "admin")
+    if (cls === "admin" && user.role !== "admin")
       return reply.code(403).send({ code: "forbidden" });
     users.set(request, user);
     deps.presence?.touch(user.id);
@@ -259,6 +335,10 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
   });
   const deniedThrottle = createThrottle(60_000, now);
   const openThrottle = createThrottle(10 * 60_000, now);
+  // B4 / K44: yönetici içerik erişimi de loglanır (ADR-006, K15-4); (kullanıcı, sohbet) başına
+  // dakikada bir. Telefon döndüren info ucu ayrı eylemle, aynı sıklıkla.
+  const adminOpenThrottle = createThrottle(60_000, now);
+  const infoThrottle = createThrottle(60_000, now);
   /**
    * Tek erişim noktası (ADR-021). Erişim yoksa target da null döner: çağıran 404 / no_target
    * verir, var/yok ayrımı yapmaz. Danışmanın var olan başka sohbete denemesi audit'e yazılır
@@ -294,8 +374,11 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
   // Oturum denetimi onRequest'tedir. Gövdede veri yoktur (ADR-021: kimlik, hat, sayaç eklenmez);
   // içerik her yenilemede /api/state'in sohbet süzgecinden geçer. Kalp atışında oturum yeniden
   // denetlenir: askıya alınan veya süresi dolan kullanıcının bağlantısı kapanır.
+  // B14: kullanıcı başına açık bağlantılar (ekleme sırası = yaş). Sınır aşılınca en eski kapanır.
+  const streams = new Map<string, Set<() => void>>();
   app.get("/api/events", (request, reply) => {
     const token = sessionToken(request);
+    const userId = userOf(request).id;
     reply.hijack();
     reply.raw.writeHead(200, {
       "Content-Type": "text/event-stream",
@@ -304,46 +387,56 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
     });
     reply.raw.write("retry: 3000\n\n");
     const off = deps.changes?.subscribe(() => reply.raw.write("data: change\n\n"));
+    const own = streams.get(userId) ?? new Set<() => void>();
+    streams.set(userId, own);
     const stop = () => {
       clearInterval(beat);
       off?.();
+      own.delete(close);
+      if (own.size === 0 && streams.get(userId) === own) streams.delete(userId);
+    };
+    const close = () => {
+      stop();
+      reply.raw.end();
     };
     const beat = setInterval(() => {
-      void deps.auth.user(token).then(
-        (user) => {
-          if (user) reply.raw.write(": canli\n\n");
-          else {
-            stop();
-            reply.raw.end();
-          }
-        },
-        () => {
-          stop();
-          reply.raw.end();
-        },
-      );
+      void deps.auth.user(token).then((user) => {
+        if (user) reply.raw.write(": canli\n\n");
+        else close();
+      }, close);
     }, deps.heartbeatMs ?? 25_000);
     request.raw.on("close", stop);
+    own.add(close);
+    while (own.size > SSE_PER_USER) {
+      const oldest = own.values().next().value;
+      oldest?.();
+    }
+  });
+
+  // B13: okundu işareti durum değiştirir, GET'te değil burada (Origin denetimine tabi POST).
+  // Okundu bilgisi sohbetin sahibinindir: yöneticinin izlemesi başkasının sayacını sıfırlamaz.
+  app.post("/api/chats/:id/read", async (request, reply) => {
+    const id = idOf(request.params);
+    const user = userOf(request);
+    const target = await chatOf(request, id);
+    if (!target) return reply.code(404).send();
+    if (user.role !== "admin" || !target.userId || target.userId === user.id) {
+      await deps.store.markRead(id!);
+    }
+    return {};
   });
 
   app.get("/api/state", async (request): Promise<StateView> => {
-    const { chat, read } = request.query as { chat?: unknown; read?: unknown };
+    const { chat } = request.query as { chat?: unknown };
     const user = userOf(request);
     const admin = user.role === "admin";
     const requested = uuid(chat);
     // Sohbet seçimi erişim denetiminden geçer; erişimsiz seçim boş mesaj listesi verir.
     const target = await chatOf(request, requested);
     const selected = target ? requested : null;
-    // Okundu bilgisi sohbetin sahibinindir: yöneticinin izlemesi başkasının sayacını sıfırlamaz.
-    if (
-      selected &&
-      read === "1" &&
-      (admin ? !target!.userId || target!.userId === user.id : true)
-    ) {
-      await deps.store.markRead(selected);
-    }
-    // Danışmanın içerik okuması audit'e yazılır (sohbet başına 10 dakikada bir).
-    if (selected && !admin && openThrottle.allow(`${user.id}:${selected}`)) {
+    // İçerik okuması audit'e yazılır: danışman sohbet başına 10 dakikada bir (ADR-021),
+    // yönetici dakikada bir (K44). Yalnız kimlik ve sohbet kimliği; metin/telefon yazılmaz.
+    if (selected && (admin ? adminOpenThrottle : openThrottle).allow(`${user.id}:${selected}`)) {
       await deps.auth.audit(user, "chat.open", selected);
     }
     const [lines, chats, messages, tags, tagIds] = await Promise.all([
@@ -423,8 +516,12 @@ export function buildApp(deps: SandboxDeps): FastifyInstance {
   });
 
   app.get("/api/chats/:id/info", async (request, reply) => {
-    const target = await chatOf(request, idOf(request.params));
+    const id = idOf(request.params);
+    const target = await chatOf(request, id);
     if (!target) return reply.code(404).send();
+    // B4: telefon numarası erişimi audit'e yazılır (numara yazılmaz), dakikada bir.
+    const user = userOf(request);
+    if (infoThrottle.allow(`${user.id}:${id}`)) await deps.auth.audit(user, "chat.info", id!);
     return {
       phone: await deps
         .waha(target.session)

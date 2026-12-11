@@ -2,6 +2,8 @@
 
 Durum: ONAYLANDI (2026-12-11, ürün sahibi; açık sorular 1-8 aşağıdaki "Kapanan sorular" bölümüyle kapandı, madde metinleri bu kararlara göre güncellendi). **Kritik alan (erişim/yetki, audit, WhatsApp gönderimi): birleştirmeden önce insan gözden geçirmesi şart (AGENTS.md).** Dayanak: K43 (ürün sahibi sözlü kararı, 2026-12-11), K15, K27, K36, K38, ADR-006, ADR-011, ADR-015, ADR-016, ADR-020, `docs/design/tasarim-sozlesmesi.md` §8-4 ve §9-6. Kapsam: yalnız `apps/sandbox` ve `apps/web`, yerel, gerçek hasta verisi yok (K34). **Migration: gerekmez.** Uygulama: `apps/sandbox/src/chat-access.ts` (+ testler), PR `feat/danisman-erisim`.
 
+**Güncelleme (2026-12-11, güvenlik sertleştirmesi, PR `fix/sandbox-sertlestirme-b7`):** (a) K44: yönetici içerik okuması da `chat.open` yazar (kullanıcı+sohbet başına dakikada bir); `GET /api/chats/:id/info` her rolde `chat.info` yazar (dakikada bir). Karar 5'teki "yönetici okuması sonra" bununla kapandı. (b) B13: okundu işareti `GET /api/state?read=1` yerine `POST /api/chats/:id/read` (aynı sahip kuralı, Origin denetimi); GET artık durum değiştirmez. (c) B14: kullanıcı başına en çok 6 açık SSE bağlantısı, aşınca en eskisi kapanır. (d) B7: `app.ts` rota sınıfları (`PUBLIC`, `ADMIN`, `USER`) kayıtlı tüm rotaları kapsar; sınıfsız rota rolden bağımsız 403 alır.
+
 ## Bağlam (mevcut durum, kod okundu)
 
 - `apps/sandbox/src/app.ts` `ADMIN` kümesi içerik uçlarını yöneticiye kilitler: `/api/events`, `/api/media/:id`, `/api/chats/:id/{avatar,history,info}`, `/api/reply`, `/api/reply-file`, hat, kullanıcı, ops, Zoho, kapatma anahtarı uçları. Süzgeç yol bazlıdır (`request.routeOptions.url`), rolü `onRequest` kancası denetler.

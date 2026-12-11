@@ -7,6 +7,7 @@ import {
   ZohoTransientError,
 } from "./zoho-client.js";
 import type { ZohoRecordsApi } from "./zoho-client.js";
+import { ZohoAuthError } from "./zoho-token-provider.js";
 import {
   authRetryDelayMs,
   backoffDelayMs,
@@ -337,7 +338,7 @@ describe("runFieldSyncJobs", () => {
     async (code) => {
       // maxAttempts sınırındaki iş bile: kimlik bilgisi sorunu işin suçu değildir.
       store.claimDueJobs.mockResolvedValue([job({ attempts: 7 })]);
-      zoho.updateFields.mockRejectedValue(new ZohoTransientError(code));
+      zoho.updateFields.mockRejectedValue(new ZohoAuthError(code));
 
       await expect(run({ maxAttempts: 8 })).resolves.toMatchObject({
         authBlocked: 1,
@@ -359,7 +360,7 @@ describe("runFieldSyncJobs", () => {
 
   it("OAuth hatası sürerken peş peşe turlarda attempts hiç artmaz", async () => {
     store.claimDueJobs.mockResolvedValue([job({ attempts: 0 })]);
-    zoho.updateFields.mockRejectedValue(new ZohoTransientError("oauth_invalid_code"));
+    zoho.updateFields.mockRejectedValue(new ZohoAuthError("oauth_invalid_code"));
 
     for (let i = 0; i < 20; i++) await run({ maxAttempts: 3 });
 
@@ -372,7 +373,7 @@ describe("runFieldSyncJobs", () => {
   it("K3: OAuth bekleme süresi iş yaşıyla artar ve backoff.maxMs'te durur (sabit dakikada bir yoklama yok)", async () => {
     const old = job({ attempts: 0, createdAt: new Date(NOW.getTime() - 48 * 3_600_000) });
     store.claimDueJobs.mockResolvedValue([old]);
-    zoho.updateFields.mockRejectedValue(new ZohoTransientError("oauth_invalid_code"));
+    zoho.updateFields.mockRejectedValue(new ZohoAuthError("oauth_invalid_code"));
 
     await run({ backoff: { baseMs: 60_000, maxMs: 1_800_000 } });
 
@@ -387,13 +388,20 @@ describe("runFieldSyncJobs", () => {
   it("K3: yaştan hesaplanan bekleme tabandan (backoff.baseMs) küçükse taban uygulanır", async () => {
     // İş 31 dk yaşında (vadesi geldi): yaş/10 = 186 sn < taban 10 dk.
     store.claimDueJobs.mockResolvedValue([job()]);
-    zoho.updateFields.mockRejectedValue(new ZohoTransientError("oauth_network"));
+    zoho.updateFields.mockRejectedValue(new ZohoAuthError("oauth_network"));
 
     await run({ backoff: { baseMs: 600_000, maxMs: 3_600_000 } });
 
     expect(store.rescheduleJob).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ nextAttemptAt: new Date(NOW.getTime() + 600_000) }),
     );
+  });
+
+  it("T-19/B12: kimlik hatası önekle değil sınıfla tanınır; oauth_ kodlu düz geçici hata hak tüketir", async () => {
+    store.claimDueJobs.mockResolvedValue([job({ attempts: 7 })]);
+    zoho.updateFields.mockRejectedValue(new ZohoTransientError("oauth_invalid_code"));
+
+    await expect(run({ maxAttempts: 8 })).resolves.toMatchObject({ dead: 1, authBlocked: 0 });
   });
 
   it("Zoho API'den gelen geçici hata (oauth_ ile başlamayan) hâlâ hak tüketir", async () => {

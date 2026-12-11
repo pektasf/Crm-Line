@@ -57,7 +57,8 @@ export function registerAuthRoutes(
 
   app.post("/api/login", async (request, reply) => {
     const { email, password } = deps.body(request.body);
-    const token = await auth.login(text(email), text(password));
+    // B9: hız sınırı IP + hesap birleşiktir; request.ip soket adresidir (trustProxy kapalı).
+    const token = await auth.login(text(email), text(password), request.ip);
     if (!token) {
       return reply
         .code(401)

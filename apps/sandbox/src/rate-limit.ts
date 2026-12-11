@@ -8,6 +8,8 @@ export interface FailureLimiter {
   blocked(key: string): boolean;
   fail(key: string): void;
   clear(key: string): void;
+  /** Koşula uyan tüm anahtarları siler (ör. bir hesabın tüm IP'lerdeki kilidi). */
+  clearWhere(match: (key: string) => boolean): void;
 }
 
 export function createFailureLimiter(options: {
@@ -50,5 +52,8 @@ export function createFailureLimiter(options: {
       entries.set(key, { count, until: at + options.lockMs });
     },
     clear: (key) => void entries.delete(key),
+    clearWhere(match) {
+      for (const key of [...entries.keys()]) if (match(key)) entries.delete(key);
+    },
   };
 }

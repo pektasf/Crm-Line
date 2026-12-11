@@ -11,6 +11,14 @@ export const SESSION_SECONDS = 12 * 3600;
 export const MIN_PASSWORD = 8;
 const MAX_FAILURES = 5;
 const LOCK_MS = 15 * 60_000;
+/**
+ * Giriş hız sınırı (B9). Hesap kilidi yalnız (IP, e-posta) çiftine uygulanır: başka IP'den gelen
+ * hatalar gerçek kullanıcıyı kilitlemez (hesap kilitleme DoS'u). Parola püskürtmeyi IP sayacı
+ * (tüm hesaplar), çok IP'ye dağıtılmış denemeyi hesap üst sınırı durdurur. Hesap üst sınırı
+ * hâlâ bir DoS yoludur, ancak tek IP 20'de kesildiği için en az üç ayrı IP ister (kabul).
+ */
+const MAX_IP_FAILURES = 20;
+const MAX_ACCOUNT_FAILURES = 50;
 
 const derive = (password: string, salt: Buffer) =>
   new Promise<Buffer>((resolve, reject) =>
@@ -50,8 +58,11 @@ export interface Auth {
   setupAttempt(ok: boolean): void;
   /** Yalnızca hiç parolalı kullanıcı yokken; ilk yönetici. */
   setup(user: Omit<NewUser, "role">): Promise<CreateResult>;
-  /** Oturum belirteci; hatalı bilgide veya kilitte null. */
-  login(email: string, password: string): Promise<string | null>;
+  /**
+   * Oturum belirteci; hatalı bilgide veya kilitte null. `ip` istemcinin soket adresidir
+   * (vekil yok, yerel); verilmezse tüm denemeler aynı "bilinmeyen" IP'den sayılır.
+   */
+  login(email: string, password: string, ip?: string): Promise<string | null>;
   user(token: string | null): Promise<User | null>;
   logout(token: string, user: User): Promise<void>;
   users(): Promise<User[]>;
@@ -77,6 +88,20 @@ export interface Auth {
 
 export function createAuth(store: AuthStore, now: () => number = Date.now): Auth {
   const limiter = createFailureLimiter({ maxFailures: MAX_FAILURES, lockMs: LOCK_MS, now });
+  const ipLimiter = createFailureLimiter({ maxFailures: MAX_IP_FAILURES, lockMs: LOCK_MS, now });
+  const accountLimiter = createFailureLimiter({
+    maxFailures: MAX_ACCOUNT_FAILURES,
+    lockMs: LOCK_MS,
+    now,
+  });
+  // Çift anahtarı: IP önce, ayraç "|" (e-postada "|" olabilir; IP'de olmaz, ayrıştırma IP'den yapılır).
+  const pairKey = (ip: string, email: string) => `login:${ip}|${email}`;
+  const clearAccount = (email: string) => {
+    limiter.clearWhere(
+      (key) => key.startsWith("login:") && key.slice(key.indexOf("|") + 1) === email,
+    );
+    accountLimiter.clear(email);
+  };
   // Kurulum parolası için tek genel anahtar: IP/e-posta yok, herkes aynı sayacı paylaşır.
   const SETUP_KEY = "setup";
   let setupRunning = false;
@@ -111,17 +136,24 @@ export function createAuth(store: AuthStore, now: () => number = Date.now): Auth
         setupRunning = false;
       }
     },
-    async login(email, password) {
+    async login(email, password, ip = "unknown") {
       const key = email.trim().toLowerCase();
-      if (limiter.blocked(`login:${key}`)) return null;
+      const pair = pairKey(ip, key);
+      if (limiter.blocked(pair) || ipLimiter.blocked(ip) || accountLimiter.blocked(key)) {
+        return null;
+      }
       const found = await store.credentials(key);
       // Kullanıcı yoksa da özet hesaplanır: yanıt süresi e-postayı ele vermez.
       const ok = await verifyPassword(password, found?.passwordHash ?? `AAAA:${"A".repeat(43)}=`);
       if (!found || !ok) {
-        limiter.fail(`login:${key}`);
+        limiter.fail(pair);
+        ipLimiter.fail(ip);
+        accountLimiter.fail(key);
         return null;
       }
-      limiter.clear(`login:${key}`);
+      // IP sayacı bilerek sıfırlanmaz: geçerli bir hesapla püskürtme sayacı aklanmasın.
+      limiter.clear(pair);
+      accountLimiter.clear(key);
       const token = randomBytes(32).toString("base64url");
       await store.createSession(tokenHash(token), found.userId, SESSION_SECONDS);
       await store.audit({ userId: found.userId, action: "auth.login" });
@@ -170,7 +202,7 @@ export function createAuth(store: AuthStore, now: () => number = Date.now): Auth
       const email = await store.setPassword(userId, await hashPassword(password));
       if (!email) return { result: "not_found" };
       // Unutulan parola yüzünden kilitlenmiş kullanıcı yeni parolayla hemen girebilsin.
-      limiter.clear(`login:${email.trim().toLowerCase()}`);
+      clearAccount(email.trim().toLowerCase());
       limiter.clear(`pw:${userId}`);
       await store.audit({ userId: by.id, action: "user.password_reset", targetId: userId });
       return temporary ? { result: "ok", password } : { result: "ok" };
