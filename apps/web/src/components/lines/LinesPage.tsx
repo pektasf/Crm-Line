@@ -24,6 +24,7 @@ import { useActivity } from "../../state/use-activity";
 import { Badge } from "../ui/Badge";
 import { BarRow } from "../ui/BarRow";
 import { EmptyState } from "../ui/EmptyState";
+import { PageNotices } from "../ui/FormStatus";
 import { Icon } from "../ui/Icon";
 import { Kpi } from "../ui/Kpi";
 import { LineStatus } from "../ui/LineStatus";
@@ -423,29 +424,6 @@ export function LinesPage({
         </div>
       </div>
 
-      {note && (
-        <p className="inlinealert" role="alert">
-          <Icon name="alert" /> {note}
-          <button
-            type="button"
-            className="iconbtn"
-            aria-label="Uyarıyı kapat"
-            onClick={() => setNote("")}
-          >
-            <Icon name="close" />
-          </button>
-        </p>
-      )}
-
-      {limitsFailed && lines.length > 0 && (
-        <p className="inlinealert" role="alert">
-          <Icon name="alert" /> Gönderim sınırı bilgisi alınamadı.
-          <button type="button" className="link" onClick={() => void loadLimits()}>
-            Yeniden dene
-          </button>
-        </p>
-      )}
-
       {lines.length === 0 ? (
         <section className="card tablecard">
           <EmptyState
@@ -585,6 +563,35 @@ export function LinesPage({
           })}
         </div>
       )}
+
+      {/* İşlem hatası ve sınır verisi uyarısı: sayfa altına yapışık; tablo/kart satırları kaymaz. */}
+      <PageNotices
+        alert={
+          <>
+            {note && (
+              <p className="inlinealert">
+                <Icon name="alert" /> {note}
+                <button
+                  type="button"
+                  className="iconbtn"
+                  aria-label="Uyarıyı kapat"
+                  onClick={() => setNote("")}
+                >
+                  <Icon name="close" />
+                </button>
+              </p>
+            )}
+            {limitsFailed && lines.length > 0 && (
+              <p className="inlinealert">
+                <Icon name="alert" /> Gönderim sınırı bilgisi alınamadı.
+                <button type="button" className="link" onClick={() => void loadLimits()}>
+                  Yeniden dene
+                </button>
+              </p>
+            )}
+          </>
+        }
+      />
     </div>
   );
 }

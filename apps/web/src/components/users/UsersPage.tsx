@@ -18,6 +18,7 @@ import { Avatar } from "../ui/Avatar";
 import { Badge } from "../ui/Badge";
 import { EmptyState } from "../ui/EmptyState";
 import { Field } from "../ui/Field";
+import { PageNotices } from "../ui/FormStatus";
 import { Icon } from "../ui/Icon";
 import { Kpi } from "../ui/Kpi";
 import { LineStatus } from "../ui/LineStatus";
@@ -236,33 +237,6 @@ export function UsersPage({
         </button>
       </div>
 
-      {secret && (
-        <div className="card secret" role="alert">
-          <p>
-            <b>{secret.name}</b> için geçici parola (yalnız şimdi görünür; kullanıcıya iletin,
-            girişten sonra kendisi değiştirsin):
-          </p>
-          <code>{secret.password}</code>
-          <button type="button" className="btn" onClick={() => setSecret(null)}>
-            Kapat
-          </button>
-        </div>
-      )}
-
-      {problem && (
-        <p className="inlinealert" role="alert">
-          <Icon name="alert" /> {problem}
-          <button
-            type="button"
-            className="iconbtn"
-            aria-label="Uyarıyı kapat"
-            onClick={() => setProblem("")}
-          >
-            <Icon name="close" />
-          </button>
-        </p>
-      )}
-
       {form && (editing || form.kind === "add") && (
         <form
           ref={formRef}
@@ -362,9 +336,6 @@ export function UsersPage({
           </div>
         </form>
       )}
-      <p role="status" className={note ? undefined : "sr-only"}>
-        {note}
-      </p>
 
       <section className="card tablecard" aria-labelledby="users-title" aria-busy={loading}>
         <header className="cardhead">
@@ -542,6 +513,54 @@ export function UsersPage({
           </div>
         )}
       </section>
+
+      {/* İşlem sonucu ve tek seferlik parola: sayfa altına yapışık, tablo satırları kaymaz. */}
+      <PageNotices
+        alert={
+          <>
+            {secret && (
+              <div className="card secret">
+                <p>
+                  <b>{secret.name}</b> için geçici parola (yalnız şimdi görünür; kullanıcıya iletin,
+                  girişten sonra kendisi değiştirsin):
+                </p>
+                <code>{secret.password}</code>
+                <button type="button" className="btn" onClick={() => setSecret(null)}>
+                  Kapat
+                </button>
+              </div>
+            )}
+            {problem && (
+              <p className="inlinealert">
+                <Icon name="alert" /> {problem}
+                <button
+                  type="button"
+                  className="iconbtn"
+                  aria-label="Uyarıyı kapat"
+                  onClick={() => setProblem("")}
+                >
+                  <Icon name="close" />
+                </button>
+              </p>
+            )}
+          </>
+        }
+        status={
+          note && (
+            <p className="inlinealert inlinealert--ok">
+              <Icon name="check" /> {note}
+              <button
+                type="button"
+                className="iconbtn"
+                aria-label="Bildirimi kapat"
+                onClick={() => setNote("")}
+              >
+                <Icon name="close" />
+              </button>
+            </p>
+          )
+        }
+      />
     </div>
   );
 }

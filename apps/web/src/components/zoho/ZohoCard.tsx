@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { lastErrorLabel, parseZohoReturn, zohoWriteGate, type ZohoReturn } from "../../domain/zoho";
 import { api, type ZohoStatusView } from "../../services/api";
 import { Badge } from "../ui/Badge";
+import { FormStatus } from "../ui/FormStatus";
 import { Icon } from "../ui/Icon";
 import { Skeleton } from "../ui/Skeleton";
 
@@ -89,22 +90,6 @@ export function ZohoCard({
       </header>
 
       <div className="cardbody">
-        {outcome?.kind === "ok" && (
-          <p className="inlinealert inlinealert--ok" role="status">
-            <Icon name="check" /> Zoho'ya bağlandı.
-          </p>
-        )}
-        {outcome?.kind === "error" && (
-          <p className="inlinealert" role="alert">
-            <Icon name="alert" /> {outcome.message}
-          </p>
-        )}
-        {note && (
-          <p className="inlinealert" role="alert">
-            <Icon name="alert" /> {note}
-          </p>
-        )}
-
         {!status ? (
           <div className="zohocard__loading" aria-busy="true">
             <span className="sr-only" role="status">
@@ -180,6 +165,12 @@ export function ZohoCard({
             )}
           </dl>
         )}
+        {/* Bağlanma sonucu ve işlem hatası: ayrılmış satır, kart içeriği kaymaz. */}
+        <FormStatus
+          note={outcome?.kind === "ok" ? "Zoho'ya bağlandı." : null}
+          tone="ok"
+          error={(outcome?.kind === "error" ? outcome.message : null) || note || null}
+        />
       </div>
 
       {status?.configured && (

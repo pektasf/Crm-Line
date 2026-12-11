@@ -121,8 +121,16 @@
   color: var(--warn);
 }
 
+/*
+ * Boş uyarı yer kaplamaz ama erişilebilirlik ağacında kalır (display: none değil): canlı bölge
+ * önceden tanındığı için içerik gelince duyurulur.
+ */
 .alert:empty {
-  display: none;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 /* Kart: 12px yarıçap, çok hafif gölge (dilim 9 yüzey katmanı). */
@@ -286,11 +294,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.field input:not([type="checkbox"]),
-.field select {
-  min-height: 36px;
-}
-
 .field textarea {
   min-height: 80px;
   resize: vertical;
@@ -301,19 +304,97 @@
   font-size: var(--fs-sm);
 }
 
+/*
+ * Yardım/hata yeri: ikisi aynı hücrede üst üste; yükseklik en uzununa göre hep ayrılı.
+ * Hata `display` ile değil `visibility` ile gelir: alan geçersiz olunca satır kaymaz.
+ */
+.field__msg {
+  display: grid;
+  line-height: 1.45;
+}
+
+.field__msg > * {
+  grid-area: 1 / 1;
+}
+
 .field__error {
-  display: none;
+  visibility: hidden;
   color: var(--danger);
   font-size: var(--fs-sm);
   font-weight: 500;
 }
 
 .field:has(:user-invalid) .field__error {
-  display: block;
+  visibility: visible;
 }
 
 .field:has(:user-invalid) .field__hint {
-  display: none;
+  visibility: hidden;
+}
+
+/*
+ * Kaymasız durum satırı (components/ui/FormStatus.tsx): iki canlı bölge aynı hücrede,
+ * bir satırlık yer hep ayrılı. Renk tek başına anlam taşımaz: ikon + metin.
+ */
+.formstatus {
+  display: grid;
+  min-height: 20px;
+  font-size: var(--fs-sm);
+  line-height: 20px;
+}
+
+.formstatus__msg {
+  display: flex;
+  grid-area: 1 / 1;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.formstatus__msg .icon {
+  width: 14px;
+  height: 14px;
+  margin-top: 3px;
+  stroke-width: var(--icon-stroke-sm);
+}
+
+.formstatus__msg--info {
+  color: var(--text-2);
+}
+
+.formstatus__msg--ok {
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.formstatus__msg--error {
+  color: var(--warn);
+  font-weight: 500;
+}
+
+/*
+ * Sayfa düzeyi bildirimler (PageNotices): sayfa sonunda, görünür alanın altına yapışık.
+ * Boşken yer kaplamaz (sayfa aralığı negatif kenar boşluğuyla geri alınır); dolunca içeriği
+ * itmez, üstüne biner. Yalnız bildirimler tıklanır; aradaki boşluk alttaki içeriği engellemez.
+ */
+.pagenotices {
+  position: sticky;
+  bottom: var(--space-4);
+  z-index: var(--z-raised);
+  display: grid;
+  margin-top: calc(var(--space-5) * -1);
+  pointer-events: none;
+}
+
+.pagenotices__region {
+  display: grid;
+}
+
+.pagenotices__region > * {
+  margin-top: var(--space-2);
+  box-shadow: var(--shadow-md);
+  pointer-events: auto;
 }
 
 /* Onay kutusu öğesi: kutu + etiket + (isteğe bağlı) açıklama, tek blok. */

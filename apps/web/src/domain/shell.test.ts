@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  anchoredScrollTop,
   filterLines,
   lineHealth,
   lineStatusTone,
@@ -96,5 +97,21 @@ describe("filterLines", () => {
     expect(filterLines(lines, "all", "ışık", userName).map((l) => l.id)).toEqual(["a"]);
     expect(filterLines(lines, "all", "kişi", userName).map((l) => l.id)).toEqual(["b"]);
     expect(filterLines(lines, "attention", "deneme", userName)).toHaveLength(2);
+  });
+});
+
+describe("anchoredScrollTop (bant gelip gidince içerik yerinde kalır)", () => {
+  it("kaydırılmış sayfada bant yüksekliği kadar kaydırır", () => {
+    expect(anchoredScrollTop(300, 36)).toBe(336);
+    expect(anchoredScrollTop(300, -36)).toBe(264);
+  });
+
+  it("en üstte ve değişiklik yokken dokunmaz", () => {
+    expect(anchoredScrollTop(0, 36)).toBe(0);
+    expect(anchoredScrollTop(120, 0)).toBe(120);
+  });
+
+  it("negatife inmez", () => {
+    expect(anchoredScrollTop(20, -36)).toBe(0);
   });
 });

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { api } from "../../services/api";
 import { formValues } from "../auth/Login";
 import { Field } from "../ui/Field";
+import { FormStatus } from "../ui/FormStatus";
 import { Icon } from "../ui/Icon";
 
 /** Kullanıcı kendi parolasını değiştirir; başarıda oturum kapanır ve giriş ekranına dönülür. */
@@ -36,9 +37,7 @@ export function ChangePassword({ bare = false }: { bare?: boolean }) {
           </Field>
         </div>
         <div className="formactions">
-          <p role="status" className={note ? "formactions__start muted" : "sr-only"}>
-            {note}
-          </p>
+          <FormStatus note={note} className="formactions__start" />
           <button className="btn btn--primary">Parolayı değiştir</button>
         </div>
       </form>

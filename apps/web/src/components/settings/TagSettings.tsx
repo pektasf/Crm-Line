@@ -4,6 +4,7 @@ import { TAG_COLORS } from "../../domain/tags";
 import { api, type TagColor, type TagView } from "../../services/api";
 import { EmptyState } from "../ui/EmptyState";
 import { Field } from "../ui/Field";
+import { FormStatus } from "../ui/FormStatus";
 import { Icon } from "../ui/Icon";
 import { Skeleton } from "../ui/Skeleton";
 
@@ -96,12 +97,6 @@ export function TagSettings({ offline }: { offline: boolean }) {
           ))}
         </ul>
       )}
-      {error && (
-        <p className="inlinealert settings__alert" role="alert">
-          <Icon name="alert" />
-          {error}
-        </p>
-      )}
       <form
         className="cardsection"
         aria-labelledby="tag-new-title"
@@ -133,10 +128,8 @@ export function TagSettings({ offline }: { offline: boolean }) {
         <p className="field__hint">
           Önizleme: <span className={`tagchip tag--${color}`}>{name.trim() || "Etiket"}</span>
         </p>
+        <FormStatus note={note} tone="ok" error={error} />
       </form>
-      <p role="status" className={note ? "settings__note" : "sr-only"}>
-        {note}
-      </p>
     </>
   );
 }

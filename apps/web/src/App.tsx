@@ -17,6 +17,7 @@ import {
   SettingsPage,
   UsersPage,
 } from "./components/shell/pages";
+import { BannerArea } from "./components/shell/BannerArea";
 import { CommandPalette } from "./components/shell/CommandPalette";
 import { navFor } from "./components/shell/nav";
 import { guardView } from "./domain/access";
@@ -143,37 +144,45 @@ function Panel({ user, onLogout }: { user: User; onLogout: () => void }) {
           onPalette={() => setOverlay("palette")}
           onHelp={() => setOverlay("help")}
         />
-        {state?.killed && (
-          <div className="banner banner--danger" role="status">
-            <Icon name="shield" />
-            Kapatma anahtarı açık: gönderim ve Zoho yazımı durduruldu.
-            {isAdmin && view !== "settings" && <a href={settingsHash("ops")}>İşletme'ye git</a>}
+        {/* Canlı bölgeler hep DOM'da (bant sonradan gelse de duyurulur); bant gelip gidince
+            kaydırılmış içerik yerinde kalır (BannerArea). */}
+        <BannerArea>
+          <div role="status">
+            {state?.killed && (
+              <div className="banner banner--danger">
+                <Icon name="shield" />
+                Kapatma anahtarı açık: gönderim ve Zoho yazımı durduruldu.
+                {isAdmin && view !== "settings" && <a href={settingsHash("ops")}>İşletme'ye git</a>}
+              </div>
+            )}
           </div>
-        )}
-        {(notices.length > 0 || zoho) && (
-          <div className="banner banner--list" role="status">
-            <Icon name="alert" />
-            <ul className="banner__list">
-              {zoho && (
-                <li className="banner__item">
-                  <span className="banner__title">{zoho.title}:</span>
-                  <span>
-                    {zoho.detail}
-                    {zoho.kind === "gate" && " Zoho bağlantısı (OAuth) bundan ayrıdır."}
-                  </span>
-                  {isAdmin && view !== "settings" && (
-                    <a href={settingsHash("zoho")}>Zoho ayarları</a>
+          <div role="status">
+            {(notices.length > 0 || zoho) && (
+              <div className="banner banner--list">
+                <Icon name="alert" />
+                <ul className="banner__list">
+                  {zoho && (
+                    <li className="banner__item">
+                      <span className="banner__title">{zoho.title}:</span>
+                      <span>
+                        {zoho.detail}
+                        {zoho.kind === "gate" && " Zoho bağlantısı (OAuth) bundan ayrıdır."}
+                      </span>
+                      {isAdmin && view !== "settings" && (
+                        <a href={settingsHash("zoho")}>Zoho ayarları</a>
+                      )}
+                    </li>
                   )}
-                </li>
-              )}
-              {notices.map((n) => (
-                <li key={n} className="banner__item">
-                  {n}
-                </li>
-              ))}
-            </ul>
+                  {notices.map((n) => (
+                    <li key={n} className="banner__item">
+                      {n}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </div>
-        )}
+        </BannerArea>
         <main id="main" className="app__content" tabIndex={-1}>
           {!state ? (
             inbox ? (

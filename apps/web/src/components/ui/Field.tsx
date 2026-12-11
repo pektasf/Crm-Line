@@ -3,8 +3,8 @@ import type { InputHTMLAttributes, ReactNode } from "react";
 /**
  * Form alanı (tasarım dili v2): etiket üstte, alan, altta yardım metni; `error` verilirse
  * tarayıcı alanı geçersiz saydığında (`:user-invalid`, kullanıcı dokunduktan sonra) yardım
- * metninin yerine gösterilir. Doğrulama kuralı alanın kendi özniteliklerindedir (required,
- * minLength, maxLength); burada mantık yoktur.
+ * metninin yerine, aynı ayrılmış yerde gösterilir (düzen kaymaz). Doğrulama kuralı alanın kendi
+ * özniteliklerindedir (required, minLength, maxLength); burada mantık yoktur.
  */
 export function Field({
   label,
@@ -33,8 +33,14 @@ export function Field({
         )}
       </span>
       {children}
-      {hint && <span className="field__hint">{hint}</span>}
-      {error && <span className="field__error">{error}</span>}
+      {(hint || error) && (
+        // Yardım ve hata aynı hücrede üst üste durur; yer en uzununa göre hep ayrılıdır, hata
+        // görününce alan ve altındaki satırlar kaymaz (görünürlük CSS'te, `visibility`).
+        <span className="field__msg">
+          {hint && <span className="field__hint">{hint}</span>}
+          {error && <span className="field__error">{error}</span>}
+        </span>
+      )}
     </label>
   );
 }

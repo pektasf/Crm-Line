@@ -302,11 +302,10 @@ export function Composer({
         {saved}
       </p>
 
-      {notice && (
-        <p className="alert" role="alert">
-          {notice}
-        </p>
-      )}
+      {/* Boşken yer kaplamaz (.alert:empty) ama canlı bölge hep DOM'da. */}
+      <p className="alert" role="alert">
+        {notice}
+      </p>
 
       {reply && !active ? (
         <div className="composer__idle">

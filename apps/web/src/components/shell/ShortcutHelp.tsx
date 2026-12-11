@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { shortcutGroups } from "../../domain/shortcuts";
 import { isMac, setShortcutsOn, shortcutsOn } from "../../lib/key-target";
+import { FormStatus } from "../ui/FormStatus";
 import { Icon } from "../ui/Icon";
 
 /**
@@ -49,11 +50,10 @@ export function ShortcutHelp({
           />
           Tek tuşlu kısayollar açık
         </label>
-        {!on && (
-          <p className="muted small" role="status">
-            Tek tuşlu kısayollar kapalı; yalnız değiştiricili olanlar çalışır.
-          </p>
-        )}
+        {/* Ayrılmış durum satırı: anahtar değişince altındaki gruplar kaymaz. */}
+        <FormStatus
+          note={on ? null : "Tek tuşlu kısayollar kapalı; yalnız değiştiricili olanlar çalışır."}
+        />
         {groups.map((g) => (
           <section key={g.title} className="help__group" aria-label={g.title}>
             <h3>{g.title}</h3>

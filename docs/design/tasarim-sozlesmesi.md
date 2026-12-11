@@ -208,12 +208,15 @@ Sayılı süzgeç: `<div className="seg" role="group" aria-label="…">` + `<but
 | Boş | `<EmptyState icon title description compact>` | Başlık: ne yok ("Henüz hat yok"); açıklama: neden/sonraki adım; en çok bir düğme. Sayfalarda `compact` yatay ve sol hizalı (36px kare karo); ortalı büyük biçim yalnız tam sayfa boşlukta |
 | Süzgeç boş | aynı, `icon="filter"` | "Bu süzgeçle … yok" + "Süzgeci temizle" |
 | Hata | `<EmptyState alert icon="alert" …>` (`role="alert"`) | "… alınamadı" + `Yeniden dene` (`icon="refresh"`), yeniden yükleme fonksiyonunu çağırır |
-| İşlem hatası | `<p className="inlinealert" role="alert">` | Araç çubuğunun altında, kapat düğmeli (Hatlar örneği) |
+| İşlem hatası (sayfa) | `<PageNotices alert={…} status={…}>` içinde `inlinealert` | Sayfa sonunda, görünür alanın altına yapışık (`position: sticky`); akışı itmez, kapat düğmeli (Hatlar, Kullanıcılar). Canlı bölge `PageNotices`'tadır; `inlinealert`'e `role` verilmez |
+| Form/kart sonucu | `<FormStatus note tone error>` | Bir satırlık yer hep ayrılı (`.formstatus` en az 20px); `status` + `alert` aynı hücrede; hata varken not gösterilmez (Ayarlar, Zoho kartı, parola, giriş, İşletme) |
 | Çevrimdışı | `page--stale` + üst çubuk "Bağlantı kopuk" | Veri gri, değiştiren eylemler `disabled` |
 | Kapatma anahtarı | `.banner.banner--danger` (App düzeyi) | Sayfalar ayrıca çizmez |
 | Genel bildirim bandı | `.banner.banner--list` > `.banner__item` | Her bildirim ayrı satır; Zoho notu `zohoNotice` ile başlık alır ("Zoho'ya yazma kapalı: …"); ` · ` ile birleştirilmez |
 
 Hata ile boş ayrılabiliyorsa (ör. `useActivity` → `failed`) ikisi ayrı çizilir. Ayrılamıyorsa boş çizilmez, "—" yazılır.
+
+**Kaymasız mesaj kuralı (CLS):** canlı bölge (`role="status"`/`"alert"`) her zaman DOM'dadır; içeriği koşullu, kendisi koşulsuz çizilir. Sınıfı koşula göre `sr-only` ↔ görünür arasında değiştirilmez. Mesaja ya ayrılmış yer (`FormStatus`, `Field` yardım/hata hücresi) ya da akış dışı yer (`PageNotices`, yapışık) verilir. Boş `.alert` yer kaplamaz ama `display: none` değildir. Üst bantlar `BannerArea` içindedir: bant gelip gidince kaydırılmış sayfa/liste aynı miktar kaydırılır, görünen satırlar yerinde kalır (sohbet listesindeki bağlantı uyarısı `scope="parent"`). `.page` `scrollbar-gutter: stable`. Koruma: `styles/styles.test.ts` "düzen kayması (CLS) güvenceleri".
 
 ### 3.13 Araç çubuğu ve açılır pencere
 
@@ -222,11 +225,11 @@ Hata ile boş ayrılabiliyorsa (ör. `useActivity` → `failed`) ikisi ayrı çi
 
 ### 3.14 Form
 
-Girdi/seçim: 36px, kenar `--border-input`, `--radius-control`. Her girdinin görünür `<label>`'ı ya da `aria-label`'ı vardır. Satır içi form kartı `.card.inlineform` (Kullanıcılar örneği; başlık `inlineform__head`); modal pencere kullanılmaz. Gönderim sonucu `role="status"` paragrafında.
+Girdi/seçim: 36px (Field dışındakiler dahil, `base.css`), kenar `--border-input`, `--radius-control`, odak halkası `outline-offset: 1px` (dar ızgarada komşuya taşmaz). Kapalı alan (`:disabled`) saydamlık yerine `--surface-sunken` zemin + `--muted` metin; salt okunur (`[readonly]`) gömük zemin, seçilebilir. Her girdinin görünür `<label>`'ı ya da `aria-label`'ı vardır. Satır içi form kartı `.card.inlineform` (Kullanıcılar örneği; başlık `inlineform__head`); modal pencere kullanılmaz. Gönderim sonucu `FormStatus` satırında (§3.12).
 
 **Dilim 9 form düzeni** (`components/ui/Field.tsx`, `styles/ui.css`):
 
-- `Field` = etiket (12.5/600, isteğe bağlı sayaç "12 / 60") → alan → yardım (12 soluk) → hata (`error`). Hata yalnız `:user-invalid` iken görünür (kullanıcı dokunduktan sonra; JS yok). Kural alan özniteliklerindedir (required, minLength, maxLength).
+- `Field` = etiket (12.5/600, isteğe bağlı sayaç "12 / 60") → alan → yardım (12 soluk) → hata (`error`). Hata yalnız `:user-invalid` iken görünür (kullanıcı dokunduktan sonra; JS yok). Yardım ve hata aynı `.field__msg` hücresinde üst üste durur, yer en uzununa göre hep ayrılıdır; geçiş `visibility` ile olur (alan ve alttaki satırlar kaymaz). Kural alan özniteliklerindedir (required, minLength, maxLength).
 - `.formgrid` `repeat(auto-fit, minmax(220px, 1fr))`, aralık 12/16; tam satır `full`. Tek satır ekleme formu `.formgrid--inline` (alan · alan · düğme, düğme alt hizada).
 - `Check` = onay kutusu + etiket + açıklama tek blok; genel girdi kuralından (tam genişlik) muaf.
 - `.formactions` sağa yaslı düğme grubu (Vazgeç hayalet, sonra birincil); solunda `formactions__start` (onay kutusu ya da durum notu).

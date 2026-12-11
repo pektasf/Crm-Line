@@ -76,10 +76,45 @@ input,
 select,
 textarea {
   width: 100%;
-  padding: 8px var(--space-3);
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--border-input);
   border-radius: var(--radius-control);
   background: var(--surface);
+  line-height: 1.4;
+}
+
+/* Tek satırlı alan ve seçim her ekranda 36px (düğmeyle aynı); Field dışındakiler dahil. */
+input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"]),
+select {
+  min-height: 36px;
+}
+
+/* Odak halkası alan kenarına yakın: dar ızgarada komşu alana taşmaz. */
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline-offset: 1px;
+}
+
+/*
+ * Kapalı alan: saydamlık yerine gömük zemin + soluk metin (okunur kalır; --muted / --bg 5.72).
+ * Onay kutusu ve düğme genel saydamlık kuralında kalır.
+ */
+input:disabled:not([type="checkbox"], [type="radio"]),
+select:disabled,
+textarea:disabled {
+  border-color: var(--border-strong);
+  background: var(--surface-sunken);
+  color: var(--muted);
+  cursor: not-allowed;
+  opacity: 1;
+}
+
+/* Salt okunur alan: düzenlenemez ama seçilip kopyalanır; gömük zemin, kenar soluk. */
+input[readonly],
+textarea[readonly] {
+  border-color: var(--border-strong);
+  background: var(--surface-sunken);
 }
 
 /* Onay kutusu genel girdi kuralını (tam genişlik, dolgu) almaz; aksi hâlde satırda yüzer. */
@@ -122,11 +157,19 @@ label {
   stroke-width: var(--icon-stroke);
 }
 
+/*
+ * Görsel olarak gizli, ekran okuyucuda var. Canlı bölgeyi (role="status"/"alert") bu sınıfla
+ * akış öğesi arasında koşullu değiştirme: mesaj gelince içerik kayar (FormStatus kullan).
+ */
 .sr-only {
   position: absolute;
   width: 1px;
   height: 1px;
+  margin: -1px;
+  padding: 0;
   overflow: hidden;
+  border: 0;
+  white-space: nowrap;
   clip-path: inset(50%);
 }
 

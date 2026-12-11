@@ -33,6 +33,7 @@ import { keyTarget, shortcutsOn } from "../../lib/key-target";
 import { inboxHash, viewHash } from "../../lib/route";
 import type { StateView, TagView } from "../../services/api";
 import { useNow } from "../../state/use-now";
+import { BannerArea } from "../shell/BannerArea";
 import { Badge } from "../ui/Badge";
 import { EmptyState } from "../ui/EmptyState";
 import { Icon } from "../ui/Icon";
@@ -266,7 +267,14 @@ export function ChatList({
         />
       </header>
 
-      {offline && <StaleNotice updatedAt={updatedAt} now={now} onRetry={onRetry} />}
+      {/* Canlı bölge hep DOM'da (kopma anında duyurulur, süre etiketi duyurulmaz); görsel uyarı
+          bandı gelip gidince kaydırılmış satırlar yerinde kalır (BannerArea, scope="parent"). */}
+      <p className="sr-only" role="alert">
+        {offline ? STALE_TEXT : ""}
+      </p>
+      <BannerArea className="list__staleslot" scope="parent">
+        {offline && <StaleNotice updatedAt={updatedAt} now={now} onRetry={onRetry} />}
+      </BannerArea>
 
       {empty ? (
         <EmptyState
@@ -352,6 +360,8 @@ export function ChatList({
   );
 }
 
+const STALE_TEXT = "Bağlantı koptu; liste güncel olmayabilir.";
+
 /** Bağlantı koptu: son veri soluk kalır; uyarı bir kez duyurulur, süre etiketi canlı değildir. */
 function StaleNotice({
   updatedAt,
@@ -365,8 +375,8 @@ function StaleNotice({
   const [busy, setBusy] = useState(false);
   return (
     <div className="list__stale">
-      <p role="alert">
-        <Icon name="alert" /> Bağlantı koptu; liste güncel olmayabilir.
+      <p>
+        <Icon name="alert" /> {STALE_TEXT}
       </p>
       <span className="list__ago">
         {updatedAt ? `Son güncelleme ${ago(updatedAt, now)}` : "Henüz güncellenmedi"}

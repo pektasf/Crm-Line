@@ -118,11 +118,9 @@ export function CannedPicker({
               Ortak (herkes görür)
             </label>
           )}
-          {error && (
-            <p className="alert" role="alert">
-              {error}
-            </p>
-          )}
+          <p className="alert" role="alert">
+            {error}
+          </p>
           <button
             type="button"
             className="btn"

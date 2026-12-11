@@ -65,9 +65,10 @@
   font-size: var(--fs-sm);
 }
 
+/* Durum satırı (FormStatus) bir satır yer ayırır; blokların altındaki dolguyla birleşir. */
 .ops__note {
-  padding: 0 var(--space-5) var(--space-4);
-  font-size: var(--fs-sm);
+  margin-top: calc(var(--space-2) * -1);
+  padding: 0 var(--space-5) var(--space-3);
 }
 
 /* Kapatma anahtarı açık: kartın sol kenarı kritik. */
