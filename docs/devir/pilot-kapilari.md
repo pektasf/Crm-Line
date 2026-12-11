@@ -21,4 +21,4 @@ Kaynak: `docs/yol-haritasi.md`, `docs/takip.md`. Ayrıntı ve güncel durum orad
 3. **Sonra:** K1 migration'ları (insan uygular), 0007 onayı, `security` incelemesi, T-19 kalanları.
 4. **Son:** pentest, yedek testi, KVKK listesi. Pilot ancak bundan sonra başlar.
 
-Not: `docs/takip.md` aşama tablosu (Faz 2–4 "Başlanmadı") panel kodunun gerisinde olabilir; güncellemesi ayrı bir iştir.
+Not: `docs/takip.md` aşama tablosu 2026-12-11'de panel koduna göre güncellendi.

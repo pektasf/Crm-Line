@@ -2,7 +2,7 @@
 
 Bu dosya "şimdi yapılmadı, sonra dönülecek" işlerin tek listesidir. Bir madde kapanınca
 **silinmez**; durumu `KAPANDI` yapılır ve kanıt (commit/belge) yazılır. Yeni bulgu en alta,
-sıradaki `T-nn` numarasıyla eklenir. Son güncelleme: 2026-12-06.
+sıradaki `T-nn` numarasıyla eklenir. Son güncelleme: 2026-12-11 (aşama tablosu).
 
 Durum: `AÇIK` (yapılmadı) · `BLOK` (dış bağımlılık bekliyor) · `KABUL` (bilinçli risk) · `KAPANDI`.
 Kapı: bu iş G1'i (Faz 1 kapısı) engeller mi?
@@ -14,12 +14,29 @@ Yol haritası (docs/yol-haritasi.md): Faz 0, Faz 1, Faz 2, Faz 3, Faz 4, Pilot =
 |---|---|
 | Faz 0 (kararlar, ERD, doğrulamalar) | Tamam (G0 geçildi); kalan: karar-kaydi "Faz 0 açık maddeleri" (T-14) |
 | **Faz 1 (mesaj Meta → Zoho, kayıpsız)** | **Kod tamam; gerçek test numarası + gerçek Zoho Leads kanıtı alındı (2026-12-05). G1 KOŞULLU (reviewer):** kalan: 30 dk gerçek bekleme, Contacts/metadata, `security`+insan incelemesi, belge tutarlılığı |
-| Faz 2 (panel gönderim, widget) | Başlanmadı; **K2 kapandı, K3 kapandı (kalan düşük maddeler T-19'da); K1 ertelendi (K29): Faz 2 geliştirmesi yerel DB ve sahte veriyle başlayabilir, canlı/pilot DB, gerçek veri ve dağıtımdan önce K1 zorunlu; QR kodu T-23 + ADR + hukuk teyidi olmadan yazılmaz**, tasarım/ADR paralel sürer |
-| Faz 3 (devir, erişim, audit) | Başlanmadı |
-| Faz 4 (QR izleme, pentest, yedek, KVKK) | Başlanmadı |
-| Pilot | Başlanmadı |
+| Faz 2 (panel gönderim, widget) | **Kısmen, yalnız sandbox (K30–K32 istisnası, ADR-011):** panelden elle yanıt ve dosya/ses gönderimi tamam (PR #23, #28; K32 sınırları); React panel `apps/web` (PR #25, #39, ADR-012). **Widget başlanmadı** (MVP dışı, K35/K37; widget kimliği K10 önce). Üretim hattında (`apps/webhook`, `apps/worker`) Faz 2 kodu başlanmadı; G2 kapısı geçilmedi. K1 ertelendi (K29), K2/K3 kapandı, T-19 kalanları açık |
+| Faz 3 (devir, erişim, audit) | **Kısmen, yalnız sandbox:** giriş/roller ve kullanıcı başına hat (PR #33, #34; ADR-013, K34), sohbet sahibi = Zoho Lead sahibi ve sahiplik geçmişi (PR #29, #30, #38), danışman erişimi ve devirde eski sahip 404 (PR #59, ADR-021, K43), sandbox audit kayıtları (`chat.open`, `kill_switch.on/off`; ADR-016, ADR-021). **Üretim yetki modeli taslak:** ADR-006/006a/007/008 `security` yeniden incelemesi ve insan onayı bekliyor (T-26..T-30); K2/K3 varsayımları **ürün sahibi kararı bekliyor** (T-15) |
+| Faz 4 (QR izleme, pentest, yedek, KVKK) | **QR izleme kısmen, yalnız sandbox** (PR #22, ADR-011, K30/K31); üretim QR ADR-010 taslak, T-23 hukuk teyidi **ürün sahibi kararı bekliyor**. Yerel yedek betiği ve kapatma anahtarı var (PR #40, ADR-016, K38); pilot ortamda yedek geri yükleme testi başlanmadı. Pentest ve KVKK listesi başlanmadı (hukuk teyidi ertelendi, K31) |
+| Pilot | Başlanmadı; engeller ve sıra `docs/devir/pilot-kapilari.md` (K1, 0007 onayı, T-21/T-22/T-23, Faz 4) |
 
-Özet: 6 aşamanın 1'i bitti (Faz 0), 2.'si (Faz 1) kod olarak bitti, kapı kanıtı bekliyor.
+Özet: 6 aşamanın 1'i bitti (Faz 0), 2.'si (Faz 1) kod olarak bitti, kapı kanıtı bekliyor. Faz 2–4'ün bir kısmı yalnız `apps/sandbox` + `apps/web` istisnasında (deneme hesapları, yerel) yapıldı; bu, faz kapılarını geçirmez.
+
+### Sandbox MVP hattı (K30–K43; plan `docs/mvp-plan.md`)
+
+| Aşama | Durum |
+|---|---|
+| QR izleme + deneme Zoho Lead bağı (K30, K31) | Tamam (PR #22, ADR-011) |
+| Panel: yanıt, arama, okunmamış, medya, kaçan mesaj tamamlama (K32, K33) | Tamam (PR #23, #25–#28) |
+| Kullanıcı başına giriş ve hat (K34) | Tamam (PR #33, #34; ADR-013) |
+| Faz A sağlamlık (A1–A8) | Kod tamam (PR #38); opencode APPROVE WITH NOTES, Codex ilk tur CHANGES REQUESTED; Codex yeniden incelemesi PR'da yazılı değil, **doğrulanacak** |
+| Faz B yönetici takibi | Tamam (PR #36, #37; kopukluk işareti PR #40, ADR-016); Zoho sahip bildirim yolu **doğrulanacak** (2 dk yoklama, ADR-015) |
+| Faz C İZGİ paneli | Tamam (PR #39, ADR-012) |
+| Tam donanım: Zoho'ya bağlan, not/etiket/hazır yanıt, kullanıcı takibi, kapatma anahtarı (K38) | Tamam (PR #40; ADR-014, ADR-015, ADR-016). ADR-016 durumu "ÖNERİLDİ" kaldı; 0007 (notlar silinmez) uygulama onayı **ürün sahibi kararı bekliyor** (`pilot-kapilari.md`) |
+| Yeni Lead alanları ve ilk mesaj aktarımı (K40) | Tamam (PR #43, #49, #50; ADR-018 "ÖNERİLDİ") |
+| Tasarım dilim 1–9 ve düzeltmeler (K39) | Tamam (PR #42, #44, #47, #51–#54, #57, #58, #60, #62, #63, #66; ADR-017 "ÖNERİLDİ"); dilim 9 elle bakılmadı (`tasarim-dilim9-notlar.md`), dilim 7 "etkin danışman" tanımı **doğrulanacak** |
+| Gönderim sınırı ve rapor uçları (K41, K42) | Tamam (PR #55, #62; ADR-019, ADR-020 "ÖNERİLDİ") |
+| Danışmanın kendi sohbetleri (K43) | Kod tamam (PR #59, #62; ADR-021 onaylı). Kritik alan: insan gözden geçirmesi ve Codex/opencode incelemesi PR'da yazılı değil, **doğrulanacak** |
+| Faz D pilot (sunucu, HTTPS, güvenlik incelemesi, 3–4 hat) | Başlanmadı (K34; K1 ve hukuk teyidi şart) |
 
 ## G1 kararı (2026-12-05, ürün sahibi: KOŞULLU GEÇİŞ)
 Faz 1 kodu `main`'de (PR #4); gerçek test numarası → Zoho Leads zinciri, resim indirme, OAuth ve smoke 31/31 kanıtlandı. Kapı, aşağıdaki koşullarla geçildi sayılır. Koşullar kapanana kadar Faz 2 kodu yazılmaz (AGENTS.md kural 5); **istisna: K1 ertelendi, bkz. K29**:
