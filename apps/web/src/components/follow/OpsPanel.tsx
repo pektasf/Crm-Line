@@ -3,10 +3,11 @@ import { useCallback, useEffect, useState } from "react";
 import { shortDuration } from "../../domain/activity";
 import { ago } from "../../domain/activity";
 import { api, type OpsView, type StateView } from "../../services/api";
+import { Badge } from "../ui/Badge";
 import "../users/users.css";
 
 /** Kapatma anahtarı ve Zoho sahip eşitleme (K38, Faz B/D). */
-export function OpsPanel({ state }: { state: StateView }) {
+export function OpsPanel({ state, offline = false }: { state: StateView; offline?: boolean }) {
   const [ops, setOps] = useState<OpsView | null>(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -22,12 +23,31 @@ export function OpsPanel({ state }: { state: StateView }) {
   const sync = ops?.ownerSync ?? null;
 
   return (
-    <section className="card tablecard">
-      <h2>İşletme</h2>
+    <section
+      className={killed ? "card tablecard ops-card ops-card--killed" : "card tablecard ops-card"}
+      aria-labelledby="ops-title"
+    >
+      <header className="cardhead">
+        <div>
+          <h2 id="ops-title">İşletme</h2>
+          <p>Gönderimi durdurma ve Zoho sahip eşitleme</p>
+        </div>
+      </header>
       <div className="ops">
         <div className="ops__block">
-          <b>Kapatma anahtarı</b>
-          <p className="muted">
+          <div className="ops__title">
+            <h3>Kapatma anahtarı</h3>
+            {killed ? (
+              <Badge tone="danger" icon="shield">
+                Açık
+              </Badge>
+            ) : (
+              <Badge tone="neutral" icon="shield">
+                Kapalı
+              </Badge>
+            )}
+          </div>
+          <p className="ops__text">
             {killed
               ? `Açık${ops?.killedAt ? ` (${ago(ops.killedAt)})` : ""}: gönderim ve Zoho yazımı durduruldu. Kapatınca gönderim yine kapalı başlar.`
               : "Kapalı. Tek tıkla gönderimi ve Zoho yazımını durdurur."}
@@ -35,7 +55,7 @@ export function OpsPanel({ state }: { state: StateView }) {
           <button
             type="button"
             className={killed ? "btn" : "btn btn--danger"}
-            disabled={busy}
+            disabled={busy || offline}
             onClick={() => {
               if (!killed && !window.confirm("Gönderim ve Zoho yazımı durdurulsun mu?")) return;
               setBusy(true);
@@ -51,8 +71,10 @@ export function OpsPanel({ state }: { state: StateView }) {
 
         {sync && (
           <div className="ops__block">
-            <b>Zoho sahip eşitleme</b>
-            <p className="muted">
+            <div className="ops__title">
+              <h3>Zoho sahip eşitleme</h3>
+            </div>
+            <p className="ops__text">
               Her {sync.intervalSec} sn'de {sync.pageSize} sohbet okunur
               {sync.lastPassMs !== null
                 ? `; son tam tur ${shortDuration(Math.round(sync.lastPassMs / 1000))} (${sync.lastPassPages} sayfa), en kötü gecikme yaklaşık ${shortDuration(sync.worstDelaySec)}.`
@@ -62,7 +84,7 @@ export function OpsPanel({ state }: { state: StateView }) {
             <button
               type="button"
               className="btn"
-              disabled={busy || sync.running}
+              disabled={busy || sync.running || offline}
               onClick={() => {
                 setBusy(true);
                 void api
@@ -77,7 +99,7 @@ export function OpsPanel({ state }: { state: StateView }) {
           </div>
         )}
       </div>
-      <p role="status" className="pad">
+      <p role="status" className={note ? "ops__note" : "sr-only"}>
         {note}
       </p>
     </section>

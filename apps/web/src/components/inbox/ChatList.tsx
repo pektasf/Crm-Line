@@ -10,7 +10,9 @@ import {
 
 import { waited } from "../../domain/follow";
 import { ago, listTime } from "../../domain/format";
+import { DENSITY_PREF_KEY, readDensity, type Density } from "../../domain/shell";
 import {
+  activeFilterCount,
   chatTitle,
   emptyCopy,
   filterChats,
@@ -25,19 +27,12 @@ import {
   type Status,
   type Tab,
 } from "../../domain/inbox";
-import {
-  globalKeyAction,
-  listKeyAction,
-  readShortcutsOn,
-  SHORTCUTS_PREF_KEY,
-  stepIndex,
-  type KeyTarget,
-} from "../../domain/shortcuts";
+import { globalKeyAction, listKeyAction, stepIndex } from "../../domain/shortcuts";
 import { tagsOf } from "../../domain/tags";
+import { keyTarget, shortcutsOn } from "../../lib/key-target";
 import { inboxHash, viewHash } from "../../lib/route";
 import type { StateView, TagView } from "../../services/api";
 import { useNow } from "../../state/use-now";
-import { Avatar } from "../ui/Avatar";
 import { Badge } from "../ui/Badge";
 import { EmptyState } from "../ui/EmptyState";
 import { Icon } from "../ui/Icon";
@@ -49,26 +44,15 @@ import { LinePicker } from "./LinePicker";
 const MAX_TAG_DOTS = 3;
 const HINT_ID = "chatlist-hint";
 
-function shortcutsOn() {
+const prefersReducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function storedDensity(): Density {
   try {
-    return readShortcutsOn(localStorage.getItem(SHORTCUTS_PREF_KEY));
+    return readDensity(localStorage.getItem(DENSITY_PREF_KEY));
   } catch {
-    return true;
+    return "compact";
   }
 }
-
-function keyTarget(target: EventTarget | null): KeyTarget {
-  if (!(target instanceof Element)) return { tagName: "" };
-  return {
-    tagName: target.tagName,
-    type: target.getAttribute("type"),
-    isContentEditable: target instanceof HTMLElement && target.isContentEditable,
-    role: target.getAttribute("role"),
-    inDialog: !!target.closest('[aria-modal="true"], dialog[open]'),
-  };
-}
-
-const prefersReducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function ChatList({
   state,
@@ -110,7 +94,15 @@ export function ChatList({
     [chats, me, query, lineId, tab, status, owner, tagId],
   );
   const counts = useMemo(() => tabCounts(chats, lineId, me), [chats, lineId, me]);
-  const online = lines.filter((l) => l.status === "WORKING").length;
+  const [density, setDensity] = useState(storedDensity);
+  const chooseDensity = (next: Density) => {
+    setDensity(next);
+    try {
+      localStorage.setItem(DENSITY_PREF_KEY, next);
+    } catch {
+      // Depolama kapalıysa tercih yalnız bu oturumda geçerlidir.
+    }
+  };
   // Bekleme rozetleri ve "x sn önce" için saat; kopuklukta saniyelik, yoksa yarım dakikalık.
   const now = useNow(offline ? 1_000 : 30_000);
   const minuteNow = Math.floor(now / 60_000) * 60_000;
@@ -203,25 +195,37 @@ export function ChatList({
   return (
     <section className="list" aria-labelledby="chatlist-title">
       <header className="list__head">
+        {/* Görsel başlık üst çubuktaki konumdur; bölüm adı ekran okuyucuya kalır. */}
+        <h1 id="chatlist-title" className="sr-only">
+          Gelen kutusu
+        </h1>
         <div className="list__top">
-          <div>
-            <h1 id="chatlist-title">Gelen kutusu</h1>
-            <p className="list__sub">
-              {online}/{lines.length} hat bağlı
-            </p>
-          </div>
+          <label className="search">
+            <Icon name="search" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => onQuery(e.target.value)}
+              placeholder="Ad, numara, Lead veya mesaj ara"
+              aria-label="Sohbet ara"
+            />
+          </label>
           <LinePicker lines={lines} chats={chats} value={lineId} onChange={onLine} />
-        </div>
-        <label className="search">
-          <Icon name="search" />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => onQuery(e.target.value)}
-            placeholder="Ad, numara, Lead veya mesaj ara"
-            aria-label="Sohbet ara"
+          <FilterMenu
+            status={status}
+            owner={owner}
+            tagId={tagId}
+            owners={ownersOf(chats)}
+            tags={tags}
+            active={[status, owner, tagId].filter(Boolean).length}
+            density={density}
+            onStatus={onStatus}
+            onOwner={onOwner}
+            onTag={onTag}
+            onDensity={chooseDensity}
+            onClear={onClear}
           />
-        </label>
+        </div>
         <div className="seg" role="group" aria-label="Sahipliğe göre süz">
           {TABS.map(([key, label]) => {
             // Dar listede yalnız ilk sözcük görünür ("Bana"); kalan görsel olarak gizlenir.
@@ -245,46 +249,18 @@ export function ChatList({
             );
           })}
         </div>
-        <div className="list__filters">
-          <select
-            value={status}
-            onChange={(e) => onStatus(e.target.value as Status)}
-            aria-label="Duruma göre süz"
-          >
-            {STATUSES.map(([key, label]) => (
-              <option key={key} value={key}>
-                {label}
-              </option>
-            ))}
-          </select>
-          <select
-            value={owner}
-            onChange={(e) => onOwner(e.target.value)}
-            aria-label="Zoho sahibine göre süz"
-          >
-            <option value="">Sahip</option>
-            {ownersOf(chats).map((name) => (
-              <option key={name} value={name}>
-                Sahip: {name}
-              </option>
-            ))}
-            <option value={NO_OWNER}>Sahibi yok</option>
-          </select>
-          {tags.length > 0 && (
-            <select
-              value={tagId}
-              aria-label="Etikete göre süz"
-              onChange={(e) => onTag(e.target.value)}
-            >
-              <option value="">Etiket</option>
-              {tags.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
-          )}
-        </div>
+        <FilterChips
+          line={lines.find((l) => l.id === lineId)?.name ?? null}
+          status={STATUSES.find(([key]) => key === status && key !== "")?.[1] ?? null}
+          owner={owner ? (owner === NO_OWNER ? "Sahibi yok" : owner) : null}
+          tag={tags.find((t) => t.id === tagId)?.name ?? null}
+          onLine={() => onLine("")}
+          onStatus={() => onStatus("")}
+          onOwner={() => onOwner("")}
+          onTag={() => onTag("")}
+          onClear={onClear}
+          count={activeFilterCount({ ...filters, query: "", me })}
+        />
       </header>
 
       {offline && <StaleNotice updatedAt={updatedAt} now={now} onRetry={onRetry} />}
@@ -316,7 +292,13 @@ export function ChatList({
             role="listbox"
             aria-label={`Sohbetler, ${visible.length}`}
             aria-describedby={HINT_ID}
-            className={offline ? "list__rows list__rows--stale" : "list__rows"}
+            className={[
+              "list__rows",
+              density === "comfy" && "list__rows--comfy",
+              offline && "list__rows--stale",
+            ]
+              .filter(Boolean)
+              .join(" ")}
             onKeyDown={onListKey}
           >
             {visible.map((c) => {
@@ -453,18 +435,9 @@ const ChatRow = memo(function ChatRow(p: RowProps) {
       onClick={() => p.onOpen(p.id)}
       onFocus={() => p.onFocusRow(p.id)}
     >
-      <Avatar name={p.title} chatId={p.id} />
       <div className="chatrow__body">
         <div className="chatrow__top">
           <span className="chatrow__name">{p.title}</span>
-          {p.tags.length > 0 && (
-            <span className="chatrow__tags">
-              {p.tags.slice(0, MAX_TAG_DOTS).map((t) => (
-                <span key={t.id} className={`tagdot tag--${t.color}`} title={t.name} />
-              ))}
-              {extra > 0 && <span className="chatrow__more">+{extra}</span>}
-            </span>
-          )}
           {p.zohoError && (
             <span className="chatrow__zoho" title={p.zohoError}>
               <Icon name="alert" />
@@ -474,17 +447,29 @@ const ChatRow = memo(function ChatRow(p: RowProps) {
             {p.time}
           </time>
         </div>
+        <p className="chatrow__preview">
+          {p.outgoing && <span className="chatrow__out">Yanıt: </span>}
+          {p.preview}
+        </p>
         <div className="chatrow__bottom">
           <span className={`linepill line-tone-${p.tone}`} title={`Hat: ${p.lineName}`}>
             <span className="linepill__dot" />
             <span className="linepill__name">{p.lineName}</span>
           </span>
-          <span className="chatrow__preview">
-            {p.outgoing && <span className="chatrow__out">Yanıt: </span>}
-            {p.preview}
-          </span>
           {p.waitingSince && <Wait since={p.waitingSince} now={p.now} compact />}
-          {p.unread > 0 && <Badge tone="accent">{p.unread > 99 ? "99+" : p.unread}</Badge>}
+          {p.tags.length > 0 && (
+            <span className="chatrow__tags">
+              {p.tags.slice(0, MAX_TAG_DOTS).map((t) => (
+                <span key={t.id} className={`tagdot tag--${t.color}`} title={t.name} />
+              ))}
+              {extra > 0 && <span className="chatrow__more">+{extra}</span>}
+            </span>
+          )}
+          {p.unread > 0 && (
+            <Badge tone="accent" className="chatrow__unread">
+              {p.unread > 99 ? "99+" : p.unread}
+            </Badge>
+          )}
         </div>
       </div>
     </li>
@@ -503,11 +488,11 @@ export function ChatListPlaceholder({
   return (
     <section className="list" aria-labelledby="chatlist-title" aria-busy={!offline}>
       <header className="list__head">
-        <div className="list__top">
-          <div>
-            <h1 id="chatlist-title">Gelen kutusu</h1>
-            <p className="list__sub">{offline ? "Bağlantı yok" : "Yükleniyor…"}</p>
-          </div>
+        <h1 id="chatlist-title" className="sr-only">
+          Gelen kutusu
+        </h1>
+        <div className="list__top" aria-hidden="true">
+          <span className="skel skel--field" />
         </div>
       </header>
       {offline ? (
@@ -537,15 +522,17 @@ export function ChatListPlaceholder({
           </p>
           {Array.from({ length: 8 }, (_, i) => (
             <div key={i} className="chatrow chatrow--skel" aria-hidden="true">
-              <Skeleton shape="circle" />
               <div className="chatrow__body">
                 <div className="chatrow__top">
                   <Skeleton width={i % 2 ? "md" : "lg"} />
                   <Skeleton width="xs" />
                 </div>
+                <div className="chatrow__preview">
+                  <Skeleton width={i % 3 ? "full" : "lg"} />
+                </div>
                 <div className="chatrow__bottom">
                   <Skeleton shape="pill" width="sm" />
-                  <Skeleton width={i % 3 ? "lg" : "md"} />
+                  <Skeleton shape="pill" width="xs" />
                 </div>
               </div>
             </div>
@@ -553,5 +540,173 @@ export function ChatListPlaceholder({
         </div>
       )}
     </section>
+  );
+}
+
+/** Süzgeç penceresi: durum, sahip, etiket ve satır yoğunluğu. Esc kapatır, odak düğmeye döner. */
+function FilterMenu(p: {
+  status: Status;
+  owner: string;
+  tagId: string;
+  owners: string[];
+  tags: TagView[];
+  active: number;
+  density: Density;
+  onStatus: (status: Status) => void;
+  onOwner: (owner: string) => void;
+  onTag: (id: string) => void;
+  onDensity: (density: Density) => void;
+  onClear: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: Event) => {
+      if (event instanceof KeyboardEvent) {
+        if (event.key !== "Escape") return;
+        setOpen(false);
+        button.current?.focus();
+        return;
+      }
+      if (root.current?.contains(event.target as Node)) return;
+      setOpen(false);
+    };
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [open]);
+
+  return (
+    <div className="picker" ref={root}>
+      <button
+        ref={button}
+        type="button"
+        className="btn btn--icon filterbtn"
+        aria-expanded={open}
+        aria-controls="chatlist-filters"
+        aria-label={p.active > 0 ? `Süzgeçler, ${p.active} etkin` : "Süzgeçler"}
+        title="Süzgeçler"
+        onClick={() => setOpen(!open)}
+      >
+        <Icon name="filter" />
+        {p.active > 0 && (
+          <span className="filterbtn__count" aria-hidden="true">
+            {p.active}
+          </span>
+        )}
+      </button>
+      {open && (
+        <div className="picker__panel card filtermenu" id="chatlist-filters">
+          <label>
+            Durum
+            <select value={p.status} onChange={(e) => p.onStatus(e.target.value as Status)}>
+              {STATUSES.map(([key, label]) => (
+                <option key={key} value={key}>
+                  {key === "" ? "Tümü" : label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Zoho sahibi
+            <select value={p.owner} onChange={(e) => p.onOwner(e.target.value)}>
+              <option value="">Tümü</option>
+              {p.owners.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+              <option value={NO_OWNER}>Sahibi yok</option>
+            </select>
+          </label>
+          {p.tags.length > 0 && (
+            <label>
+              Etiket
+              <select value={p.tagId} onChange={(e) => p.onTag(e.target.value)}>
+                <option value="">Tümü</option>
+                {p.tags.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <div className="filtermenu__field">
+            <span id="density-label">Satır yoğunluğu</span>
+            <div className="segmented" role="group" aria-labelledby="density-label">
+              {(
+                [
+                  ["compact", "Sıkı"],
+                  ["comfy", "Rahat"],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  className="segmented__btn"
+                  aria-pressed={p.density === key}
+                  onClick={() => p.onDensity(key)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <button type="button" className="link" onClick={p.onClear}>
+            Süzgeçleri temizle
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Etkin süzgeçler: tek tek kaldırılabilir çipler + hepsini temizle. */
+function FilterChips(p: {
+  line: string | null;
+  status: string | null;
+  owner: string | null;
+  tag: string | null;
+  onLine: () => void;
+  onStatus: () => void;
+  onOwner: () => void;
+  onTag: () => void;
+  onClear: () => void;
+  count: number;
+}) {
+  if (p.count === 0) return null;
+  const chips = [
+    p.line && (["Hat", p.line, p.onLine, "Hat"] as const),
+    p.status && (["Durum", p.status, p.onStatus, "Durum"] as const),
+    p.owner && (["Sahip", p.owner, p.onOwner, "Sahip"] as const),
+    p.tag && (["Etiket", p.tag, p.onTag, "Etiket"] as const),
+  ].filter((c) => !!c);
+  return (
+    <div className="fchips">
+      {chips.map(([key, value, remove, label]) => (
+        <span key={key} className="fchip">
+          <span className="fchip__text">
+            {label}: {value}
+          </span>
+          <button
+            type="button"
+            className="fchip__x"
+            aria-label={`${label} süzgecini kaldır`}
+            onClick={remove}
+          >
+            <Icon name="close" />
+          </button>
+        </span>
+      ))}
+      <button type="button" className="link fchips__clear" onClick={p.onClear}>
+        Temizle
+      </button>
+    </div>
   );
 }

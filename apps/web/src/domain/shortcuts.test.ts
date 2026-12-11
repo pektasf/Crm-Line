@@ -1,17 +1,116 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  appKeyAction,
+  G_TIMEOUT_MS,
   globalKeyAction,
+  isMacPlatform,
+  isPaletteKey,
   isTextEntry,
   listKeyAction,
+  modKeyLabel,
   readShortcutsOn,
+  shortcutGroups,
   shortcutsPrefValue,
   stepIndex,
+  viewAllowed,
+  type AppKeyState,
   type KeyTarget,
 } from "./shortcuts";
 
 const body: KeyTarget = { tagName: "BODY" };
 const key = (k: string, target: KeyTarget = body, extra = {}) => ({ key: k, target, ...extra });
+
+describe("appKeyAction", () => {
+  const st: AppKeyState = { enabled: true, role: "admin", pendingG: null, now: 10_000 };
+
+  it("? yardım, / hazır yanıt (Shift ile de: Türkçe klavye), N not, R yanıt", () => {
+    expect(appKeyAction(key("?", body, { shiftKey: true }), st).action).toEqual({ type: "help" });
+    expect(appKeyAction(key("/"), st).action).toEqual({ type: "composer", mode: "canned" });
+    expect(appKeyAction(key("/", body, { shiftKey: true }), st).action).toEqual({
+      type: "composer",
+      mode: "canned",
+    });
+    expect(appKeyAction(key("n"), st).action).toEqual({ type: "composer", mode: "note" });
+    expect(appKeyAction(key("R"), st).action).toEqual({ type: "composer", mode: "reply" });
+    expect(appKeyAction(key("n", body, { shiftKey: true }), st).consumed).toBe(false);
+  });
+
+  it("G + harf sayfaya gider; süre dolunca dizi biter", () => {
+    const g = appKeyAction(key("g"), st);
+    expect(g).toEqual({ action: null, pendingG: 10_000, consumed: true });
+    expect(appKeyAction(key("t"), { ...st, pendingG: 10_000, now: 10_500 }).action).toEqual({
+      type: "goto",
+      view: "follow",
+    });
+    // G sonrası K: Kullanıcılar (J/K'nın "önceki" eylemi tüketilir).
+    expect(appKeyAction(key("k"), { ...st, pendingG: 10_000, now: 10_500 })).toEqual({
+      action: { type: "goto", view: "users" },
+      pendingG: null,
+      consumed: true,
+    });
+    const late = { ...st, pendingG: 10_000, now: 10_000 + G_TIMEOUT_MS + 1 };
+    expect(appKeyAction(key("k"), late).consumed).toBe(false);
+  });
+
+  it("G sonrası tanınmayan harf tüketilmez (J listeye kalır)", () => {
+    expect(appKeyAction(key("j"), { ...st, pendingG: 10_000 })).toEqual({
+      action: null,
+      pendingG: null,
+      consumed: false,
+    });
+  });
+
+  it("danışman yönetici sayfasına G ile gidemez", () => {
+    expect(viewAllowed("users", "agent")).toBe(false);
+    expect(viewAllowed("users", "admin")).toBe(true);
+    const agent = { ...st, role: "agent" as const, pendingG: 10_000 };
+    expect(appKeyAction(key("k"), agent).action).toBeNull();
+  });
+
+  it("metin alanında, iletişim kutusunda, değiştiriciyle ve kapalıyken çalışmaz", () => {
+    expect(appKeyAction(key("n", { tagName: "TEXTAREA" }), st).consumed).toBe(false);
+    expect(appKeyAction(key("?", { tagName: "INPUT", type: "search" }), st).consumed).toBe(false);
+    expect(appKeyAction(key("n", { tagName: "DIV", inDialog: true }), st).consumed).toBe(false);
+    expect(appKeyAction(key("n", body, { ctrlKey: true }), st).consumed).toBe(false);
+    expect(appKeyAction(key("n", body, { isComposing: true }), st).consumed).toBe(false);
+    expect(appKeyAction(key("n"), { ...st, enabled: false }).consumed).toBe(false);
+    expect(appKeyAction(key("Enter"), st).consumed).toBe(false);
+  });
+});
+
+describe("isPaletteKey", () => {
+  it("Ctrl+K ve ⌘K; Alt/Shift veya ikisi birden değil", () => {
+    expect(isPaletteKey({ key: "k", ctrlKey: true })).toBe(true);
+    expect(isPaletteKey({ key: "K", metaKey: true })).toBe(true);
+    expect(isPaletteKey({ key: "k" })).toBe(false);
+    expect(isPaletteKey({ key: "k", ctrlKey: true, metaKey: true })).toBe(false);
+    expect(isPaletteKey({ key: "k", ctrlKey: true, shiftKey: true })).toBe(false);
+    expect(isPaletteKey({ key: "k", ctrlKey: true, altKey: true })).toBe(false);
+  });
+});
+
+describe("platform etiketi", () => {
+  it("Apple'da ⌘, diğerlerinde Ctrl", () => {
+    expect(isMacPlatform("MacIntel")).toBe(true);
+    expect(isMacPlatform("macOS")).toBe(true);
+    expect(isMacPlatform("Win32")).toBe(false);
+    expect(isMacPlatform(undefined)).toBe(false);
+    expect(modKeyLabel(true)).toBe("⌘");
+    expect(modKeyLabel(false)).toBe("Ctrl");
+    const palette = shortcutGroups(false)[0]!.items[0]!;
+    expect(palette.keys).toEqual(["Ctrl", "K"]);
+    expect(palette.single).toBe(false);
+  });
+
+  it("yardım listesi tek tuş kısayollarını işaretler", () => {
+    const singles = shortcutGroups(true)
+      .flatMap((g) => g.items)
+      .filter((i) => i.single)
+      .map((i) => i.keys.join("+"));
+    expect(singles).toEqual(expect.arrayContaining(["?", "J", "K", "N", "R", "/", "G+I"]));
+  });
+});
 
 describe("listKeyAction", () => {
   it("ok, Home/End ve Enter/Boşluk tuşlarını eşler", () => {

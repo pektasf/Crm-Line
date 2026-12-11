@@ -1,14 +1,18 @@
 /* Ortak arayüz parçaları: düğme, kart, avatar, hat tonu, rozet, nokta. */
 
+/* Düğme: md 36px (varsayılan), sm 28px, composer lg 40px. Bir satırda en çok bir primary. */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 8px 12px;
+  min-height: 36px;
+  padding: 0 14px;
   border: 1px solid var(--border-strong);
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-ui);
   font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
@@ -32,6 +36,10 @@
   color: var(--danger);
 }
 
+.btn--danger:hover:not(:disabled) {
+  background: var(--danger-bg);
+}
+
 .iconbtn {
   display: inline-grid;
   place-items: center;
@@ -39,7 +47,7 @@
   height: 36px;
   flex: none;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-md);
   background: transparent;
   cursor: pointer;
 }
@@ -79,9 +87,10 @@
   display: none;
 }
 
+/* Kart: düz (gölgesiz), 12px yarıçap. */
 .card {
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-lg);
   background: var(--surface);
 }
 
@@ -182,20 +191,6 @@
   --line-bg: #ebebf8;
 }
 
-.linetag {
-  display: inline-block;
-  max-width: 150px;
-  overflow: hidden;
-  padding: 1px 7px;
-  border-radius: 5px;
-  background: var(--line-bg, var(--hover));
-  color: var(--line, var(--text-2));
-  font-size: 11px;
-  font-weight: 700;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .wait,
 .badge,
 .count,
@@ -203,7 +198,8 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 1px 7px;
+  min-height: 20px;
+  padding: 0 8px;
   border: 1px solid transparent;
   border-radius: 999px;
   font-size: 11px;
@@ -261,6 +257,17 @@
   color: var(--accent);
 }
 
+.badge--info {
+  background: var(--info-bg);
+  color: var(--info);
+}
+
+.badge--warn {
+  border-color: var(--warn-line);
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
 .count {
   min-width: 20px;
   justify-content: center;
@@ -287,8 +294,13 @@
 
 .btn--sm {
   min-height: 28px;
-  padding: 4px 10px;
+  padding: 0 10px;
   font-size: var(--fs-sm);
+}
+
+.btn--sm .icon {
+  width: 14px;
+  height: 14px;
 }
 
 .btn .icon {

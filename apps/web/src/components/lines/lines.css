@@ -1,43 +1,200 @@
-/* Hatlar: hat kartı ve QR. */
+/* Hatlar (aşama 2): yeni hat kartı, araç çubuğu, tablo QR satırı, kart görünümü. */
 
+/* "Yeni hat aç" KPI kartı biçiminde form. */
+.kpi--form .kpi__text {
+  flex: 1;
+}
+
+.kpi__row {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.kpi__row select {
+  flex: 1;
+  min-width: 0;
+  min-height: 36px;
+}
+
+.kpi__note {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.kpi__note--warn {
+  color: var(--warn);
+}
+
+/* Araç çubuğu: durum süzgeci | arama | görünüm. */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+}
+
+.toolbar__tabs {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.toolbar__search {
+  flex: 1 1 200px;
+  max-width: 320px;
+  margin-left: auto;
+}
+
+.toolbar__view .segmented__btn {
+  padding: 0 var(--space-2);
+}
+
+.toolbar__view .icon {
+  width: 16px;
+  height: 16px;
+}
+
+/* İşlem hatası: araç çubuğunun altında kapatılabilir uyarı. */
+.inlinealert {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+  border: 1px solid var(--warn-line);
+  border-radius: var(--radius-md);
+  background: var(--warn-bg);
+  color: var(--warn);
+  font-size: var(--fs-ui);
+}
+
+.inlinealert .iconbtn {
+  width: 28px;
+  height: 28px;
+  margin-left: auto;
+  color: inherit;
+}
+
+.inlinealert .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.numwait {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* QR satırı / kart içi QR. */
+.qrrow td {
+  background: var(--bg);
+}
+
+.qrpanel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.qrpanel__code {
+  display: grid;
+  place-items: center;
+  width: 216px;
+  height: 216px;
+  flex: none;
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.qrpanel__code img {
+  width: 200px;
+  height: 200px;
+}
+
+.qrpanel__fail {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  color: var(--warn);
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+
+.qrpanel__steps {
+  display: grid;
+  gap: var(--space-1);
+  padding-left: var(--space-5);
+  color: var(--text-2);
+  font-size: var(--fs-ui);
+  list-style: decimal;
+}
+
+/* Kart görünümü. */
 .linegrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: var(--space-4);
 }
 
 .linecard {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 14px;
-  border-top: 4px solid var(--line);
+  gap: var(--space-3);
+  padding: var(--space-4);
 }
 
 .linecard header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-2);
+}
+
+.linecard h2 {
+  overflow: hidden;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.linecard__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+.linecard .qrpanel {
+  justify-content: center;
 }
 
 .linecard__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
   margin-top: auto;
 }
 
-.qr {
-  display: grid;
-  justify-items: center;
-  gap: 6px;
-  color: var(--muted);
-  font-size: 12px;
-  text-align: center;
+.linecard__actions .btn:first-child {
+  flex: 1;
 }
 
-.qr img {
-  width: 220px;
-  height: 220px;
+.lines-integration .zohocard {
+  margin-bottom: 0;
+}
+
+@media (max-width: 760px) {
+  .toolbar__view {
+    display: none;
+  }
+
+  .toolbar__search {
+    max-width: none;
+  }
 }

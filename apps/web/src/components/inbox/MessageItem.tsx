@@ -46,7 +46,7 @@ export function MessageItem({
 }) {
   const out = message.direction === "out";
   const tick = out && message.delivery ? TICKS[message.delivery] : null;
-  return (
+  const bubble = (
     <div className={out ? "msg msg--out" : "msg"}>
       {message.type === "media" && <Media message={message} onImage={onImage} />}
       {message.text && <span className="msg__text">{message.text}</span>}
@@ -59,5 +59,15 @@ export function MessageItem({
         )}
       </span>
     </div>
+  );
+  // Gönderilemedi: koyu yeşil balon üstünde kırmızı okunmaz; uyarı balonun altında, kum zeminde.
+  if (message.delivery !== "failed" || !out) return bubble;
+  return (
+    <>
+      {bubble}
+      <p className="msg__failed">
+        <Icon name="alert" /> Gönderilemedi
+      </p>
+    </>
   );
 }

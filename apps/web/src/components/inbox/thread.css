@@ -1,4 +1,4 @@
-/* Sohbet: başlık, mesaj akışı, gün çipi, mesaj balonu, teslim işareti. */
+/* Sohbet: başlık (64px), ortalanmış mesaj sütunu, gün çipi, balonlar, iç not kartı. */
 
 .thread {
   display: flex;
@@ -6,92 +6,138 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  background: var(--bg);
 }
 
 .thread__head {
   display: flex;
+  flex: none;
   align-items: center;
-  gap: 10px;
-  min-height: 72px;
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--border-strong);
+  gap: var(--space-3);
+  height: var(--pane-head-h);
+  padding: 0 var(--space-6);
+  border-bottom: 1px solid var(--border);
   background: var(--surface);
 }
 
-.thread__head h2,
-.thread__head p {
+/* Başlıkta kare avatar (referans); fotoğraf yoksa koyu zemin + beyaz baş harf (17.74:1). */
+.thread__head > .avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-md);
+  background: var(--text);
+  color: var(--on-ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.thread__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.thread__title h2 {
+  min-width: 0;
   overflow: hidden;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.thread__head h2 {
-  text-overflow: ellipsis;
+.thread__title .linepill,
+.thread__title .badge {
+  flex: none;
 }
 
 .thread__head p {
   display: flex;
-  gap: 8px;
-  align-items: center;
-  font-size: 12px;
+  overflow: hidden;
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+}
+
+.thread__head p > .muted {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .thread__back {
   display: none;
 }
 
-.thread__head h2,
-.thread__head p > .muted {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.thread__head p > .linetag {
-  flex: none;
-}
-
 .thread__messages {
-  display: flex;
   flex: 1;
-  flex-direction: column;
-  gap: 6px;
-  padding: 16px 24px;
+  min-height: 0;
+  padding: var(--space-6);
   overflow-y: auto;
+}
+
+/* Mesaj sütunu: en çok 768px, ortada; giriş hareketi yalnız transform + opacity. */
+.thread__column {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: var(--thread-max);
+  margin-inline: auto;
+  animation: view-enter var(--dur-slow) var(--ease);
 }
 
 .thread__item {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-3);
+}
+
+.thread__none {
+  align-self: center;
+  margin-top: var(--space-8);
+  color: var(--muted);
+  font-size: var(--fs-sm);
 }
 
 .daychip {
   align-self: center;
-  margin: 8px 0;
   padding: 2px 10px;
-  border-radius: 999px;
-  background: var(--hover);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
   color: var(--muted);
-  font-size: 12px;
+  font-size: 11.5px;
 }
 
+/* Gelen: beyaz kart, sol alt köşe küçük. */
 .msg {
   display: flex;
   align-self: flex-start;
   flex-direction: column;
   gap: 4px;
-  max-width: min(65ch, 85%);
-  padding: 8px 11px;
+  max-width: min(64ch, 80%);
+  padding: 10px 14px;
   border: 1px solid var(--border);
-  border-radius: 4px 14px 14px;
+  border-radius: var(--radius-xl) var(--radius-xl) var(--radius-xl) 4px;
   background: var(--surface);
+  line-height: 1.5;
 }
 
+/* Giden: dolu vurgu, beyaz metin; sağ alt köşe küçük. */
 .msg--out {
   align-self: flex-end;
-  border-color: var(--accent-line);
-  border-radius: 14px 4px 14px 14px;
-  background: var(--accent-weak);
+  border-color: var(--bubble-out-bg);
+  border-radius: var(--radius-xl) var(--radius-xl) 4px var(--radius-xl);
+  background: var(--bubble-out-bg);
+  color: var(--bubble-out-fg);
+}
+
+.msg--out .msg__meta {
+  color: var(--bubble-out-meta);
+}
+
+.msg--out .msg__file,
+.msg--out a {
+  color: var(--bubble-out-fg);
 }
 
 .msg__text {
@@ -103,6 +149,7 @@
   align-self: flex-end;
   color: var(--muted);
   font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
 
 .msg__image {
@@ -116,7 +163,7 @@
   display: block;
   max-width: 100%;
   max-height: 320px;
-  border-radius: 8px;
+  border-radius: 10px;
 }
 
 .msg audio {
@@ -137,16 +184,89 @@
   color: var(--warn);
 }
 
+.msg--out .msg__missing {
+  color: var(--bubble-out-fg);
+}
+
+.msg__failed {
+  display: inline-flex;
+  align-self: flex-end;
+  align-items: center;
+  gap: 4px;
+  margin-top: calc(var(--space-2) * -1);
+  color: var(--danger);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.msg__failed .icon {
+  width: 14px;
+  height: 14px;
+}
+
 .tick {
   margin-left: 5px;
 }
 
+/* Teslim: koyu balonda "okundu/dinlendi" açık mint ve kalın; metin title + aria-label'da. */
 .tick--read,
 .tick--played {
+  color: var(--bubble-out-read);
+  font-weight: 700;
+}
+
+.msg:not(.msg--out) .tick--read,
+.msg:not(.msg--out) .tick--played {
   color: var(--tick-read);
 }
 
 .tick--failed {
-  color: var(--danger);
   font-weight: 700;
+}
+
+/* İç not kartı: tam genişlik amber; WhatsApp'a giden balondan bir bakışta ayrışır. */
+.notecard {
+  display: grid;
+  gap: 4px;
+  padding: var(--space-3) 14px;
+  border: 1px solid var(--caution-line);
+  border-radius: var(--radius-lg);
+  background: var(--caution-bg);
+}
+
+.notecard__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--caution);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.notecard__head .icon {
+  width: 12px;
+  height: 12px;
+}
+
+.notecard__head time {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+
+.notecard__text {
+  color: var(--text);
+  font-size: 13.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@keyframes view-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
 }

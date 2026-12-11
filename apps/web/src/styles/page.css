@@ -4,48 +4,164 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--space-5);
   min-height: 0;
-  padding: 24px;
+  padding: var(--space-6);
   overflow-y: auto;
 }
 
-.page > * {
+/* İçerik genişliği en çok 1280px, ortada (Takip, Hatlar). */
+.page > :not(.sr-only) {
   flex: none;
+  width: 100%;
+  max-width: var(--page-max);
+  margin-inline: auto;
+}
+
+.page--center {
+  justify-content: center;
+}
+
+/* Çevrimdışı: son veri gri tonda kalır, metin rengi korunur (saydamlık yok). */
+.page--stale .card {
+  filter: grayscale(0.85);
 }
 
 .stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-4);
 }
 
-.stat {
+.stats--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+/* KPI kartı (components/ui/Kpi.tsx). */
+.kpi {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 88px;
+  padding: var(--space-4);
+}
+
+.kpi__text {
   display: grid;
-  padding: 14px;
+  gap: 6px;
+  min-width: 0;
 }
 
-.stat span {
+.kpi__label {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
-.stat b {
-  font-size: 26px;
+.kpi__value {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+  color: var(--text);
+  font-size: var(--fs-2xl);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
 }
 
-.stat--bad {
-  border-color: var(--warn-line);
+.kpi__suffix {
+  color: var(--muted);
+  font-size: var(--fs-md);
+  font-weight: 500;
+}
+
+.kpi__value .badge {
+  align-self: center;
+}
+
+.kpi__tile {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: var(--radius-md);
+  background: var(--accent-weak);
+  color: var(--accent);
+}
+
+.kpi__tile .icon {
+  width: 20px;
+  height: 20px;
+}
+
+.kpi--danger .kpi__tile {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.kpi--danger .kpi__value {
+  color: var(--danger);
+}
+
+.kpi--caution .kpi__tile {
+  background: var(--caution-bg);
+  color: var(--caution);
+}
+
+.kpi--caution .kpi__value {
+  color: var(--caution);
+}
+
+.kpi--warn .kpi__tile {
   background: var(--warn-bg);
   color: var(--warn);
 }
 
+/* İki sütunlu bölüm (Takip: bekleyenler 2fr + hatlar 1fr). */
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-4);
+}
+
+/* Tablo kartı: başlık (52px) + yatay kayan tablo. */
 .tablecard {
-  overflow-x: auto;
+  overflow: hidden;
 }
 
 .tablecard h2 {
   padding: 12px 14px 4px;
+}
+
+.cardhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 52px;
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--border);
+}
+
+.tablecard .cardhead h2 {
+  padding: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+.cardhead p {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.tablecard__scroll {
+  overflow-x: auto;
 }
 
 table {
@@ -70,8 +186,131 @@ tr:last-child td {
   border-bottom: 0;
 }
 
+/* Aşama 2 tablo görünümü (.datatable): büyük harf başlık, gri başlık satırı, 48px satır. */
+.datatable {
+  font-size: var(--fs-ui);
+}
+
+.datatable th {
+  height: 36px;
+  padding: 0 var(--space-4);
+  background: var(--bg);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.datatable td {
+  padding: var(--space-3) var(--space-4);
+  vertical-align: middle;
+}
+
+.datatable .num {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.datatable .act {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.datatable .act .btn + .btn {
+  margin-left: var(--space-2);
+}
+
+.datatable .link {
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.datatable .link:hover {
+  text-decoration: underline;
+}
+
+.datatable .linepill {
+  max-width: 180px;
+}
+
+.cell-clip {
+  display: block;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cell-sub {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
 .person {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.tablecard .empty {
+  padding: var(--space-8) var(--space-4);
+}
+
+@media (max-width: 1199px) {
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .stats,
+  .stats--3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .stats--3 > :last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 560px) {
+  .stats,
+  .stats--3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Tembel sayfa iskeleti (components/shell/PageBoundary.tsx): sabit ölçü, yerleşim kaymaz. */
+.pageskel__stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--space-4);
+}
+
+.pageskel__stat {
+  display: grid;
+  align-content: center;
+  gap: var(--space-3);
+  height: 88px;
+  padding: var(--space-4);
+}
+
+.pageskel__table {
+  display: grid;
+}
+
+.pageskel__row {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
+  align-items: center;
+  gap: var(--space-4);
+  height: 48px;
+  padding: 0 var(--space-4);
+  border-bottom: 1px solid var(--border);
+}
+
+.pageskel__row:last-child {
+  border-bottom: 0;
 }

@@ -15,5 +15,6 @@
 @import "../components/lines/lines.css";
 @import "./forms.css";
 @import "../components/auth/login.css";
+@import "../components/shell/overlay.css";
 @import "./responsive.css";
 @import "../components/inbox/notes.css";

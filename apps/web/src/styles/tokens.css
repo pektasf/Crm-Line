@@ -16,16 +16,18 @@
   --p-sand-150: #efece6;
   --p-sand-200: #e4e1d8;
   --p-sand-300: #d4d1c8;
+  --p-sand-500: #8f8b80; /* girdi kenarı: beyazda 3.40, kumda 3.18 */
   --p-white: #ffffff;
   --p-black: #000000;
 
   --p-ink-900: #111827;
   --p-ink-700: #374151;
-  --p-ink-500: #6b7280;
+  --p-ink-500: #5b6270; /* aşama 2: #6b7280 hover/seçili zeminde AA altındaydı */
 
   --p-green-950: #0e1512; /* obsidiyen */
   --p-green-900: #143326;
   --p-green-850: #1f3a2d;
+  --p-green-650: #2b7a50; /* rail etkin hap: beyaz 5.25, rail 3.53 */
   --p-green-800: #1b4332;
   --p-green-600: #2f855a;
   --p-green-500: #2d6a4f;
@@ -42,11 +44,13 @@
   --p-amber-50: #fdf4dc;
   --p-amber-200: #ecd193;
   --p-amber-300: #f2c46d;
+  --p-amber-600: #b7791f;
   --p-amber-800: #7a4b00;
   --p-red-700: #b91c1c;
   --p-red-50: #fef2f2;
   --p-blue-800: #1d4e89;
   --p-blue-600: #1d6fd1;
+  --p-blue-50: #e8f0f9;
 
   /* ---- 2) anlamsal ---- */
   --bg: var(--p-sand-50);
@@ -54,6 +58,7 @@
   --hover: var(--p-sand-150);
   --border: var(--p-sand-200);
   --border-strong: var(--p-sand-300);
+  --border-input: var(--p-sand-500);
 
   --text: var(--p-ink-900);
   --text-2: var(--p-ink-700);
@@ -65,6 +70,9 @@
   --accent-weak: var(--p-green-100);
   --accent-line: var(--p-green-300);
   --on-accent: var(--p-white);
+  /* Dolu vurgu üstünde ikincil metin (sekme sayısı): karışık #d1d9d6, 7.71:1. */
+  --on-accent-soft: rgb(255 255 255 / 80%);
+  --on-ink: var(--p-white);
 
   --warn: var(--p-rust-800);
   --warn-bg: var(--p-rust-50);
@@ -74,10 +82,16 @@
   --danger-bg: var(--p-red-50);
   --on-danger: var(--p-white);
   --info: var(--p-blue-800);
+  --info-bg: var(--p-blue-50);
   /* Dikkat (bekleme ≥15 dk): amber; uyarı (--warn, pas) ve kritikten (--danger) ayrıdır. */
   --caution: var(--p-amber-800);
   --caution-bg: var(--p-amber-50);
   --caution-line: var(--p-amber-200);
+  /* Not modu çerçevesi: bileşen kontrastı (≥3:1) için koyu amber. */
+  --caution-strong: var(--p-amber-600);
+  /* Dolu "Notu kaydet" düğmesi: beyaz metin 7.41:1. */
+  --caution-solid: var(--p-amber-800);
+  --on-caution: var(--p-white);
 
   --status-ok: var(--p-green-600);
   --status-off: var(--p-rust-500);
@@ -85,7 +99,16 @@
   --media-bg: var(--p-black);
   --skeleton: var(--p-sand-150);
   --scrim: rgb(17 24 39 / 75%);
-  --shadow: 0 8px 24px rgb(17 24 39 / 12%);
+  --shadow-xs: 0 1px 2px rgb(17 24 39 / 6%);
+  --shadow-md: 0 8px 24px rgb(17 24 39 / 12%);
+  --shadow-lg: 0 24px 48px rgb(17 24 39 / 18%);
+  --shadow: var(--shadow-md);
+
+  /* Giden mesaj balonu: dolu vurgu, beyaz metin. */
+  --bubble-out-bg: var(--accent);
+  --bubble-out-fg: var(--p-white);
+  --bubble-out-meta: var(--p-green-300);
+  --bubble-out-read: var(--p-green-200);
 
   --focus: var(--accent);
   --focus-on-dark: var(--p-green-200);
@@ -102,8 +125,9 @@
   --space-12: 48px;
 
   --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
   --radius-pill: 999px;
   --radius: var(--radius-md);
 
@@ -123,10 +147,11 @@
   --font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
   --fs-xs: 11px;
   --fs-sm: 12.5px;
+  --fs-ui: 13px;
   --fs-md: 14px;
   --fs-lg: 16px;
   --fs-xl: 20px;
-  --fs-2xl: 28px;
+  --fs-2xl: 24px;
 
   /* ---- 3) bileşen ---- */
   --rail-bg: var(--p-green-950);
@@ -134,19 +159,35 @@
   --rail-fg-strong: var(--p-white);
   --rail-fg-muted: var(--p-mist-500);
   --rail-line: rgb(255 255 255 / 8%);
+  --rail-avatar-line: rgb(255 255 255 / 12%);
   --rail-hover-bg: rgb(255 255 255 / 6%);
-  --rail-active-bg: var(--p-green-850);
-  --rail-indicator: var(--p-green-200);
-  --rail-badge-bg: var(--p-amber-300);
-  --rail-badge-fg: var(--p-green-950);
-  --rail-w: 64px;
-  --rail-w-open: 216px;
+  --rail-active-bg: var(--p-green-650);
+  --rail-brand-bg: var(--p-green-200);
+  --rail-brand-fg: var(--p-green-950);
+  --rail-badge-bg: rgb(255 255 255 / 10%);
+  --rail-badge-fg: var(--p-mist-300);
+  --rail-badge-active-bg: rgb(0 0 0 / 20%);
+  --rail-badge-wait-bg: var(--p-amber-300);
+  --rail-badge-wait-fg: var(--p-green-950);
+  --rail-badge-warn-bg: var(--p-rust-200);
+  --rail-badge-warn-fg: var(--p-green-950);
+  --rail-w: 68px;
+  --rail-w-open: 224px;
   --rail-w-narrow: 56px;
 
-  --topbar-h: 48px;
+  --topbar-h: 52px;
+  --pane-head-h: 64px;
+  --list-w: 360px;
+  --drawer-w: 360px;
+  --thread-max: 768px;
+  --page-max: 1280px;
 
-  /* Sohbet listesi satırı (rahat yoğunluk); iskelet ve content-visibility aynı ölçüyü kullanır. */
-  --chatrow-h: 60px;
+  /*
+   * Sohbet listesi satırı: sıkı (varsayılan, tek satır önizleme) 86px, rahat (iki satır) 104px.
+   * İskelet ve content-visibility aynı ölçüyü kullanır.
+   */
+  --chatrow-h: 86px;
+  --chatrow-h-comfy: 104px;
   --chatrow-selected: var(--accent);
 
   color-scheme: light;

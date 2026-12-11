@@ -1,7 +1,9 @@
 import { useState } from "react";
 
+import { initials } from "../../domain/format";
 import { RAIL_PREF_KEY, readRailOpen } from "../../domain/shell";
 import { viewHash, type View } from "../../lib/route";
+import type { Role } from "../../services/api";
 import { Icon } from "../ui/Icon";
 import { Mark } from "../ui/Mark";
 import { NAV } from "./nav";
@@ -14,16 +16,29 @@ function storedOpen() {
   }
 }
 
-/** Koyu yan menü: daralmış 64px, genişlemiş 216px; tercih tarayıcıda saklanır. */
+export type RailCounts = { unread: number; waiting: number; lineAlerts: number };
+
+/** Bölüm rozetleri: renk tek başına değil, sayı + ekran okuyucu metniyle. */
+const BADGE: Partial<Record<View, { key: keyof RailCounts; tone: string; sr: string }>> = {
+  inbox: { key: "unread", tone: "", sr: " okunmamış" },
+  follow: { key: "waiting", tone: " rail__badge--wait", sr: " bekleyen" },
+  lines: { key: "lineAlerts", tone: " rail__badge--warn", sr: " bağlı olmayan hat" },
+};
+
+const ROLE_LABEL: Record<Role, string> = { admin: "Yönetici", agent: "Danışman" };
+
+/** Koyu yan menü: daralmış 68px, genişlemiş 224px; tercih tarayıcıda saklanır. */
 export function Rail({
   view,
-  waiting,
+  counts,
   name,
+  role,
   onLogout,
 }: {
   view: View;
-  waiting: number;
+  counts: RailCounts;
   name: string;
+  role: Role;
   onLogout: () => void;
 }) {
   const [open, setOpen] = useState(storedOpen);
@@ -40,51 +55,70 @@ export function Rail({
   return (
     <nav className={open ? "rail rail--open" : "rail"} aria-label="Bölümler">
       <div className="rail__brand">
-        <Mark />
+        <span className="rail__tile">
+          <Mark />
+        </span>
         <span className="rail__word" aria-hidden="true">
           izgi
         </span>
+        <button
+          type="button"
+          className="rail__toggle"
+          aria-expanded={open}
+          aria-controls="rail-items"
+          aria-label={open ? "Menüyü daralt" : "Menüyü genişlet"}
+          title={open ? "Menüyü daralt" : "Menüyü genişlet"}
+          onClick={toggle}
+        >
+          <Icon name="chevron" />
+        </button>
       </div>
       <ul className="rail__items" id="rail-items">
-        {NAV.map(({ view: key, icon, label }) => (
-          <li key={key}>
-            <a
-              href={viewHash(key)}
-              className="rail__btn"
-              aria-current={view === key ? "page" : undefined}
-              title={open ? undefined : label}
-            >
-              <Icon name={icon} />
-              <span className="rail__label">{label}</span>
-              {key === "follow" && waiting > 0 && (
-                <span className="rail__badge">
-                  {waiting}
-                  <span className="sr-only"> bekleyen</span>
-                </span>
-              )}
-            </a>
-          </li>
-        ))}
+        {NAV.map(({ view: key, icon, label }) => {
+          const badge = BADGE[key];
+          const count = badge ? counts[badge.key] : 0;
+          return (
+            <li key={key}>
+              <a
+                href={viewHash(key)}
+                className="rail__btn"
+                aria-current={view === key ? "page" : undefined}
+                title={open ? undefined : label}
+              >
+                <Icon name={icon} />
+                <span className="rail__label">{label}</span>
+                {badge && count > 0 && (
+                  <span className={`rail__badge${badge.tone}`}>
+                    {count > 99 ? "99+" : count}
+                    <span className="sr-only">{badge.sr}</span>
+                  </span>
+                )}
+              </a>
+            </li>
+          );
+        })}
       </ul>
       <span className="rail__spacer" />
-      <button
-        type="button"
-        className="rail__btn rail__toggle"
-        aria-expanded={open}
-        aria-controls="rail-items"
-        onClick={toggle}
-        title={open ? undefined : "Menüyü genişlet"}
-      >
-        <Icon name="chevron" />
-        <span className="rail__label">{open ? "Menüyü daralt" : "Menüyü genişlet"}</span>
-      </button>
-      <p className="rail__user" title={name}>
-        {name}
-      </p>
-      <button type="button" className="rail__btn" onClick={onLogout} title={`Çıkış (${name})`}>
-        <Icon name="logout" />
-        <span className="rail__label">Çıkış</span>
-      </button>
+      <div className="rail__foot">
+        <span className="rail__avatar" aria-hidden="true" title={name}>
+          {initials(name)}
+        </span>
+        <p className="rail__user">
+          <span className="rail__name" title={name}>
+            {name}
+          </span>
+          <span className="rail__role">{ROLE_LABEL[role]}</span>
+        </p>
+        <button
+          type="button"
+          className="rail__logout"
+          onClick={onLogout}
+          aria-label="Çıkış yap"
+          title={`Çıkış (${name})`}
+        >
+          <Icon name="logout" />
+        </button>
+      </div>
     </nav>
   );
 }
