@@ -4,6 +4,8 @@ Durum: aşama 3 çıktısı (2026-12-11). Uygulayıcı: dilim 4–8'i yazacak mo
 
 Dayanak: `docs/adr/ADR-017-tasarim-sistemi-ve-belirtecler.md` (mimari ve gerekçe), `docs/devir/tasarim-asama1.md` (tasarım dili ve taslaklar), `docs/devir/tasarim-asama2-notlar.md` (uygulanan değerler, kontrast, sınıf eşlemesi), `docs/devir/tasarim-hat-ve-kullanici.md` (Hatlar/Kullanıcılar ayrım kuralı). Kurallar için tek kaynak `AGENTS.md`'dir; burada tekrarlanan kural yoktur, yalnız tasarıma uygulanışı vardır.
 
+**Dilim 9 (2026-12-11):** tasarım dili v2 `docs/design/tasarim-dili-v2.md`; aşağıdaki §0.6, §1.2, §3.1, §3.2, §3.10–§3.15 güncellendi. Çelişkide v2 belgesi ve bu güncel hâl geçerlidir.
+
 Belge sırası: §0 değişmez kurallar → §1 belirteçler → §2 sayfa iskeleti → §3 bileşen kuralları → §4–§8 dilim başına ekranlar → §9 açık noktalar → §10 PR kontrol listesi.
 
 ---
@@ -15,7 +17,7 @@ Belge sırası: §0 değişmez kurallar → §1 belirteçler → §2 sayfa iskel
 3. **CSP:** JSX'te `style={…}` yok, satır içi betik yok, `data:` kaynak yok, dış yazı tipi yok. Dinamik genişlik gerekiyorsa SVG `width` özniteliği kullanılır (§3.11).
 4. **Renk:** bileşen CSS'i yalnız anlamsal/bileşen belirteçlerini kullanır (§1). Ham `--p-*` yalnız `tokens.css`'te; istisna `.line-tone-*` ve `.tag--*` paletleri. Yeni renk gerekiyorsa önce `tokens.css`'e anlamsal belirteç eklenir ve kontrastı §10 tablosuna yazılır.
 5. **Erişilebilirlik:** metin ≥ 4.5:1, bileşen/kenar/grafik ≥ 3:1. Renk tek başına anlam taşımaz: durum = renk + ikon + metin. Her etkileşimli öğe klavyeyle erişilir, odak halkası görünür. İkon düğmelerinin `aria-label`'ı vardır.
-6. **Hareket:** yalnız `transform` ve `opacity`, 120–240 ms (`--dur-fast`, `--dur`, `--dur-slow`, `--ease`). `prefers-reduced-motion` genel kuralı (`styles/responsive.css`) her şeyi kapatır; yeni animasyon için ek kural gerekmez.
+6. **Hareket:** yalnız `transform` ve `opacity`, 140–280 ms (`--dur-fast`, `--dur`, `--dur-slow`; eğri `--ease-out`, açılma/daralma `--ease-in-out`). Üzerine gelme zemini durum katmanıyla (`::after`, opaklık) gelir. Tek istisna rail genişlik geçişi (#61). `prefers-reduced-motion` genel kuralı (`styles/responsive.css`) her şeyi kapatır; yeni animasyon için ek kural gerekmez.
 7. **Sınıf adları korunur.** Değiştirilen her sınıf PR açıklamasında eski → yeni tablosuyla verilir.
 8. **Gerçek ad/numara yok.** Örnek veri gerekiyorsa "Uydurma Kişi 1" biçimi; depoya giren test verisi de buna uyar.
 9. **Metin dili:** Türkçe, cümle düzeni; "kota" kelimesi kullanılmaz ("gönderim sınırı"). Düğme metni fiil: "Hat aç", "Bağla", "Kes", "Yeniden dene".
@@ -59,7 +61,10 @@ Belge sırası: §0 değişmez kurallar → §1 belirteçler → §2 sayfa iskel
 | Yarıçap | `--radius-sm` 6, `--radius-md` 8 (düğme, girdi), `--radius-lg` 12 (kart), `--radius-xl` 16 (balon, palet), `--radius-pill` |
 | Yazı | `--fs-xs` 11 (büyük harf etiket, rozet), `--fs-sm` 12.5, `--fs-ui` 13 (tablo, düğme), `--fs-md` 14 (gövde), `--fs-lg` 16, `--fs-xl` 20, `--fs-2xl` 24 (KPI değeri) |
 | z-index | `--z-raised` 1, `--z-drawer` 10, `--z-popover` 20, `--z-overlay` 30, `--z-modal` 40, `--z-toast` 50 |
-| Hareket | `--dur-fast` 120 ms, `--dur` 200 ms, `--dur-slow` 240 ms, `--ease` `cubic-bezier(0.16,1,0.3,1)` |
+| Hareket | `--dur-fast` 140 ms, `--dur` 200 ms, `--dur-slow` 280 ms, `--ease-out` `cubic-bezier(0.22,0.61,0.36,1)` (`--ease` buna bağlı), `--ease-in-out` `cubic-bezier(0.4,0,0.2,1)` (dilim 9) |
+| İkon | `--icon-stroke` 1.6, `--icon-stroke-sm` 1.85 (≤14px); CSS `stroke-width` özniteliği ezer |
+| Yüzey | `--shadow-card` (kart), `--shadow-raised` (açılan form kartı), `--surface-sunken` (kart içi gömük blok), `--row-hover` (tablo satırı), `--radius-control` 8, `--radius-card` 12, `--fs-card-title` 15 |
+| Rail | `--rail-item-h` 40, `--rail-item-radius` 10, `--rail-icon` 18, `--rail-active-shadow`, `--rail-hover-bg` %7 |
 
 ### 1.3 Yerleşim belirteçleri
 
@@ -95,10 +100,12 @@ Kırılma noktaları (yalnız bunlar): **1199px** (çekmece örtüye döner, `sp
 
 | Sınıf | Ölçü | Kullanım |
 | --- | --- | --- |
-| `.btn` | 36px, dolgu 0 14, `--radius-md`, 13px/600 | İkincil eylem |
-| `.btn.btn--primary` | aynı, dolu `--accent` | Satır/kart başına **en çok bir** birincil |
-| `.btn.btn--danger` | metin `--danger`, hover `--danger-bg` | Yıkıcı (Kes, Askıya al); `window.confirm` ile |
-| `.btn.btn--sm` | 28px, dolgu 0 10, 12.5px, ikon 14 | Tablo eylemleri, kart içi |
+| `.btn` | 36px, dolgu 0 16, `--radius-control`, 13px/600 | İkincil eylem (kenarlı) |
+| `.btn.btn--primary` | aynı, dolu `--accent` | Kart başına **en çok bir** birincil; yapılmış bir şeyi yinelemek ("Yeniden bağlan") birincil değildir |
+| `.btn.btn--ghost` | kenarsız, `--text-2` | Üçüncül: Vazgeç, Çıkış |
+| `.btn.btn--danger` | metin `--danger`, kenar `--danger-line`, üzerine gelme `--danger-bg` | Yıkıcı (Kes, Askıya al); `window.confirm` ile |
+| `.btn.btn--sm` / `.btn--lg` | 28px (ikon 14) / 40px | Tablo eylemleri / tek başına ana eylem |
+| `.btn.btn--block` | tam genişlik | **Yalnız gerekçeyle** (dar ekranda tek eylem, giriş formu); başka yolla tam genişlik verilmez (statik test) |
 | `.iconbtn` | 36×36, zeminsiz | Kapat, menü; `aria-label` zorunlu |
 | `.link` | altı çizili vurgu metni | Satır içi bağlantı/eylem |
 
@@ -106,7 +113,7 @@ Kırılma noktaları (yalnız bunlar): **1199px** (çekmece örtüye döner, `sp
 
 ### 3.2 Rozet (`components/ui/Badge.tsx`)
 
-`<Badge tone icon>metin</Badge>`; 20px yükseklik, hap, 11px/700, ikon 12px. **İkon ve metin her zaman verilir** (yalnız sayaç `accent` ikonsuz olabilir).
+`<Badge tone icon>metin</Badge>`; 20px yükseklik, hap, 11px/600 (dilim 9), ikon 12px. **İkon ve metin her zaman verilir** (yalnız sayaç `accent` ikonsuz olabilir).
 
 | Ton | Görünüm | Anlam |
 | --- | --- | --- |
@@ -173,7 +180,8 @@ Sayılı süzgeç: `<div className="seg" role="group" aria-label="…">` + `<but
 </section>
 ```
 
-- `cardhead` en az 52px, başlık 14/600, alt başlık 12.5 soluk.
+- `cardhead` en az 56px, yatay dolgu 20; başlık 15/600 (`--fs-card-title`), alt başlık 12.5 soluk. İsteğe bağlı solda 32px ikon karosu (`cardhead__title` > `cardhead__icon` + `div`), sağda `cardhead__actions`.
+- Satır üzerine gelme zemini `--row-hover`; ilk/son hücre yatay dolgusu 20 (başlıkla hizalı).
 - `datatable th`: 36px, `--bg` zemin, 11px büyük harf, harf aralığı 0.05em, `white-space: nowrap`. `td`: dolgu 12/16, 13px, dikey orta.
 - Sayısal sütun `className="num"` (sağa, tabular). Eylem sütunu `className="act"` (sağa), başlığı `<span className="sr-only">Eylem</span>`, düğmeler `btn btn--sm`, her birinin `aria-label`'ı satırı adlandırır ("Uydurma Kişi 1 sohbetini aç").
 - Uzun metin `<span className="cell-clip">` (220px, üç nokta) + `title`; ikinci satır `<span className="cell-sub">`.
@@ -183,7 +191,7 @@ Sayılı süzgeç: `<div className="seg" role="group" aria-label="…">` + `<but
 
 ### 3.11 Kart ve çubuk
 
-- **Kart:** `.card` (kenar `--border`, 12px yarıçap, gölgesiz). İçerik kartı dolgu 16. Kart başlığı `h2` 14/600. Kart görünümü ızgarası `repeat(auto-fill, minmax(280px, 1fr))`, aralık 16 (`.linegrid` örneği). Kartın üstüne renk şeridi konmaz.
+- **Kart:** `.card` (kenar `--border`, 12px yarıçap, `--shadow-card` çok hafif gölge; dilim 9). Gövde `.cardbody` (16/20), kart içi bölüm `.cardsection` (üst ayırıcı + 11px büyük harf `cardsection__title`). İki durum tek rozette birleşmez: `dl.statuslist` "etiket — rozet — açıklama". İçerik kartı dolgu 16. Kart başlığı `h2` 14/600. Kart görünümü ızgarası `repeat(auto-fill, minmax(280px, 1fr))`, aralık 16 (`.linegrid` örneği). Kartın üstüne renk şeridi konmaz.
 - **Çubuk (BarRow, dilim 4 ve 7'de yazılacak, `components/ui/BarRow.tsx`):**
   - Yapı: `<div className="barrow"><span className="barrow__label">Etiket</span><svg className="barrow__track" viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect className="barrow__bg" width="100" height="8" rx="4"/><rect className={`barrow__fill barrow__fill--${tone}`} width={pct} height="8" rx="4"/></svg><span className="barrow__value">62 / 100</span></div>`.
   - Genişlik **SVG `width` özniteliğiyle** verilir (CSP: `style=` yok). `pct` 0–100'e kırpılır; değer 0 ise dolgu çizilmez.
@@ -197,12 +205,13 @@ Sayılı süzgeç: `<div className="seg" role="group" aria-label="…">` + `<but
 | Durum | Bileşen | Kural |
 | --- | --- | --- |
 | Yükleniyor | `Skeleton` / `.pageskel__*` | Sabit yükseklik (KPI 88, satır 48, liste satırı 86/104); `aria-busy` + `sr-only` "Yükleniyor" |
-| Boş | `<EmptyState icon title description compact>` | Başlık: ne yok ("Henüz hat yok"); açıklama: neden/sonraki adım; en çok bir düğme |
+| Boş | `<EmptyState icon title description compact>` | Başlık: ne yok ("Henüz hat yok"); açıklama: neden/sonraki adım; en çok bir düğme. Sayfalarda `compact` yatay ve sol hizalı (36px kare karo); ortalı büyük biçim yalnız tam sayfa boşlukta |
 | Süzgeç boş | aynı, `icon="filter"` | "Bu süzgeçle … yok" + "Süzgeci temizle" |
 | Hata | `<EmptyState alert icon="alert" …>` (`role="alert"`) | "… alınamadı" + `Yeniden dene` (`icon="refresh"`), yeniden yükleme fonksiyonunu çağırır |
 | İşlem hatası | `<p className="inlinealert" role="alert">` | Araç çubuğunun altında, kapat düğmeli (Hatlar örneği) |
 | Çevrimdışı | `page--stale` + üst çubuk "Bağlantı kopuk" | Veri gri, değiştiren eylemler `disabled` |
 | Kapatma anahtarı | `.banner.banner--danger` (App düzeyi) | Sayfalar ayrıca çizmez |
+| Genel bildirim bandı | `.banner.banner--list` > `.banner__item` | Her bildirim ayrı satır; Zoho notu `zohoNotice` ile başlık alır ("Zoho'ya yazma kapalı: …"); ` · ` ile birleştirilmez |
 
 Hata ile boş ayrılabiliyorsa (ör. `useActivity` → `failed`) ikisi ayrı çizilir. Ayrılamıyorsa boş çizilmez, "—" yazılır.
 
@@ -213,7 +222,15 @@ Hata ile boş ayrılabiliyorsa (ör. `useActivity` → `failed`) ikisi ayrı çi
 
 ### 3.14 Form
 
-Girdi/seçim: 36px, kenar `--border-input`, `--radius-md`. Her girdinin görünür `<label>`'ı ya da `aria-label`'ı vardır. Satır içi form kartı `.card.inlineform` (Kullanıcılar örneği); modal pencere kullanılmaz. Gönderim sonucu `role="status"` paragrafında.
+Girdi/seçim: 36px, kenar `--border-input`, `--radius-control`. Her girdinin görünür `<label>`'ı ya da `aria-label`'ı vardır. Satır içi form kartı `.card.inlineform` (Kullanıcılar örneği; başlık `inlineform__head`); modal pencere kullanılmaz. Gönderim sonucu `role="status"` paragrafında.
+
+**Dilim 9 form düzeni** (`components/ui/Field.tsx`, `styles/ui.css`):
+
+- `Field` = etiket (12.5/600, isteğe bağlı sayaç "12 / 60") → alan → yardım (12 soluk) → hata (`error`). Hata yalnız `:user-invalid` iken görünür (kullanıcı dokunduktan sonra; JS yok). Kural alan özniteliklerindedir (required, minLength, maxLength).
+- `.formgrid` `repeat(auto-fit, minmax(220px, 1fr))`, aralık 12/16; tam satır `full`. Tek satır ekleme formu `.formgrid--inline` (alan · alan · düğme, düğme alt hizada).
+- `Check` = onay kutusu + etiket + açıklama tek blok; genel girdi kuralından (tam genişlik) muaf.
+- `.formactions` sağa yaslı düğme grubu (Vazgeç hayalet, sonra birincil); solunda `formactions__start` (onay kutusu ya da durum notu).
+- Açılır ikincil form (parola) `details.disclosure`: satır biçimli özet + dönen ok.
 
 ---
 
@@ -226,7 +243,7 @@ Girdi/seçim: 36px, kenar `--border-input`, `--radius-md`. Her girdinin görün�
 1. **Sahip bağlantısı (ayrım kuralı):** "Hat" hücresinin ikinci satırı `Sahibi: <a className="link" href="#/users">Ad</a>`. `userId === null` → "Ortak hat" (`cell-sub`, soluk), bağlantı yok. Kartta `h2` aynı metni taşır.
 2. **"Son görülme" sütunu Hatlar'dan kalkar** (kişi bilgisidir, Kullanıcılar'da durur). Kartta da kalkar.
 3. **"Bugün gön./alın."** Hatlar'da kalır (veri hat kapsamlıdır: `activity.ts` hattın tüm mesajlarını sayar, telefondan gönderilenler dahil). Başlığa `title="Telefondan gönderilenler dahil"` eklenir.
-4. **Günlük gönderim çubuğu:** dilim 4a ucu (§9-4) onaylanıp yazılmadan **çizilmez**, sütun ve yer tutucu yok. Uç gelince: tabloda "Bugün gönderim" sütunu (Durum'dan sonra), `BarRow` (§3.11) değer "62 / 100", ton: <%80 neutral, %80–99 caution, %100 danger + `alert` ikonu + "Sınırda" metni. Kartta aynı çubuk Durum altında. Veri yalnız uçtan; `sentToday` ile hesaplanmaz.
+4. **Günlük gönderim çubuğu:** dilim 4a ucu (§9-4) onaylanıp yazılmadan **çizilmez**, sütun ve yer tutucu yok. Uç gelince: tabloda "Son 24 sa. gönderim" sütunu (Durum'dan sonra; çubuk etiketi "Son 24 sa. panelden gönderim", ADR-019 §5: kayan 24 saat, yalnız panel gönderimi; ürün sahibi onayı 2026-12-11), `BarRow` (§3.11) değer "62 / 100", ton: <%80 neutral, %80–99 caution, %100 danger + `alert` ikonu + "Sınırda" metni. Kartta aynı çubuk Durum altında. Veri yalnız uçtan; `sentToday` ile hesaplanmaz.
 5. **Kopukluk:** `api.gaps(lineId)` mevcut uçtur. Yalnız kart görünümünde ve tabloda QR satırı gibi açılan "Ayrıntı" satırında gösterilir (tablo yüklenirken N istek atılmaz): son 3 aralık, "11 Ara 10:20 – 10:45 · hat" biçiminde, `to === null` → "sürüyor" + `warn` rozet. Ayrıntı satırı satırdaki "Ayrıntı" (`icon="chevron"`, `aria-expanded`) düğmesiyle açılır; aynı anda bir satır açık.
 6. **Zoho kartı** dilim 6'da Ayarlar'a taşınır; dilim 4'te yerinde kalır.
 
@@ -293,7 +310,7 @@ Veri: `api.users()` + `useActivity(state)`; eylemler mevcut uçlar (`createUser`
 
 Rota eklenir: `lib/route.ts` `View`'a `"settings"`, `parseHash` + test; `nav.ts` `NAV`'a `{ view: "settings", icon: "more", label: "Ayarlar" }` (Kullanıcılar'dan sonra). Yalnız yönetici. Danışman kendi parolasını `MyLine`'da değiştirmeye devam eder.
 
-**Yerleşim:** `.page` içinde iki sütun: solda 200px yapışkan bölüm listesi (`<nav aria-label="Ayarlar bölümleri">`, bağlantı listesi, tıklayınca bölüme `scrollIntoView` + başlığa odak; hash değişmez), sağda en çok 880px tek sütun kartlar. ≤1199 bölüm listesi kalkar, kartlar alt alta. Sekme (§3.7) **kullanılmaz** (bölümler birbirini dışlamaz).
+**Yerleşim:** `.page` içinde iki sütun: solda 220px yapışkan bölüm kartı (dilim 9: ikonlu, son gidilen bölüm `aria-current="location"` ile vurgulu; `<nav aria-label="Ayarlar bölümleri">`, bağlantı listesi, tıklayınca bölüme `scrollIntoView` + başlığa odak; hash değişmez), sağda en çok 880px tek sütun kartlar. ≤1199 bölüm listesi kalkar, kartlar alt alta. Sekme (§3.7) **kullanılmaz** (bölümler birbirini dışlamaz).
 
 | Bölüm (`h2`, kart) | İçerik ve uç |
 | --- | --- |
@@ -348,11 +365,13 @@ Rota: `View`'a `"reports"`, `NAV`'a `{ view: "reports", icon: "chart", label: "R
 | 1 | **Mesaj yükleniyor sinyali** | `use-live-state.ts` sohbet değişince mesajları `[]` yapar, sohbet başına yükleniyor bayrağı yok; `count > 0 && messages.length === 0` saklama yüzünden güvenilir değil. **Doğrulanacak** (istemci tarafı bayrak mı, uç alanı mı). | Tuval iskeleti çizilmez. |
 | 2 | **QR süresi dolunca durum** | `/api/lines/:id/qr` QR yoksa 404; zaman aşımından sonra WAHA'nın bildirdiği durum dış davranış. **Doğrulanacak** (WAHA belgesi/deneme hesabı). | Arayüz yalnız görsel hatasında "QR alınamadı" + Yeniden dene gösterir. |
 | 3 | **`sentToday` kapsamı** | Hattın tüm giden mesajları (telefondan gönderilenler dahil). Panelden gönderilen sayısı ayrı yok. **Doğrulandı**; ayrı sayım gerekiyorsa uç kararı gerekir. | Gönderim sınırı çubuğu bu sayıyla çizilmez; sütun "telefondan dahil" notuyla. |
-| 4 | **Dilim 4a: salt okunur gönderim sınırı ucu** (`sender.ts` `LIMITS` + sayaçlar) | **Architect ADR'si + ürün sahibi onayı gerekir.** Yazılmadan önce ADR. | Hatlar gönderim çubuğu ve Ayarlar "gönderim sınırları" satırı çizilmez. |
-| 5 | **Dilim 7a: `/api/reports/*`** (yalnız sayım, mesaj metni okunmaz, yönetici dışına 403) | **ADR + onay gerekir**; migration beklenmiyor, gerekirse insan onayı. | 7.2 kartları çizilmez. |
-| 6 | **Danışman MyLine içeriği (A1)** | Hangi sayıların danışmana gösterilebileceği **doğrulanacak**. | §8-4. |
-| 7 | **Şirket ana hatları** | Pilotta yok; arayüz kullanıcısız hattı "Ortak hat" diye gösterebilir, yer tutucu çizilmez. Yetki kuralı ayrı karar (K36, ADR-006). | §4-1. |
-| 8 | **İşaret (Mark) son çizimi** | Ürün sahibine sorulacak. | Yok (mevcut SVG kalır). |
+| 4 | **Dilim 4a: salt okunur gönderim sınırı ucu** (`sender.ts` `LIMITS` + sayaçlar) | **ONAYLANDI (2026-12-11, K41, ADR-019, PR #57).** | Hatlar gönderim çubuğu ve Ayarlar "gönderim sınırları" satırı çizilmez. |
+| 5 | **Dilim 7a: `/api/reports/*`** (yalnız sayım, mesaj metni okunmaz, yönetici dışına 403) | **ONAYLANDI (2026-12-11, K42, ADR-020, PR #56).** Migration gerekmedi. | 7.2 kartları çizilmez. |
+| 6 | **Danışman MyLine içeriği (A1)** | **KARAR (2026-12-11, K43, ADR-021):** MyLine içeriksiz özet (hat durumu, kendi bekleyen sayısı, parola, çıkış); içerik yalnız Gelen kutusunda. | §8-4. |
+| 7 | **Şirket ana hatları** | Arayüz kullanıcısız hattı "Ortak hat" gösterir. **KARAR (K43):** hattı olmayan sohbeti yalnız yönetici görür. | §4-1. |
+| 8 | **İşaret (Mark) son çizimi** | **KARAR (2026-12-11):** mevcut işaret kalır. | Yok. |
+| 9 | **Hatlar sınır verisi hatası** | **ONAYLANDI (2026-12-11):** uç alınamazsa hücrede "—" + sayfada tek uyarı "Gönderim sınırı bilgisi alınamadı." + Yeniden dene; hat uçta yoksa "—"; sınır verisi 30 sn'de bir yenilenir. | Dilim 4. |
+| 10 | **Kopukluk etiketleri** | **ONAYLANDI (2026-12-11):** tür etiketleri "hat" / "panel"; boş durum "Kayıtlı kopukluk yok."; "Sürüyor" uyarı rozeti. | Dilim 4. |
 
 ---
 

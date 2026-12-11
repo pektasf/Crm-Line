@@ -8,6 +8,7 @@
  *   Seçili satır yoksa "sonraki" ilk, "önceki" son satıra gider.
  * - Uygulama (dilim 3): `?` yardım, `/` hazır yanıt, N not, R yanıt, G+harf sayfa; Ctrl/⌘+K palet.
  */
+import { viewAllowed } from "./access";
 import type { View } from "../lib/route";
 
 export type ListAction = "next" | "prev" | "first" | "last" | "open";
@@ -113,19 +114,18 @@ export const shortcutsPrefValue = (on: boolean) => (on ? "1" : "0");
 /** G'den sonra ikinci harf için süre. */
 export const G_TIMEOUT_MS = 1500;
 
-/** G + harf → sayfa. Hepsi yönetici sayfasıdır (danışman yalnız Hattım'ı görür). */
+/** G + harf → sayfa. Rol kuralı domain/access.ts: danışman yalnız Gelen kutusuna gider. */
 export const GOTO_KEYS: readonly { key: string; view: View; label: string }[] = [
   { key: "i", view: "inbox", label: "Gelen kutusu" },
   { key: "t", view: "follow", label: "Takip" },
   { key: "h", view: "lines", label: "Hatlar" },
   { key: "k", view: "users", label: "Kullanıcılar" },
+  { key: "r", view: "reports", label: "Raporlar" },
+  { key: "a", view: "settings", label: "Ayarlar" },
+  { key: "m", view: "myline", label: "Hattım" },
 ];
 
-const ADMIN_VIEWS = new Set<View>(["inbox", "follow", "lines", "users"]);
-
-/** Rol kuralı: yönetici sayfasına yalnız yönetici gider. */
-export const viewAllowed = (view: View, role: "admin" | "agent") =>
-  role === "admin" || !ADMIN_VIEWS.has(view);
+export { viewAllowed };
 
 export type AppAction =
   | { type: "help" }
@@ -219,7 +219,7 @@ export interface ShortcutGroup {
 }
 
 /** Yardım panelindeki liste; tuşlar platforma göre etiketlenir. */
-export function shortcutGroups(mac: boolean): ShortcutGroup[] {
+export function shortcutGroups(mac: boolean, role: "admin" | "agent" = "admin"): ShortcutGroup[] {
   const mod = modKeyLabel(mac);
   return [
     {
@@ -251,7 +251,7 @@ export function shortcutGroups(mac: boolean): ShortcutGroup[] {
     },
     {
       title: "Sayfalar",
-      items: GOTO_KEYS.map((g) => ({
+      items: GOTO_KEYS.filter((g) => viewAllowed(g.view, role)).map((g) => ({
         keys: ["G", g.key.toUpperCase()],
         label: g.label,
         single: true,

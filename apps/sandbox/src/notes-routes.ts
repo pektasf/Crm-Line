@@ -18,13 +18,14 @@ import {
   type NotesStore,
   type TagColor,
 } from "./notes-store.js";
-import type { ChatTarget } from "./store.js";
+import type { Access } from "./chat-access.js";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface NotesRouteDeps {
   notes: NotesStore;
-  chatLine: (chatId: string) => Promise<ChatTarget | null>;
+  /** Merkezî erişim (chat-access.ts); erişimsizde access "none". */
+  access: (user: User, chatId: string | null) => Promise<{ access: Access }>;
   audit: Auth["audit"];
   body: (raw: unknown) => Record<string, unknown>;
   userOf: (request: FastifyRequest) => User;
@@ -40,20 +41,11 @@ export function registerNotesRoutes(app: FastifyInstance, deps: NotesRouteDeps):
   const params = (request: FastifyRequest) => request.params as Record<string, unknown>;
 
   /**
-   * Erişim, sohbetin MEVCUT sahibine (chat_owners, valid_to IS NULL) bağlıdır; sahip yoksa
-   * hattın danışmanı yedektir. Eski sahip erişemez. Yönetici her sohbete erişir.
-   * read: sohbeti ve notlarını görür. line: hattın danışmanı (sahip değilse yazma 403, okuma 404).
+   * Erişim merkezîdir (ADR-021): sohbetin mevcut sahibi, sahip yoksa hat danışmanı, yönetici
+   * hepsi; eski sahip ve başka hat 404 alır (sohbetin varlığı sızmaz). read ve send eşittir.
    */
-  const access = async (user: User, chatId: string | null) => {
-    if (!chatId) return null;
-    const target = await deps.chatLine(chatId);
-    if (!target) return null;
-    if (user.role === "admin") return { read: true, line: true };
-    const owner = await notes.currentOwnerId(chatId);
-    const line = target.userId === user.id;
-    return { read: owner ? owner === user.id : line, line };
-  };
-  const reach = async (user: User, chatId: string | null) => !!(await access(user, chatId))?.read;
+  const reach = async (user: User, chatId: string | null) =>
+    (await deps.access(user, chatId)).access !== "none";
 
   // ---- İç not -----------------------------------------------------------------------------
   app.get("/api/chats/:id/notes", async (request, reply): Promise<NotesView | undefined> => {
@@ -62,7 +54,7 @@ export function registerNotesRoutes(app: FastifyInstance, deps: NotesRouteDeps):
     if (!(await reach(user, chatId))) return reply.code(404).send();
     const rows = await notes.listNotes(chatId!, user.role === "admin");
     return {
-      // Yazma yetkisi okumayla aynıdır (sahip, sahipsizse hat danışmanı, yönetici).
+      // Yazma yetkisi okumayla aynıdır (ADR-021).
       canWrite: true,
       notes: rows.map((n) => ({
         id: n.id,
@@ -78,15 +70,7 @@ export function registerNotesRoutes(app: FastifyInstance, deps: NotesRouteDeps):
   app.post("/api/chats/:id/notes", async (request, reply) => {
     const user = deps.userOf(request);
     const chatId = uuid(params(request).id);
-    const granted = await access(user, chatId);
-    // Hattı kendisinin olup sahibi başkası olan danışman sohbeti bilir: 403. Diğerleri: 404.
-    if (!granted || (!granted.read && !granted.line)) return reply.code(404).send();
-    if (!granted.read) {
-      return reply.code(403).send({
-        code: "not_owner",
-        message: "Notu yalnız sohbetin sahibi veya yönetici yazar.",
-      });
-    }
+    if (!(await reach(user, chatId))) return reply.code(404).send();
     const input = deps.body(request.body);
     const visibility = input.visibility === "admin" ? "admin" : "team";
     // Danışman yalnız ekip notu yazar.

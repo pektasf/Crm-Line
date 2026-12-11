@@ -69,7 +69,8 @@
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
-  *::after {
+  *::after,
+  ::backdrop {
     scroll-behavior: auto !important;
     transition: none !important;
     animation: none !important;

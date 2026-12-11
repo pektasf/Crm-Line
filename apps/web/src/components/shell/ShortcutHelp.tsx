@@ -8,10 +8,16 @@ import { Icon } from "../ui/Icon";
  * Kısayol yardımı ve tek tuş kısayollarını kapatma anahtarı (WCAG 2.1.4). Değiştiricili
  * kısayollar (⌘K) anahtardan etkilenmez.
  */
-export function ShortcutHelp({ onClose }: { onClose: () => void }) {
+export function ShortcutHelp({
+  onClose,
+  role = "admin",
+}: {
+  onClose: () => void;
+  role?: "admin" | "agent";
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [on, setOn] = useState(shortcutsOn);
-  const groups = shortcutGroups(isMac());
+  const groups = shortcutGroups(isMac(), role);
 
   useEffect(() => {
     if (!dialog.current?.open) dialog.current?.showModal();

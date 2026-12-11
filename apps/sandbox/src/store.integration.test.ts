@@ -233,6 +233,28 @@ describe.skipIf(!url)("sandbox store (gerçek PostgreSQL)", () => {
     expect((await store.listChats()).filter((c) => c.ref === ref).length).toBeGreaterThan(1);
     expect(await store.chatLine(own[0]!.id)).toMatchObject({ session: line.session, userId });
     expect(await store.knownRef([ref], line.id)).toBe(ref);
+
+    // Devir (ADR-021): sahip başka kullanıcıya geçince hat sahibi sohbeti anında kaybeder,
+    // yeni sahip başkasının hattındaki sohbeti görür; sahip kaydı yoksa hat sahibi esastır.
+    const next = await sql<{ id: string }>`
+      INSERT INTO users (organization_id, email, full_name)
+      VALUES (${ORG_ID}, ${`d${Date.now()}@example.invalid`}, 'Sahte Devir') RETURNING id`.execute(
+      db,
+    );
+    const nextId = next.rows[0]!.id;
+    const chatId = own[0]!.id;
+    await sql`INSERT INTO chat_owners (organization_id, chat_id, owner_user_id, reason)
+      VALUES (${ORG_ID}, ${chatId}, ${nextId}, 'transfer')`.execute(db);
+    expect((await store.listChats(userId)).some((c) => c.id === chatId)).toBe(false);
+    expect((await store.listChats(nextId)).map((c) => c.id)).toEqual([chatId]);
+    await sql`UPDATE chat_owners SET valid_to = now() WHERE chat_id = ${chatId} AND valid_to IS NULL`.execute(
+      db,
+    );
+    expect((await store.listChats(userId)).some((c) => c.id === chatId)).toBe(true);
+    expect((await store.listChats(nextId)).some((c) => c.id === chatId)).toBe(false);
+    // Hattı olmayan sohbet danışmana görünmez, yöneticiye görünür.
+    const free = (await store.listChats()).find((c) => c.lineId === CHANNEL_ID)!;
+    expect((await store.listChats(nextId)).some((c) => c.id === free.id)).toBe(false);
   });
 
   it("bekleme, son yanıttan sonraki ilk gelen mesajdan başlar", async () => {

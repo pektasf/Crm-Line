@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import {
+  AGENT_SEND_OFF,
   canSubmit,
   COMPOSER_EVENT,
   createDraftStore,
@@ -50,7 +51,10 @@ export function Composer({
   sending,
   offline,
   reload,
+  isAdmin,
 }: {
+  /** Danışmanda "Müdahale et" adımı yoktur; kendi sohbetinde doğrudan yazar (ADR-021). */
+  isAdmin: boolean;
   chat: ChatView;
   sending: boolean;
   offline: boolean;
@@ -64,7 +68,7 @@ export function Composer({
   const [announce, setAnnounce] = useState("");
   const [visibility, setVisibility] = useState<NoteVisibility>("team");
   const [canWrite, setCanWrite] = useState(true);
-  const [active, setActive] = useState(false);
+  const [active, setActive] = useState(!isAdmin);
   const [notice, setNotice] = useState<string | null>(null);
   const [saved, setSaved] = useState("");
   const [busy, setBusy] = useState(false);
@@ -285,7 +289,7 @@ export function Composer({
           <Icon name={reply ? "send" : "lock"} />
           {copy.audience}
         </span>
-        {reply && active && (
+        {reply && active && isAdmin && (
           <button type="button" className="link modebar__end" onClick={() => void intervene(false)}>
             İzlemeye dön
           </button>
@@ -322,17 +326,22 @@ export function Composer({
         </div>
       ) : (
         <>
-          {reply && (
+          {reply && isAdmin && (
             <p className="composer__bar">
               <b>Müdahale modu.</b> Mesaj karşı tarafa bu hattın numarasından gider.
             </p>
           )}
-          {reply && !sending && !busy && (
+          {reply && !sending && !busy && isAdmin && (
             <p className="alert" role="alert">
               Gönderim kapalı.{" "}
               <button type="button" className="link" onClick={() => void intervene(true)}>
                 Yeniden aç
               </button>
+            </p>
+          )}
+          {reply && !sending && !busy && !isAdmin && (
+            <p className="alert" role="alert">
+              {AGENT_SEND_OFF}
             </p>
           )}
           {!reply && !canWrite && (
@@ -343,8 +352,7 @@ export function Composer({
           {pickerOpen && (
             <CannedPicker
               query={slash ?? ""}
-              // Gelen kutusu yalnız yöneticiye açıktır.
-              isAdmin
+              isAdmin={isAdmin}
               highlighted={(c) => (first.current = c)}
               onPick={insert}
               onClose={() => {
@@ -440,7 +448,7 @@ export function Composer({
               }}
             />
             <div className="composer__send">
-              {!reply && (
+              {!reply && isAdmin && (
                 <select
                   value={visibility}
                   disabled={!canWrite}

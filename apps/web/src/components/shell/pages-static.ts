@@ -5,4 +5,6 @@
 export { FollowPage } from "../follow/FollowPage";
 export { LinesPage } from "../lines/LinesPage";
 export { UsersPage } from "../users/UsersPage";
+export { SettingsPage } from "../settings/SettingsPage";
 export { MyLine } from "../lines/MyLine";
+export { ReportsPage } from "../reports/ReportsPage";

@@ -41,7 +41,7 @@
   justify-content: center;
   gap: 6px;
   min-height: 28px;
-  padding: 0 10px;
+  padding: 0 var(--space-3);
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: none;
@@ -152,7 +152,7 @@
 .composer textarea {
   flex: 1;
   min-height: 64px;
-  padding: 10px 14px;
+  padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-lg);
   resize: none;
 }
@@ -195,9 +195,9 @@
   color: var(--on-caution);
 }
 
-.btn--note:hover:not(:disabled) {
-  background: var(--caution);
-  filter: brightness(0.9);
+/* Üzerine gelme: ortak durum katmanı (ui.css) koyulaştırır; metin kontrastı artar. */
+.btn--note {
+  --state-layer: var(--state-darken);
 }
 
 @media (max-width: 760px) {

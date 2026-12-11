@@ -2,6 +2,7 @@
 import type { GapView, OpsView, UserActivityView } from "../../../sandbox/src/activity-types.js";
 import type {
   CannedView,
+  FirstResponseReportView,
   NotesView,
   OwnerPeriodView,
   SendingLimitsView,
@@ -9,6 +10,7 @@ import type {
   TagColor,
   TagView,
   User,
+  VolumeReportView,
   ZohoStatusView,
 } from "../../../sandbox/src/api-types.js";
 
@@ -76,6 +78,10 @@ export const api = {
   users: () => get<User[]>("/api/users"),
   createUser: (input: object) => post("/api/users", input),
   activity: () => get<UserActivityView[]>("/api/users/activity"),
+  /** Yalnız yönetici (ADR-020). Sayfa açılışında ve elle yenilemede çağrılır; yoklama yok. */
+  reportVolume: (days: 7 | 30) =>
+    get<VolumeReportView>(`/api/reports/volume?${new URLSearchParams({ days: String(days) })}`),
+  reportFirstResponse: () => get<FirstResponseReportView>("/api/reports/first-response"),
   updateUser: (id: string, patch: { name?: string; role?: "admin" | "agent" }) =>
     post("/api/users/update", { id, ...patch }),
   suspendUser: (id: string) => post("/api/users/suspend", { id }),

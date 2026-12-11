@@ -1,13 +1,33 @@
 import { useCallback, useEffect, useState } from "react";
 
-import { lastErrorLabel, parseZohoReturn, type ZohoReturn } from "../../domain/zoho";
+import { lastErrorLabel, parseZohoReturn, zohoWriteGate, type ZohoReturn } from "../../domain/zoho";
 import { api, type ZohoStatusView } from "../../services/api";
+import { Badge } from "../ui/Badge";
+import { Icon } from "../ui/Icon";
+import { Skeleton } from "../ui/Skeleton";
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString("tr-TR", { dateStyle: "medium", timeStyle: "short" });
 
-/** Yönetici: tek tıkla Zoho'ya bağlan / bağlantıyı kes (ADR-014). Belirteç arayüze hiç gelmez. */
-export function ZohoCard() {
+/**
+ * Yönetici: tek tıkla Zoho'ya bağlan / bağlantıyı kes (ADR-014). Belirteç arayüze hiç gelmez.
+ *
+ * Dilim 9: iki ayrı durum iki ayrı satırda gösterilir ve birbirine karışmaz:
+ *  - "Bağlantı (OAuth)": `api.zohoStatus()` (izin alındı mı).
+ *  - "Zoho'ya yazma": sunucunun genel notu (`state.zohoNote`, deneme hesabı doğrulaması) ve
+ *    kapatma anahtarı. Bağlı olmak yazmanın açık olduğu anlamına gelmez.
+ * Davranış değişmedi; yalnız görünüm.
+ */
+export function ZohoCard({
+  offline = false,
+  gateNote,
+  killed = false,
+}: {
+  offline?: boolean;
+  /** `state.zohoNote` (yalnız yönetici); verilmezse yazma satırı çizilmez. */
+  gateNote?: string | null;
+  killed?: boolean;
+}) {
   const [status, setStatus] = useState<ZohoStatusView | null>(null);
   const [outcome, setOutcome] = useState<ZohoReturn>(null);
   const [note, setNote] = useState("");
@@ -51,84 +71,141 @@ export function ZohoCard() {
   };
 
   const error = status && lastErrorLabel(status.lastError);
+  const gate = gateNote !== undefined ? zohoWriteGate(gateNote, killed) : null;
+  const blocked = offline ? "Bağlantı yok" : undefined;
 
   return (
-    <section className="card zohocard" aria-label="Zoho bağlantısı">
-      <header>
-        <h2>Zoho CRM</h2>
-        {status?.configured && (
-          <span className={status.connected ? "badge badge--ok" : "badge badge--bad"}>
-            {status.connected ? "Bağlı" : "Bağlı değil"}
+    <section className="card tablecard zohocard" aria-labelledby="zoho-title">
+      <header className="cardhead">
+        <div className="cardhead__title">
+          <span className="cardhead__icon" aria-hidden="true">
+            <Icon name="link" />
           </span>
-        )}
+          <div>
+            <h2 id="zoho-title">Zoho bağlantısı</h2>
+            <p>CRM hesabına erişim izni ve Zoho'ya yazma durumu</p>
+          </div>
+        </div>
       </header>
 
-      {outcome?.kind === "ok" && (
-        <p className="muted" role="status">
-          Zoho'ya bağlandı.
-        </p>
-      )}
-      {outcome?.kind === "error" && (
-        <p className="alert" role="alert">
-          {outcome.message}
-        </p>
-      )}
-      {note && (
-        <p className="alert" role="alert">
-          {note}
-        </p>
-      )}
-
-      {!status ? (
-        <p className="muted">Yükleniyor…</p>
-      ) : !status.configured ? (
-        <p className="muted">
-          Zoho kapalı: sunucuda ZOHO_CLIENT_ID ve ZOHO_CLIENT_SECRET tanımlı değil.
-        </p>
-      ) : (
-        <>
-          <p className="muted">
-            Veri merkezi: {status.dataCenter}
-            {status.connected && status.source === "db" && status.connectedAt && (
-              <>
-                {" "}
-                · {when(status.connectedAt)}
-                {status.connectedBy ? ` · ${status.connectedBy}` : ""}
-              </>
-            )}
+      <div className="cardbody">
+        {outcome?.kind === "ok" && (
+          <p className="inlinealert inlinealert--ok" role="status">
+            <Icon name="check" /> Zoho'ya bağlandı.
           </p>
-          {status.connected && status.source === "env" && (
-            <p className="muted">
-              Bağlantı sunucu ayarından (.env) geliyor; panelden kesilemez. Aşağıdan bağlanırsanız
-              panel bağlantısı öncelikli olur.
-            </p>
-          )}
-          {error && (
-            <p className="alert" role="alert">
-              {error}
-            </p>
-          )}
-          <div className="linecard__actions">
+        )}
+        {outcome?.kind === "error" && (
+          <p className="inlinealert" role="alert">
+            <Icon name="alert" /> {outcome.message}
+          </p>
+        )}
+        {note && (
+          <p className="inlinealert" role="alert">
+            <Icon name="alert" /> {note}
+          </p>
+        )}
+
+        {!status ? (
+          <div className="zohocard__loading" aria-busy="true">
+            <span className="sr-only" role="status">
+              Yükleniyor
+            </span>
+            <Skeleton width="lg" />
+            <Skeleton width="md" />
+          </div>
+        ) : (
+          <dl className="statuslist">
+            <div>
+              <dt>
+                Bağlantı (OAuth)
+                <small>Panelin Zoho hesabına erişim izni</small>
+              </dt>
+              <dd>
+                {!status.configured ? (
+                  <>
+                    <Badge tone="neutral" icon="pause">
+                      Yapılandırılmadı
+                    </Badge>
+                    <span>Sunucuda ZOHO_CLIENT_ID ve ZOHO_CLIENT_SECRET tanımlı değil.</span>
+                  </>
+                ) : (
+                  <>
+                    {status.connected ? (
+                      <Badge tone="ok" icon="check">
+                        Bağlı
+                      </Badge>
+                    ) : (
+                      <Badge tone="warn" icon="alert">
+                        Bağlı değil
+                      </Badge>
+                    )}
+                    <span>
+                      Veri merkezi: {status.dataCenter}
+                      {status.connected && status.source === "db" && status.connectedAt && (
+                        <>
+                          {" "}
+                          · {when(status.connectedAt)}
+                          {status.connectedBy ? ` · ${status.connectedBy}` : ""}
+                        </>
+                      )}
+                    </span>
+                    {status.connected && status.source === "env" && (
+                      <span>
+                        Bağlantı sunucu ayarından (.env) geliyor; panelden kesilemez. Aşağıdan
+                        bağlanırsanız panel bağlantısı öncelikli olur.
+                      </span>
+                    )}
+                    {error && (
+                      <span className="zohocard__error" role="alert">
+                        {error}
+                      </span>
+                    )}
+                  </>
+                )}
+              </dd>
+            </div>
+            {gate && status.configured && (
+              <div>
+                <dt>
+                  Zoho'ya yazma
+                  <small>Deneme hesabı doğrulaması ve kapatma anahtarı</small>
+                </dt>
+                <dd>
+                  <Badge tone={gate.tone} icon={gate.icon}>
+                    {gate.label}
+                  </Badge>
+                  <span>{gate.detail}</span>
+                </dd>
+              </div>
+            )}
+          </dl>
+        )}
+      </div>
+
+      {status?.configured && (
+        <div className="cardsection formactions formactions--start">
+          <button
+            type="button"
+            className={status.connected ? "btn" : "btn btn--primary"}
+            disabled={busy || offline}
+            title={blocked}
+            onClick={() => void connect()}
+          >
+            <Icon name={status.connected ? "refresh" : "link"} />
+            {status.connected ? "Yeniden bağlan" : "Zoho'ya bağlan"}
+          </button>
+          {status.connected && status.source === "db" && (
             <button
               type="button"
-              className="btn btn--primary"
-              disabled={busy}
-              onClick={() => void connect()}
+              className="btn btn--danger"
+              disabled={busy || offline}
+              title={blocked}
+              onClick={() => void disconnect()}
             >
-              {status.connected ? "Yeniden bağlan" : "Zoho'ya bağlan"}
+              Bağlantıyı kes
             </button>
-            {status.connected && status.source === "db" && (
-              <button
-                type="button"
-                className="btn btn--danger"
-                disabled={busy}
-                onClick={() => void disconnect()}
-              >
-                Bağlantıyı kes
-              </button>
-            )}
-          </div>
-        </>
+          )}
+        </div>
       )}
     </section>
   );

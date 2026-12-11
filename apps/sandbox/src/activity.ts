@@ -8,6 +8,7 @@ import { sql, type Kysely } from "kysely";
 import type { UserActivityView } from "./activity-types.js";
 import type { Role } from "./api-types.js";
 import { ROLE } from "./auth-store.js";
+import { FIRST_RESPONSE_PERIODS } from "./first-response-sql.js";
 import { ORG_ID } from "./store.js";
 
 export interface Person {
@@ -129,25 +130,9 @@ export function createActivityStore(db: Kysely<unknown>): ActivityStore {
     },
 
     async firstResponse() {
-      // Bekleme dönemini başlatan gelen mesaj: ondan önceki son giden mesajdan sonra,
-      // aynı sohbette başka gelen mesaj yok. Yanıt: ondan sonraki ilk giden mesaj.
       const { rows } = await sql<{ lineId: string; secs: number }>`
-        SELECT c.channel_id AS "lineId",
-               avg(extract(epoch FROM (r.at - m.sent_at)))::float8 AS secs
-        FROM messages m JOIN chats c ON c.id = m.chat_id
-        CROSS JOIN LATERAL (
-          SELECT min(o.sent_at) AS at FROM messages o
-          WHERE o.chat_id = m.chat_id AND o.direction = 'out' AND o.sent_at > m.sent_at
-        ) r
-        WHERE c.organization_id = ${ORG_ID} AND m.direction = 'in'
-          AND m.sent_at > now() - interval '7 days' AND r.at IS NOT NULL
-          AND NOT EXISTS (
-            SELECT 1 FROM messages p
-            WHERE p.chat_id = m.chat_id AND p.direction = 'in' AND p.sent_at < m.sent_at
-              AND p.sent_at > COALESCE((SELECT max(q.sent_at) FROM messages q
-                WHERE q.chat_id = m.chat_id AND q.direction = 'out' AND q.sent_at < m.sent_at),
-                '-infinity'::timestamptz))
-        GROUP BY c.channel_id`.execute(db);
+        SELECT t.line_id AS "lineId", avg(t.secs)::float8 AS secs
+        FROM (${FIRST_RESPONSE_PERIODS}) t GROUP BY t.line_id`.execute(db);
       return new Map(rows.map((r) => [r.lineId, r.secs]));
     },
   };

@@ -1,15 +1,52 @@
 /* Ortak arayüz parçaları: düğme, kart, avatar, hat tonu, rozet, nokta. */
 
-/* Düğme: md 36px (varsayılan), sm 28px, composer lg 40px. Bir satırda en çok bir primary. */
+/*
+ * Düğme ölçeği (dilim 9): sm 28 · md 36 (varsayılan) · lg 40. Ağırlık: birincil (dolu) ·
+ * ikincil (varsayılan, kenarlı) · hayalet (kenarsız) · tehlikeli. Kart başına en çok bir birincil.
+ * Tam genişlik yalnız .btn--block ile (gerekçe: dar ekranda tek eylem, giriş formu).
+ *
+ * Üzerine gelme zemini, opaklığı değişen bir durum katmanıyla (::after) gelir: renk anında
+ * değişmez, yumuşak belirir; canlandırılan tek özellik opacity (ve basınca transform).
+ */
+.btn,
+.iconbtn {
+  position: relative;
+  isolation: isolate;
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+
+.btn::after,
+.iconbtn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--state-layer, var(--hover));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+
+.btn:hover:not(:disabled)::after,
+.iconbtn:hover:not(:disabled)::after {
+  opacity: 1;
+}
+
+.btn:active:not(:disabled),
+.iconbtn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   min-height: 36px;
-  padding: 0 14px;
+  padding: 0 var(--space-4);
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--text);
   font-size: var(--fs-ui);
@@ -18,26 +55,34 @@
   white-space: nowrap;
 }
 
-.btn:hover:not(:disabled) {
-  background: var(--hover);
-}
-
 .btn--primary {
+  --state-layer: var(--accent-hover);
   border-color: var(--accent);
   background: var(--accent);
+  box-shadow: var(--shadow-xs);
   color: var(--on-accent);
 }
 
-.btn--primary:hover:not(:disabled) {
-  background: var(--accent-hover);
+.btn--ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-2);
 }
 
 .btn--danger {
+  --state-layer: var(--danger-bg);
+  border-color: var(--danger-line);
   color: var(--danger);
 }
 
-.btn--danger:hover:not(:disabled) {
-  background: var(--danger-bg);
+.btn--lg {
+  min-height: 40px;
+  padding: 0 var(--space-5);
+  font-size: var(--fs-md);
+}
+
+.btn--block {
+  width: 100%;
 }
 
 .iconbtn {
@@ -47,22 +92,15 @@
   height: 36px;
   flex: none;
   border: 0;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-control);
   background: transparent;
   cursor: pointer;
 }
 
-.iconbtn:hover {
-  background: var(--hover);
-}
-
 .iconbtn--rec {
+  --state-layer: var(--danger);
   background: var(--danger);
   color: var(--on-danger);
-}
-
-.iconbtn--rec:hover {
-  background: var(--danger);
 }
 
 .link {
@@ -87,24 +125,241 @@
   display: none;
 }
 
-/* Kart: düz (gölgesiz), 12px yarıçap. */
+/* Kart: 12px yarıçap, çok hafif gölge (dilim 9 yüzey katmanı). */
 .card {
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-card);
   background: var(--surface);
+  box-shadow: var(--shadow-card);
 }
 
-.zohocard {
+/* Kart gövdesi ve kart içi bölüm (başlığı küçük büyük harf etiket). */
+.cardbody {
   display: grid;
-  gap: 8px;
-  padding: 16px;
-  margin-bottom: 16px;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
 }
 
-.zohocard header {
+.cardsection {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border-top: 1px solid var(--border);
+}
+
+.cardsection__title {
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/*
+ * Durum listesi: "etiket — rozet — açıklama" satırları. İki ayrı durum tek rozette karışmaz
+ * (Zoho kartı: OAuth bağlantısı ve Zoho'ya yazma kapısı).
+ */
+.statuslist {
+  display: grid;
+  margin: 0;
+}
+
+.statuslist > div {
+  display: grid;
+  grid-template-columns: minmax(140px, 200px) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-1) var(--space-4);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.statuslist > div:first-child {
+  padding-top: 0;
+}
+
+.statuslist > div:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.statuslist dt {
+  display: grid;
+  gap: 2px;
+  color: var(--text);
+  font-size: var(--fs-ui);
+  font-weight: 600;
+}
+
+.statuslist dt small {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-weight: 400;
+}
+
+.statuslist dd {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-1);
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+@media (max-width: 560px) {
+  .statuslist > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Açılır satır (details): özet satırı + dönen ok; içerik altta. */
+.disclosure > summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 44px;
+  padding: 0 var(--space-5);
+  color: var(--text);
+  font-size: var(--fs-ui);
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+
+.disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.disclosure > summary .icon {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+  transition: transform var(--dur) var(--ease-in-out);
+}
+
+.disclosure[open] > summary .icon {
+  transform: rotate(180deg);
+}
+
+.disclosure[open] > summary {
+  border-bottom: 1px solid var(--border);
+}
+
+/* Form: alan ızgarası, etiket-alan-yardım, satır içi doğrulama, eylem satırı. */
+.formgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  align-items: start;
+  gap: var(--space-3) var(--space-4);
+}
+
+/* Tek satır ekleme formu: alanlar + düğme aynı satırda, düğme alan hizasında. */
+.formgrid--inline {
+  grid-template-columns: minmax(0, 1fr) minmax(140px, 200px) auto;
+  align-items: end;
+}
+
+.field {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.field--full {
+  grid-column: 1 / -1;
+}
+
+.field__label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.field__count {
+  color: var(--muted);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.field input:not([type="checkbox"]),
+.field select {
+  min-height: 36px;
+}
+
+.field textarea {
+  min-height: 80px;
+  resize: vertical;
+}
+
+.field__hint {
+  color: var(--muted);
+  font-size: var(--fs-sm);
+}
+
+.field__error {
+  display: none;
+  color: var(--danger);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+
+.field:has(:user-invalid) .field__error {
+  display: block;
+}
+
+.field:has(:user-invalid) .field__hint {
+  display: none;
+}
+
+/* Onay kutusu öğesi: kutu + etiket + (isteğe bağlı) açıklama, tek blok. */
+.check {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  align-items: start;
+  gap: 2px var(--space-2);
+  color: var(--text);
+  font-size: var(--fs-ui);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.check input {
+  margin-top: 2px;
+}
+
+.check__hint {
+  grid-column: 2;
+  color: var(--muted);
+  font-size: var(--fs-sm);
+  font-weight: 400;
+}
+
+/* Eylem satırı: düğmeler sağa yaslı; solda isteğe bağlı onay kutusu ya da not. */
+.formactions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2) var(--space-3);
+}
+
+.formactions__start {
+  margin-right: auto;
+}
+
+.formactions--start {
+  justify-content: flex-start;
+}
+
+@media (max-width: 560px) {
+  .formgrid--inline {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .logo {
@@ -193,29 +448,34 @@
 
 .wait,
 .badge,
-.count,
-.warnmark {
+.count {
   display: inline-flex;
   align-items: center;
   gap: 4px;
   min-height: 20px;
   padding: 0 8px;
   border: 1px solid transparent;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 700;
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.01em;
   white-space: nowrap;
 }
 
-.badge .icon,
-.warnmark .icon {
+.badge .icon {
   width: 12px;
   height: 12px;
 }
 
-.warnmark,
-.count--warn,
-.badge--bad {
+/* Küçük ikonlar (≤14px) aynı görünür çizgi kalınlığında kalsın. */
+.badge .icon,
+.btn--sm .icon,
+.inlinealert .icon,
+.cardhead__icon .icon {
+  stroke-width: var(--icon-stroke-sm);
+}
+
+.count--warn {
   border-color: var(--warn-line);
   background: var(--warn-bg);
   color: var(--warn);
@@ -294,18 +554,19 @@
 
 .btn--sm {
   min-height: 28px;
-  padding: 0 10px;
+  padding: 0 var(--space-3);
   font-size: var(--fs-sm);
-}
-
-.btn--sm .icon {
-  width: 14px;
-  height: 14px;
 }
 
 .btn .icon {
   width: 16px;
   height: 16px;
+}
+
+/* Sıra önemli: sm ikon kuralı genel düğme ikonundan sonra gelir (dilim 9 düzeltmesi). */
+.btn--sm .icon {
+  width: 14px;
+  height: 14px;
 }
 
 /* İskelet (components/ui/Skeleton.tsx): sabit ölçü, yavaş nabız; hareket azaltmada durur. */
@@ -349,4 +610,48 @@
   50% {
     opacity: 0.45;
   }
+}
+
+/* Çubuk satırı (BarRow): genişlik SVG özniteliğiyle, renk sınıfla (CSP: satır içi stil yok). */
+.barrow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 32px;
+}
+
+.barrow__label {
+  flex: none;
+  width: 160px;
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+.barrow__track {
+  flex: 1;
+  min-width: 56px;
+  height: 8px;
+}
+
+.barrow__bg {
+  fill: var(--hover);
+}
+
+.barrow__fill--neutral {
+  fill: var(--accent);
+}
+
+.barrow__fill--caution {
+  fill: var(--caution);
+}
+
+.barrow__fill--danger {
+  fill: var(--danger);
+}
+
+.barrow__value {
+  flex: none;
+  color: var(--text);
+  font-size: var(--fs-ui);
+  font-variant-numeric: tabular-nums;
 }

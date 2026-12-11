@@ -2,13 +2,21 @@ import { useState } from "react";
 
 import { api } from "../../services/api";
 import { formValues } from "../auth/Login";
+import { Field } from "../ui/Field";
+import { Icon } from "../ui/Icon";
 
 /** Kullanıcı kendi parolasını değiştirir; başarıda oturum kapanır ve giriş ekranına dönülür. */
-export function ChangePassword() {
+export function ChangePassword({ bare = false }: { bare?: boolean }) {
   const [note, setNote] = useState("");
   return (
-    <details className="card pwchange">
-      <summary>Parolamı değiştir</summary>
+    <details className={bare ? "pwchange pwchange--bare disclosure" : "card pwchange disclosure"}>
+      <summary>
+        <span className="pwchange__summary">
+          Parolamı değiştir
+          <small>Değiştirince oturum kapanır, yeni parolayla girersiniz.</small>
+        </span>
+        <Icon name="chevron" />
+      </summary>
       <form
         className="inlineform"
         onSubmit={(e) => {
@@ -19,17 +27,21 @@ export function ChangePassword() {
           });
         }}
       >
-        <label>
-          Mevcut parola
-          <input name="current" type="password" autoComplete="current-password" required />
-        </label>
-        <label>
-          Yeni parola
-          <input name="next" type="password" minLength={8} autoComplete="new-password" required />
-        </label>
-        <button className="btn btn--primary">Değiştir</button>
+        <div className="formgrid">
+          <Field label="Mevcut parola" error="Mevcut parola gerekli.">
+            <input name="current" type="password" autoComplete="current-password" required />
+          </Field>
+          <Field label="Yeni parola" hint="En az 8 karakter." error="En az 8 karakter olmalı.">
+            <input name="next" type="password" minLength={8} autoComplete="new-password" required />
+          </Field>
+        </div>
+        <div className="formactions">
+          <p role="status" className={note ? "formactions__start muted" : "sr-only"}>
+            {note}
+          </p>
+          <button className="btn btn--primary">Parolayı değiştir</button>
+        </div>
       </form>
-      <p role="status">{note}</p>
     </details>
   );
 }

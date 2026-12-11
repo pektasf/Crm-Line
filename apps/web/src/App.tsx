@@ -2,17 +2,27 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { PaletteItem, PaletteSource } from "./domain/palette";
 import { railBadges } from "./domain/shell";
+import { settingsHash } from "./lib/route";
+import { usePoll } from "./state/use-poll";
 import { navigate } from "./lib/use-route";
 
 import { Login } from "./components/auth/Login";
 import { Inbox, InboxPlaceholder } from "./components/inbox/Inbox";
 import { LazyPage, PageSkeleton } from "./components/shell/PageBoundary";
-import { FollowPage, LinesPage, MyLine, UsersPage } from "./components/shell/pages";
+import {
+  FollowPage,
+  LinesPage,
+  MyLine,
+  ReportsPage,
+  SettingsPage,
+  UsersPage,
+} from "./components/shell/pages";
 import { CommandPalette } from "./components/shell/CommandPalette";
-import { NAV } from "./components/shell/nav";
+import { navFor } from "./components/shell/nav";
+import { guardView } from "./domain/access";
 import { Rail } from "./components/shell/Rail";
 import { ShortcutHelp } from "./components/shell/ShortcutHelp";
-import { firstTransferNote } from "./domain/zoho";
+import { firstTransferNote, parseZohoReturn, zohoNotice } from "./domain/zoho";
 import { requestComposer, useAppKeys } from "./components/shell/use-app-keys";
 import { TopBar } from "./components/shell/TopBar";
 import { EmptyState } from "./components/ui/EmptyState";
@@ -35,27 +45,27 @@ export function App() {
 
   useEffect(() => {
     void load();
-    // Süresi dolan veya kapatılan oturum giriş ekranına döner.
-    const timer = setInterval(() => void load(), 30_000);
-    return () => clearInterval(timer);
   }, [load]);
+  // Süresi dolan veya kapatılan oturum giriş ekranına döner; gizli sekmede yoklama durur.
+  usePoll(() => void load(), 30_000);
 
   if (!me) return <p className="boot">{offline ? "Panele ulaşılamıyor." : "Yükleniyor…"}</p>;
   if (!me.user) return <Login me={me} onDone={load} />;
   const logout = () => void api.logout().then(load);
-  return me.user.role === "admin" ? (
-    <AdminPanel user={me.user} onLogout={logout} />
-  ) : (
-    <LazyPage id="myline">
-      <MyLine name={me.user.name} onLogout={logout} />
-    </LazyPage>
-  );
+  return <Panel user={me.user} onLogout={logout} />;
 }
 
-function AdminPanel({ user, onLogout }: { user: User; onLogout: () => void }) {
+/**
+ * Yönetici ve danışman aynı kabuğu kullanır (ADR-021). Danışmanda yalnız Gelen kutusu ve Hattım
+ * vardır; yönetim sayfaları gizlidir ve adres çubuğundan girilirse Gelen kutusuna döner. Bu
+ * yalnız yardımcıdır: güvenlik sunucudadır (yönetici uçları 403, başka hat 404).
+ */
+function Panel({ user, onLogout }: { user: User; onLogout: () => void }) {
   const route = useHashRoute();
+  const isAdmin = user.role === "admin";
+  const view = guardView(route.view, user.role);
   const { state, offline, updatedAt, reload } = useLiveState(route.chatId);
-  const inbox = route.view === "inbox";
+  const inbox = view === "inbox";
   const [overlay, setOverlay] = useState<"palette" | "help" | null>(null);
   const [users, setUsers] = useState<User[] | null>(null);
   useAppKeys({
@@ -63,11 +73,18 @@ function AdminPanel({ user, onLogout }: { user: User; onLogout: () => void }) {
     onPalette: () => setOverlay("palette"),
     onHelp: () => setOverlay("help"),
   });
+  // Zoho'dan dönüş sunucuda hâlâ #/lines'a gider (sunucu sabiti); kart Ayarlar'a taşındığı için
+  // dönüş sorgusu varsa Ayarlar'ın Zoho bölümüne yönlendirilir.
+  useEffect(() => {
+    if (isAdmin && route.view === "lines" && parseZohoReturn(window.location.search)) {
+      navigate(settingsHash("zoho"));
+    }
+  }, [isAdmin, route.view]);
   // Kullanıcı listesi palet ilk açıldığında bir kez alınır (yeni uç yok).
   useEffect(() => {
-    if (overlay !== "palette" || users) return;
+    if (!isAdmin || overlay !== "palette" || users) return;
     api.users().then(setUsers, () => undefined);
-  }, [overlay, users]);
+  }, [overlay, users, isAdmin]);
   const chats = state?.chats;
   const lines = state?.lines;
   const source = useMemo<PaletteSource>(
@@ -75,7 +92,7 @@ function AdminPanel({ user, onLogout }: { user: User; onLogout: () => void }) {
       chats: chats ?? [],
       lines: lines ?? [],
       users,
-      pages: NAV,
+      pages: navFor(user.role),
       actions: [
         ...(route.chatId
           ? [
@@ -87,7 +104,7 @@ function AdminPanel({ user, onLogout }: { user: User; onLogout: () => void }) {
         { id: "logout", label: "Çıkış yap" },
       ],
     }),
-    [chats, lines, users, route.chatId],
+    [chats, lines, users, route.chatId, user.role],
   );
   const close = () => setOverlay(null);
   const run = (item: PaletteItem) => {
@@ -99,28 +116,30 @@ function AdminPanel({ user, onLogout }: { user: User; onLogout: () => void }) {
     else if (id === "logout") onLogout();
   };
   const counts = useMemo(() => railBadges(chats ?? [], lines ?? []), [chats, lines]);
+  const zoho = zohoNotice(state?.zohoNote);
   const notices = [
     // Gelen kutusunda kopukluk listede (role=alert, yeniden dene) gösterilir; çift duyuru olmasın.
     offline && !inbox && "Panele ulaşılamıyor; ekrandaki bilgi eski olabilir.",
-    state?.zohoNote,
     state?.backfillNote,
     firstTransferNote(state?.firstTransfer),
   ].filter((n): n is string => !!n);
 
   return (
     <div className="app">
-      <Rail
-        view={route.view}
-        counts={counts}
-        name={user.name}
-        role={user.role}
-        onLogout={onLogout}
-      />
+      <button
+        type="button"
+        className="skiplink"
+        onClick={() => document.getElementById("main")?.focus()}
+      >
+        İçeriğe geç
+      </button>
+      <Rail view={view} counts={counts} name={user.name} role={user.role} onLogout={onLogout} />
       <div className="app__main">
         <TopBar
-          view={route.view}
+          view={view}
           lines={state?.lines ?? null}
           offline={offline}
+          isAdmin={isAdmin}
           onPalette={() => setOverlay("palette")}
           onHelp={() => setOverlay("help")}
         />
@@ -128,59 +147,92 @@ function AdminPanel({ user, onLogout }: { user: User; onLogout: () => void }) {
           <div className="banner banner--danger" role="status">
             <Icon name="shield" />
             Kapatma anahtarı açık: gönderim ve Zoho yazımı durduruldu.
-            {route.view !== "follow" && <a href="#/follow">İşletme'ye git</a>}
+            {isAdmin && view !== "settings" && <a href={settingsHash("ops")}>İşletme'ye git</a>}
           </div>
         )}
-        {notices.length > 0 && (
-          <div className="banner" role="status">
+        {(notices.length > 0 || zoho) && (
+          <div className="banner banner--list" role="status">
             <Icon name="alert" />
-            {notices.join(" · ")}
+            <ul className="banner__list">
+              {zoho && (
+                <li className="banner__item">
+                  <span className="banner__title">{zoho.title}:</span>
+                  <span>
+                    {zoho.detail}
+                    {zoho.kind === "gate" && " Zoho bağlantısı (OAuth) bundan ayrıdır."}
+                  </span>
+                  {isAdmin && view !== "settings" && (
+                    <a href={settingsHash("zoho")}>Zoho ayarları</a>
+                  )}
+                </li>
+              )}
+              {notices.map((n) => (
+                <li key={n} className="banner__item">
+                  {n}
+                </li>
+              ))}
+            </ul>
           </div>
         )}
-        {!state ? (
-          inbox ? (
-            <InboxPlaceholder offline={offline} reload={reload} />
-          ) : offline ? (
-            <div className="page page--center">
-              <EmptyState
-                alert
-                icon="alert"
-                title="Bilgi yüklenemedi"
-                description="Panel sunucusuna ulaşılamıyor. Bağlantınızı denetleyip yeniden deneyin."
-              >
-                <button type="button" className="btn" onClick={() => void reload()}>
-                  <Icon name="refresh" /> Yeniden dene
-                </button>
-              </EmptyState>
-            </div>
+        <main id="main" className="app__content" tabIndex={-1}>
+          {!state ? (
+            inbox ? (
+              <InboxPlaceholder offline={offline} reload={reload} />
+            ) : offline ? (
+              <div className="page page--center">
+                <EmptyState
+                  alert
+                  icon="alert"
+                  title="Bilgi yüklenemedi"
+                  description="Panel sunucusuna ulaşılamıyor. Bağlantınızı denetleyip yeniden deneyin."
+                >
+                  <button type="button" className="btn" onClick={() => void reload()}>
+                    <Icon name="refresh" /> Yeniden dene
+                  </button>
+                </EmptyState>
+              </div>
+            ) : (
+              <PageSkeleton />
+            )
+          ) : view === "follow" ? (
+            <LazyPage id="follow">
+              <FollowPage state={state} offline={offline} />
+            </LazyPage>
+          ) : view === "lines" ? (
+            <LazyPage id="lines">
+              <LinesPage state={state} reload={reload} offline={offline} />
+            </LazyPage>
+          ) : view === "settings" ? (
+            <LazyPage id="settings">
+              <SettingsPage state={state} offline={offline} onHelp={() => setOverlay("help")} />
+            </LazyPage>
+          ) : view === "users" ? (
+            <LazyPage id="users">
+              <UsersPage me={user} state={state} offline={offline} />
+            </LazyPage>
+          ) : view === "reports" ? (
+            <LazyPage id="reports">
+              <ReportsPage state={state} offline={offline} />
+            </LazyPage>
+          ) : view === "myline" ? (
+            <LazyPage id="myline">
+              <MyLine state={state} offline={offline} onLogout={onLogout} />
+            </LazyPage>
           ) : (
-            <PageSkeleton />
-          )
-        ) : route.view === "follow" ? (
-          <LazyPage id="follow">
-            <FollowPage state={state} offline={offline} />
-          </LazyPage>
-        ) : route.view === "lines" ? (
-          <LazyPage id="lines">
-            <LinesPage state={state} reload={reload} offline={offline} />
-          </LazyPage>
-        ) : route.view === "users" ? (
-          <LazyPage id="users">
-            <UsersPage me={user} state={state} />
-          </LazyPage>
-        ) : (
-          <Inbox
-            state={state}
-            me={user.name}
-            offline={offline}
-            updatedAt={updatedAt}
-            chatId={route.chatId}
-            reload={reload}
-          />
-        )}
+            <Inbox
+              isAdmin={isAdmin}
+              state={state}
+              me={user.name}
+              offline={offline}
+              updatedAt={updatedAt}
+              chatId={route.chatId}
+              reload={reload}
+            />
+          )}
+        </main>
       </div>
       {overlay === "palette" && <CommandPalette source={source} onRun={run} onClose={close} />}
-      {overlay === "help" && <ShortcutHelp onClose={close} />}
+      {overlay === "help" && <ShortcutHelp onClose={close} role={user.role} />}
     </div>
   );
 }

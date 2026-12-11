@@ -1,0 +1,294 @@
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+
+import { describe, expect, it } from "vitest";
+
+import { contrast, over, parseColor, type Rgb } from "../domain/contrast";
+
+/** Dilim 8 tutarlılık ve erişilebilirlik güvenceleri: CSS/TSX üzerinde statik denetim. */
+const SRC = join(__dirname, "..");
+
+function walk(dir: string, out: string[] = []): string[] {
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) walk(p, out);
+    else out.push(p);
+  }
+  return out;
+}
+const files = walk(SRC);
+const cssFiles = files.filter((f) => f.endsWith(".css"));
+const codeFiles = files.filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f));
+const read = (f: string) => readFileSync(f, "utf8");
+const rel = (f: string) => relative(SRC, f).replaceAll("\\", "/");
+const stripComments = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "");
+
+describe("tutarlılık", () => {
+  it("boşluk bildirimlerinde 10/14 px yok (--space-* ölçeği)", () => {
+    const bad: string[] = [];
+    for (const f of cssFiles) {
+      stripComments(read(f))
+        .split("\n")
+        .forEach((line, i) => {
+          if (/^\s*(padding|margin|gap|row-gap|column-gap)[a-z-]*:[^;]*\b(10|14)px/.test(line)) {
+            bad.push(`${rel(f)}:${i + 1} ${line.trim()}`);
+          }
+        });
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it("kaldırılan sınıflar geri gelmez: badge--bad, warnmark, notes__form", () => {
+    const all = [...cssFiles, ...codeFiles].map((f) => stripComments(read(f))).join("\n");
+    expect(all).not.toMatch(/badge--bad|warnmark|notes__form/);
+  });
+
+  it("CSP: JSX'te style= yok, bileşen CSS'inde ham palet yok", () => {
+    for (const f of codeFiles) expect(read(f), rel(f)).not.toMatch(/style=\{/);
+    for (const f of cssFiles.filter((x) => !x.endsWith("tokens.css"))) {
+      const uses = stripComments(read(f)).match(/[^{}]*\{[^}]*var\(--p-[^}]*\}/g) ?? [];
+      const bad = uses.filter((u) => !/\.line-tone-|\.tag--/.test(u));
+      expect(bad, rel(f)).toEqual([]);
+    }
+  });
+
+  it("odak halkası: outline kapatan kural yalnız tuvale odak alan örtüde", () => {
+    const bad: string[] = [];
+    for (const f of cssFiles) {
+      stripComments(read(f))
+        .split("\n")
+        .forEach((line, i) => {
+          if (/outline:\s*(none|0)\b/.test(line)) bad.push(`${rel(f)}:${i + 1}`);
+        });
+    }
+    expect(bad).toEqual(["components/shell/overlay.css:102"]);
+  });
+
+  it("hareket azaltma kuralı tüm animasyon ve geçişleri kapatır", () => {
+    const css = read(join(SRC, "styles/responsive.css"));
+    const block = /@media \(prefers-reduced-motion: reduce\)\s*\{([\s\S]*?)\n\}/.exec(css)?.[1];
+    expect(block).toBeDefined();
+    expect(block).toMatch(/animation:\s*none !important/);
+    expect(block).toMatch(/transition:\s*none !important/);
+    expect(block).toMatch(/scroll-behavior:\s*auto !important/);
+  });
+});
+
+describe("erişilebilirlik (statik)", () => {
+  it("metinsiz (yalnız ikonlu; JSX ifadesi metin sayılır) düğmelerin aria-label'ı var", () => {
+    const bad: string[] = [];
+    for (const f of codeFiles.filter((x) => x.endsWith(".tsx"))) {
+      const src = read(f);
+      for (const m of src.matchAll(/<button\b([^>]*?)>([\s\S]*?)<\/button>/g)) {
+        const text = m[2]!
+          .replace(/<Icon\b[^>]*\/>/g, "")
+          .replace(/<[^>]+>/g, "")
+          .trim();
+        if (text === "" && !/aria-label|aria-labelledby/.test(m[1]!)) {
+          bad.push(`${rel(f)}:${src.slice(0, m.index).split("\n").length}`);
+        }
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it("kabukta <main> bölgesi ve içeriğe geç düğmesi var", () => {
+    const app = read(join(SRC, "App.tsx"));
+    expect(app).toMatch(/<main id="main"/);
+    expect(app).toMatch(/className="skiplink"/);
+  });
+
+  it("img öğelerinin alt metni var", () => {
+    const bad: string[] = [];
+    for (const f of codeFiles.filter((x) => x.endsWith(".tsx"))) {
+      for (const m of read(f).matchAll(/<img\b([^>]*?)\/?>/g)) {
+        if (!/\balt=/.test(m[1]!)) bad.push(rel(f));
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it("tıklanan div/span klavyeyle de erişilebilir (role ve tabIndex)", () => {
+    const bad: string[] = [];
+    for (const f of codeFiles.filter((x) => x.endsWith(".tsx"))) {
+      for (const m of read(f).matchAll(/<(div|span|li|td|tr)\b([^>]*?)onClick=/g)) {
+        if (!/role=/.test(m[2]!)) bad.push(rel(f));
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+});
+
+function tokens(): Map<string, string> {
+  const css = stripComments(read(join(SRC, "styles/tokens.css")));
+  const map = new Map<string, string>();
+  for (const m of css.matchAll(/(--[a-z0-9-]+):\s*([^;]+);/g)) map.set(m[1]!, m[2]!.trim());
+  return map;
+}
+function resolve(name: string, map: Map<string, string>): string {
+  let v = map.get(name) ?? "";
+  for (let i = 0; i < 6; i++) {
+    const m = /^var\((--[a-z0-9-]+)\)$/.exec(v);
+    if (!m) break;
+    v = map.get(m[1]!) ?? "";
+  }
+  return v;
+}
+function rgbOf(name: string, map: Map<string, string>, under?: Rgb): Rgb {
+  const c = parseColor(resolve(name, map));
+  if (!c) throw new Error(`renk okunamadı: ${name}`);
+  return c.alpha < 1 && under ? over(c.rgb, c.alpha, under) : c.rgb;
+}
+
+/** [ön, zemin, eşik, ad]. Metin 4.5, bileşen/kenar 3. docs/devir/tasarim-dilim8-notlar.md tablosu. */
+const CONTRAST_PAIRS: readonly [string, string, number][] = [
+  ["--text", "--surface", 4.5],
+  ["--text", "--bg", 4.5],
+  ["--text", "--hover", 4.5],
+  ["--text-2", "--hover", 4.5],
+  ["--muted", "--surface", 4.5],
+  ["--muted", "--bg", 4.5],
+  ["--muted", "--hover", 4.5],
+  ["--on-accent", "--accent", 4.5],
+  ["--accent", "--surface", 4.5],
+  ["--accent", "--accent-weak", 4.5],
+  ["--warn", "--warn-bg", 4.5],
+  ["--warn", "--surface", 4.5],
+  ["--danger", "--danger-bg", 4.5],
+  ["--danger", "--surface", 4.5],
+  ["--caution", "--caution-bg", 4.5],
+  ["--info", "--info-bg", 4.5],
+  ["--on-caution", "--caution-solid", 4.5],
+  ["--bubble-out-fg", "--bubble-out-bg", 4.5],
+  ["--bubble-out-meta", "--bubble-out-bg", 4.5],
+  ["--border-input", "--surface", 3],
+  ["--border-input", "--bg", 3],
+  ["--caution-strong", "--surface", 3],
+  ["--accent", "--hover", 3],
+  ["--danger", "--hover", 3],
+  ["--caution", "--hover", 3],
+  ["--focus", "--surface", 3],
+  ["--focus", "--bg", 3],
+  ["--focus-on-dark", "--p-green-950", 3],
+  // Dilim 9: rail çiftleri ve form etiketi ilk kez teste girdi (değerler değişmedi).
+  ["--rail-fg", "--rail-bg", 4.5],
+  ["--rail-fg-muted", "--rail-bg", 4.5],
+  ["--rail-fg-strong", "--rail-active-bg", 4.5],
+  ["--rail-active-bg", "--rail-bg", 3],
+  ["--rail-badge-wait-fg", "--rail-badge-wait-bg", 4.5],
+  ["--rail-badge-warn-fg", "--rail-badge-warn-bg", 4.5],
+  ["--text-2", "--surface", 4.5],
+  ["--text-2", "--surface-sunken", 4.5],
+  ["--danger", "--surface-sunken", 4.5],
+];
+
+describe("kontrast belirteçleri (WCAG 2.x)", () => {
+  const map = tokens();
+  it.each(CONTRAST_PAIRS)("%s / %s en az %s:1", (fg, bg, min) => {
+    const back = rgbOf(bg, map);
+    expect(contrast(rgbOf(fg, map, back), back)).toBeGreaterThanOrEqual(min);
+  });
+});
+
+describe("kabuk: kaydırma ve yan menü geçişi", () => {
+  const shell = stripComments(read(join(__dirname, "shell.css")));
+  const rule = (sel: string) => {
+    const m = shell.match(new RegExp(`(?:^|\\n)${sel.replace(".", "\\.")}\\s*\\{([^}]*)\\}`));
+    return m?.[1] ?? "";
+  };
+
+  it(".app belgeyi kaydırılabilir yapmaz: sr-only gibi mutlak öğeler kırpılır", () => {
+    const body = rule(".app");
+    expect(body).toMatch(/position:\s*relative/);
+    expect(body).toMatch(/overflow:\s*hidden/);
+  });
+
+  it(".rail genişliği geçişle değişir (zıplamaz)", () => {
+    expect(rule(".rail")).toMatch(/transition:[^;]*width/);
+  });
+});
+
+describe("tasarım dili v2 (dilim 9)", () => {
+  const map = tokens();
+  const allCss = cssFiles.map((f) => ({ f, css: stripComments(read(f)) }));
+
+  it("hareket, ikon, yüzey ve rail değerleri belirteçte toplanır", () => {
+    for (const name of [
+      "--ease-out",
+      "--ease-in-out",
+      "--icon-stroke",
+      "--icon-stroke-sm",
+      "--shadow-card",
+      "--rail-item-h",
+      "--rail-item-radius",
+      "--rail-icon",
+      "--rail-active-shadow",
+      "--radius-control",
+      "--radius-card",
+    ]) {
+      expect(map.has(name), name).toBe(true);
+    }
+    // Eski "zıplayan" eğri kalktı.
+    expect(resolve("--ease", map)).not.toMatch(/0\.16,\s*1,\s*0\.3,\s*1/);
+  });
+
+  it("geçişler yalnız transform/opacity canlandırır (rail genişliği #61 istisnası)", () => {
+    const bad: string[] = [];
+    for (const { f, css } of allCss) {
+      for (const m of css.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+        const selector = m[1]!.trim();
+        for (const t of m[2]!.matchAll(/(?:^|;)\s*transition:\s*([^;]+)/g)) {
+          for (const part of t[1]!.split(",")) {
+            const prop = part.trim().split(/\s+/)[0]!;
+            if (prop === "none" || prop === "transform" || prop === "opacity") continue;
+            if (prop === "width" && selector === ".rail") continue;
+            bad.push(`${rel(f)} ${selector}: ${prop}`);
+          }
+        }
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it("rail genişliği ve ok dönüşü simetrik eğriyle", () => {
+    const shell = stripComments(read(join(SRC, "styles/shell.css")));
+    expect(shell).toMatch(
+      /\.rail\s*\{[^}]*transition:\s*width var\(--dur-slow\) var\(--ease-in-out\)/,
+    );
+  });
+
+  it("ikon çizgisi CSS belirtecinden gelir", () => {
+    const base = stripComments(read(join(SRC, "styles/base.css")));
+    expect(base).toMatch(/\.icon\s*\{[^}]*stroke-width:\s*var\(--icon-stroke\)/);
+  });
+
+  it("düğmede tam genişlik yalnız .btn--block ile", () => {
+    const bad: string[] = [];
+    for (const { f, css } of allCss) {
+      for (const m of css.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+        const selectors = m[1]!.split(",").map((s) => s.trim());
+        const stretches = /(?:^|;)\s*(width:\s*100%|flex:\s*1(?:\s|;|$))/.test(m[2]!);
+        if (!stretches) continue;
+        for (const s of selectors) {
+          if (/\.btn(?![\w-])[^\s]*$/.test(s) && !s.endsWith(".btn--block"))
+            bad.push(`${rel(f)} ${s}`);
+        }
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  it("satır içi doğrulama yalnız CSS ile: hata metni geçersiz alanda görünür", () => {
+    const ui = stripComments(read(join(SRC, "styles/ui.css")));
+    expect(ui).toMatch(/\.field__error\s*\{[^}]*display:\s*none/);
+    expect(ui).toMatch(/\.field:has\(:user-invalid\) \.field__error\s*\{[^}]*display:\s*block/);
+  });
+
+  it("Zoho kartı OAuth bağlantısını ve Zoho'ya yazmayı ayrı satırda gösterir", () => {
+    const card = read(join(SRC, "components/zoho/ZohoCard.tsx"));
+    expect(card).toMatch(/className="statuslist"/);
+    expect(card).toMatch(/Bağlantı \(OAuth\)/);
+    expect(card).toMatch(/Zoho'ya yazma/);
+    expect(card).not.toMatch(/linecard__actions/);
+  });
+});
